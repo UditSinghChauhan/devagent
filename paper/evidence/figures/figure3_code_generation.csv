@@ -1,0 +1,4 @@
+condition,scope,task_type,successes,completed,success_rate,label
+S0,NONE,code_generation,7,12,0.5833,7/12
+S1,OWN_ROLE,code_generation,7,12,0.5833,7/12
+S2,ALL_ROLES,code_generation,7,12,0.5833,7/12

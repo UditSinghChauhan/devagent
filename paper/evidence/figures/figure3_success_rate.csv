@@ -1,0 +1,10 @@
+condition,scope,task_type,successes,completed,success_rate,label
+S0,NONE,code_generation,7,12,0.5833,7/12
+S0,NONE,debugging,12,12,1.0,12/12
+S0,NONE,overall,19,24,0.7917,19/24
+S1,OWN_ROLE,code_generation,7,12,0.5833,7/12
+S1,OWN_ROLE,debugging,12,12,1.0,12/12
+S1,OWN_ROLE,overall,19,24,0.7917,19/24
+S2,ALL_ROLES,code_generation,7,12,0.5833,7/12
+S2,ALL_ROLES,debugging,11,12,0.9167,11/12
+S2,ALL_ROLES,overall,18,24,0.75,18/24

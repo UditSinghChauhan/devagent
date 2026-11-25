@@ -1,0 +1,20 @@
+component,source_module,role_in_the_experiment
+Router,backend/devagent/agents/router.py,dispatches a task to the role that handles it
+Agent registry,backend/devagent/agents/registry.py,resolves role -> agent implementation
+Code Generator,backend/devagent/agents/code_generator.py,produces a solution module from a specification
+Debugger,backend/devagent/agents/debugger.py,repairs a program with an observable failing test
+Agent base / prompts,backend/devagent/agents/base.py; backend/devagent/agents/prompts.py,fixed system prompts; accepts an optional memory_context it does not build
+Memory pipeline,backend/devagent/memory/pipeline.py,the only path between an agent and the store
+Retrieval policy,backend/devagent/memory/retrieval.py,one fixed policy; scope changes episode eligibility by role and nothing else
+Embedder,backend/devagent/memory/embeddings.py,all-MiniLM-L6-v2 local inference; no external embedding API
+Vector store,backend/devagent/memory/store.py,ChromaDB persistent collection; cosine; freezable
+Context builder,backend/devagent/memory/context.py,renders retrieved episodes into prompt text
+Episode writer,backend/devagent/memory/episodes.py,deterministic summarisation; no LLM summarises an episode
+Sandbox,backend/devagent/execution/sandbox.py,resource-limited subprocess execution
+Test runner,backend/devagent/execution/test_runner.py,runs the hidden suite and reports pass/fail counts
+Leakage guard,backend/devagent/evaluation/leakage.py,keeps hidden cases out of prompts and episodes
+Mutation operators,backend/devagent/evaluation/mutation.py,deterministic fault injection for debugging items
+Manifest + difficulty,backend/devagent/experiment/manifest.py; backend/devagent/experiment/difficulty.py,freezes the task set and screens it outcome-blind
+Preconditions,backend/devagent/experiment/preconditions.py,refuses to start on a wrong embedder / unfrozen store / fake provider
+Campaign runner,backend/devagent/experiment/runner.py; backend/devagent/experiment/campaign.py,executes the condition x task-type matrix and records one row per item
+Metrics,backend/devagent/experiment/metrics.py,descriptive aggregation only; no significance testing

@@ -1,0 +1,64 @@
+%% Figure 2 — Experimental workflow for pilot-02 (frozen-store protocol)
+%%
+%% CAPTION: Figure 2. The pilot-02 workflow. Task construction and difficulty
+%% screening complete before any model call (the outcome-blind barrier). The
+%% warm-up corpus is executed with no memory, its episodes are indexed, and the
+%% store is then FROZEN. Every held-out item is evaluated under S0, S1 and S2
+%% against that same frozen snapshot. The evaluation stage has no write path
+%% back into the store, and held-out material is barred from it in both
+%% directions.
+%%
+%% PROVENANCE: protocol phases from experiments/pilot-02/summary.json and
+%% backend/devagent/experiment/{campaign,runner,preconditions}.py; hashes and
+%% store identity from experiments/pilot-02/config.json.
+%%
+%% NOTE: the two dashed barriers are the study's controls. Neither is decorative:
+%% each is enforced in code and each has a test.
+flowchart TB
+    subgraph CONSTRUCT["1 — Outcome-blind construction (no model has run)"]
+        M1["Task manifest authored<br/>36 problems"]
+        M2["Difficulty screen<br/>difficulty-2026-09-08-v1.1<br/>6 structural criteria, AST-checked"]
+        M3["Mutants injected + validated<br/>observable / scoreable / partial"]
+        M4["Manifest FROZEN with content hash<br/>eval: sha256:f1d04d3f…  (24 items)<br/>warm-up: sha256:136cd1c4…  (12 items)"]
+        M1 --> M2 --> M3 --> M4
+    end
+
+    BAR1{{"OUTCOME-BLIND BARRIER<br/>no model output exists before this line<br/>no task is selected, rejected or ranked on any observed result"}}
+    M4 -.-> BAR1
+
+    subgraph BUILD["2 — Build the corpus"]
+        W1["Warm-up corpus executed<br/>12 items, scope = NONE<br/>(no memory during warm-up)"]
+        W2["Episodes written deterministically<br/>from structured results — no LLM summarises"]
+        W3["Episode indexing<br/>MiniLM 384d → ChromaDB"]
+        BAR1 --> W1 --> W2 --> W3
+    end
+
+    FREEZE{{"3 — FREEZE<br/>store pilot-02-v1@41a6c8e52681<br/>12 episodes · require_frozen_store=true<br/>allow_writes_when_frozen=false"}}
+    W3 --> FREEZE
+
+    subgraph EVAL["4 — Evaluation: 24 held-out items × 3 scopes = 72 rows"]
+        PRE["Preconditions checked<br/>MiniLM live · store frozen and non-empty<br/>no held-out task in the corpus<br/>model + prompt fingerprints resolved<br/>refuses to start otherwise"]
+        S0["S0 — NONE<br/>memory_context = None"]
+        S1["S1 — OWN_ROLE<br/>eligible: 6 own-role episodes"]
+        S2["S2 — ALL_ROLES<br/>eligible: all 12 episodes"]
+        EX["Execution + evaluation<br/>sandbox → hidden pytest suite<br/>debugging scored before AND after"]
+        PRE --> S0 & S1 & S2 --> EX
+    end
+    FREEZE --> PRE
+
+    subgraph OUTPUT["5 — Records and metrics"]
+        JL[["JSONL results<br/>items.jsonl (72 rows)<br/>warmup.jsonl (12 rows)"]]
+        AGG["Aggregate metrics<br/>matrix.json · aggregate.json<br/>tables.json · chart_success_rate.json<br/>counts, rates over stated denominators,<br/>means and medians — nothing inferential"]
+        JL --> AGG
+    end
+    EX --> JL
+
+    BAR2{{"NO WRITE-BACK · NO LEAKAGE<br/>evaluation writes nothing to the frozen store<br/>held-out items have no episode in the corpus<br/>hidden test cases never enter a prompt or an episode"}}
+    EVAL -.->|"barred"| BAR2
+    BAR2 -.->|"barred"| FREEZE
+
+    AGG --> VER["Independent reconciliation<br/>152 checks recomputed from items.jsonl"]
+
+    style BAR1 fill:#fff3cd,stroke:#856404,stroke-width:2px
+    style BAR2 fill:#f8d7da,stroke:#721c24,stroke-width:2px
+    style FREEZE fill:#d1ecf1,stroke:#0c5460,stroke-width:2px

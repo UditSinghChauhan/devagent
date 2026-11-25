@@ -1,0 +1,68 @@
+%% Figure 1 — DevAgent system architecture (as implemented, M1–M6)
+%%
+%% CAPTION: Figure 1. The DevAgent research apparatus. A task is routed by
+%% deterministic rules to one of two role-specialised agents, which calls a
+%% provider-agnostic LLM gateway. The candidate it returns is executed against a
+%% hidden test suite in a resource-limited local sandbox, and the scored outcome
+%% is written as a per-item record. Retrieved episodic memory reaches an agent
+%% only as the optional memory_context field of its request: agents never query
+%% the store, embed text, or choose a scope.
+%%
+%% PROVENANCE: modules verified present in the repository; see
+%% figure1_components.csv. Configuration values from experiments/pilot-02/config.json.
+%%
+%% NOTE: every box names an IMPLEMENTED module. Components that do not exist
+%% (Test Generator agent, HTTP API, UI, container, orchestration loop) are
+%% deliberately absent and must not be added.
+flowchart TB
+    TASK["Task item<br/>(specification, or buggy source<br/>+ failure evidence)"]
+
+    subgraph ORCH["Orchestration — deterministic, no model call"]
+        RT["Router<br/>agents/router.py<br/>6 priority rules, records which fired"]
+        REG["Agent registry<br/>agents/registry.py"]
+    end
+
+    subgraph AGENTS["Role-specialised agents"]
+        CG["Code Generator<br/>agents/code_generator.py"]
+        DB["Debugger<br/>agents/debugger.py"]
+        BASE["Shared base + versioned prompts<br/>agents/base.py, agents/prompts.py<br/>prompt id + version + SHA-256 fingerprint"]
+    end
+
+    subgraph GATEWAY["LLM gateway — provider-agnostic"]
+        GW["Gateway<br/>llm/gateway.py<br/>retry, backoff, cache, redaction,<br/>token + cost observability"]
+        PROV["Gemini provider adapter<br/>llm/providers/gemini.py"]
+    end
+
+    subgraph MEM["Episodic memory — agents never call into this"]
+        PIPE["Memory pipeline<br/>memory/pipeline.py<br/>the only path to the store"]
+        RET["Fixed retrieval policy<br/>memory/retrieval.py<br/>cosine, top_k=3, threshold=0.3<br/>no reranking, no adaptive k"]
+        EMB["Local embedder<br/>memory/embeddings.py<br/>all-MiniLM-L6-v2, 384d"]
+        STORE[("Frozen episode store<br/>memory/store.py — ChromaDB<br/>pilot-02-v1@41a6c8e52681")]
+        CTX["Context builder<br/>memory/context.py"]
+    end
+
+    subgraph EXEC["Execution and evaluation"]
+        SBX["Sandbox<br/>execution/sandbox.py<br/>subprocess, 30s / 20s CPU / 2GiB"]
+        TR["Test runner<br/>execution/test_runner.py<br/>hidden suite, pass/fail counts"]
+        LEAK["Leakage choke point<br/>evaluation/leakage.py"]
+    end
+
+    REC[["Per-item record<br/>items.jsonl — outcome, retrieval,<br/>model identity, tokens, latency"]]
+
+    TASK --> RT --> REG
+    REG --> CG & DB
+    CG --> BASE
+    DB --> BASE
+    PIPE -->|"memory_context = list  (S1, S2)<br/>memory_context = None  (S0)"| BASE
+    BASE --> GW --> PROV
+    PROV -->|"completion"| BASE
+    BASE -->|"extracted candidate"| SBX --> TR
+    TR -->|"scored outcome"| REC
+
+    PIPE --> RET
+    RET --> EMB
+    RET --> STORE
+    STORE --> CTX --> PIPE
+    PIPE --> LEAK
+    LEAK -.->|"blocks evaluator material<br/>before it reaches a provider"| BASE
+    RET -.->|"retrieved ids, scores, roles,<br/>latency, abstention"| REC

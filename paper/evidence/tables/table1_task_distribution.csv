@@ -1,0 +1,8 @@
+task_family,eval_code_generation,eval_debugging,eval_total,warmup_total
+fam-graph,2,2,4,2
+fam-intervals,2,2,4,2
+fam-inventory,2,2,4,2
+fam-parsing,2,2,4,2
+fam-scheduling,2,2,4,2
+fam-text,2,2,4,2
+TOTAL,12,12,24,12

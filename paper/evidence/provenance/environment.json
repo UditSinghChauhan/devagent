@@ -1,0 +1,40 @@
+{
+  "recorded_in_pilot_02_config": {
+    "python_version": "3.10.12",
+    "interpreter_version": "3.10.12",
+    "pytest_version": "9.1.1",
+    "platform": "Linux-5.15.167.4-microsoft-standard-WSL2-x86_64-with-glibc2.35",
+    "devagent_version": "0.1.0",
+    "embedding_backend_pin": "minilm",
+    "embedding_implementation": "chroma-onnx",
+    "embedding_model": "all-MiniLM-L6-v2",
+    "embedding_dim": 384,
+    "embedding_version": "onnxruntime-1.23.2",
+    "store_backend": "chroma",
+    "sandbox_backend": "local_subprocess",
+    "sandbox_isolation": "process",
+    "limits": {
+      "timeout_seconds": 30.0,
+      "max_stdout_bytes": 256000,
+      "max_stderr_bytes": 256000,
+      "cpu_seconds": 20,
+      "max_memory_bytes": 2147483648,
+      "max_output_file_bytes": 67108864,
+      "max_processes": null
+    },
+    "seed": 0,
+    "order_strategy": "manifest",
+    "git_revision": null,
+    "git_dirty": null
+  },
+  "present_in_the_environment_at_pack_generation_time": {
+    "python": "3.10.12",
+    "chromadb": "1.5.9",
+    "onnxruntime": "1.23.2",
+    "pydantic": "2.13.5",
+    "pytest": "9.1.1",
+    "numpy": "2.2.6",
+    "tokenizers": "0.23.2"
+  },
+  "note": "git_revision is null in both pilot configurations: the runs predate any commit in this repository, so the source state is pinned by artifact hashes and the working tree rather than by a revision. This is recorded as a limitation (experiment_facts.md section 18, item 11)."
+}

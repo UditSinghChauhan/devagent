@@ -1,0 +1,4 @@
+condition,scope,items,eligible_pool_total,eligible_pool_per_item,retrieved_total,retrieved_per_item,retrieved_from_code_generator,retrieved_from_debugger,share_code_generator,share_debugger,mean_family_matches
+S0,NONE,24,0,0,0,0,0,0,—,—,0.0
+S1,OWN_ROLE,24,144,6,72,3,36,36,0.5,0.5,0.9167
+S2,ALL_ROLES,24,288,12,72,3,38,34,0.5278,0.4722,1.4583

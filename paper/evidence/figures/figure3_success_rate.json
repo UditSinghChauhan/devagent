@@ -1,0 +1,148 @@
+{
+  "figure": "Figure 3",
+  "title": "Pilot-02 code-generation success rate by retrieval scope",
+  "caption": "Figure 3. Code-generation success rate under the three retrieval scopes in pilot-02 (difficulty-controlled preliminary pilot). All three conditions resolve 7 of 12 held-out code-generation items. The bars are identical by measurement, not by rounding: the same five items fail under S0, S1 and S2.",
+  "provenance": {
+    "experiment": "pilot-02",
+    "artifacts": [
+      "experiments/pilot-02/chart_success_rate.json",
+      "experiments/pilot-02/matrix.json",
+      "experiments/pilot-02/items.jsonl"
+    ],
+    "manifest_version": "pilot-2026-09-08-v2",
+    "manifest_hash": "sha256:f1d04d3f2a8812d439d108aa2c00580f98a30f2caef0f9c65cfcb5fd3c71c5a0",
+    "model_snapshot": "gemini-3.1-flash-lite"
+  },
+  "primary_series_code_generation": [
+    {
+      "condition": "S0",
+      "scope": "NONE",
+      "successes": 7,
+      "completed": 12,
+      "success_rate": 0.5833,
+      "label": "7/12"
+    },
+    {
+      "condition": "S1",
+      "scope": "OWN_ROLE",
+      "successes": 7,
+      "completed": 12,
+      "success_rate": 0.5833,
+      "label": "7/12"
+    },
+    {
+      "condition": "S2",
+      "scope": "ALL_ROLES",
+      "successes": 7,
+      "completed": 12,
+      "success_rate": 0.5833,
+      "label": "7/12"
+    }
+  ],
+  "all_series_for_reference": [
+    {
+      "condition": "S0",
+      "scope": "NONE",
+      "task_type": "code_generation",
+      "successes": 7,
+      "completed": 12,
+      "success_rate": 0.5833,
+      "label": "7/12"
+    },
+    {
+      "condition": "S0",
+      "scope": "NONE",
+      "task_type": "debugging",
+      "successes": 12,
+      "completed": 12,
+      "success_rate": 1.0,
+      "label": "12/12"
+    },
+    {
+      "condition": "S0",
+      "scope": "NONE",
+      "task_type": "overall",
+      "successes": 19,
+      "completed": 24,
+      "success_rate": 0.7917,
+      "label": "19/24"
+    },
+    {
+      "condition": "S1",
+      "scope": "OWN_ROLE",
+      "task_type": "code_generation",
+      "successes": 7,
+      "completed": 12,
+      "success_rate": 0.5833,
+      "label": "7/12"
+    },
+    {
+      "condition": "S1",
+      "scope": "OWN_ROLE",
+      "task_type": "debugging",
+      "successes": 12,
+      "completed": 12,
+      "success_rate": 1.0,
+      "label": "12/12"
+    },
+    {
+      "condition": "S1",
+      "scope": "OWN_ROLE",
+      "task_type": "overall",
+      "successes": 19,
+      "completed": 24,
+      "success_rate": 0.7917,
+      "label": "19/24"
+    },
+    {
+      "condition": "S2",
+      "scope": "ALL_ROLES",
+      "task_type": "code_generation",
+      "successes": 7,
+      "completed": 12,
+      "success_rate": 0.5833,
+      "label": "7/12"
+    },
+    {
+      "condition": "S2",
+      "scope": "ALL_ROLES",
+      "task_type": "debugging",
+      "successes": 11,
+      "completed": 12,
+      "success_rate": 0.9167,
+      "label": "11/12"
+    },
+    {
+      "condition": "S2",
+      "scope": "ALL_ROLES",
+      "task_type": "overall",
+      "successes": 18,
+      "completed": 24,
+      "success_rate": 0.75,
+      "label": "18/24"
+    }
+  ],
+  "bars_are_identical": true,
+  "y_axis": {
+    "label": "held-out items passed / items completed",
+    "min": 0.0,
+    "max": 1.0,
+    "must_start_at_zero": true
+  },
+  "annotation_required": [
+    "Print the explicit denominator on or beside every bar: 7/12, 7/12, 7/12.",
+    "Draw the three bars at exactly the same height and in the same colour.",
+    "State in the caption that the same five items fail under all three conditions."
+  ],
+  "forbidden": [
+    "truncated or non-zero-based y-axis",
+    "any difference in bar height, colour, ordering or emphasis between conditions",
+    "a trend line, arrow, gradient or annotation implying an ordering or improvement",
+    "error bars, confidence intervals or significance stars (none was computed)",
+    "pooling pilot-01 and pilot-02 on one axis"
+  ],
+  "notes": [
+    "Debugging is shown separately (12/12, 12/12, 11/12) and must not be averaged with code generation into a single bar without stating both denominators.",
+    "This is a descriptive pilot result. No significance test was performed."
+  ]
+}
