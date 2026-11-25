@@ -1,0 +1,58 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "devagent"
+version = "0.1.0"
+description = "DevAgent: an AI-powered multi-agent platform for intelligent software development assistance (foundation stage)."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = [
+    "pydantic>=2.6,<3",
+    "pydantic-settings>=2.2,<3",
+    "python-dotenv>=1.0",
+    # Official SDK for the PRIMARY provider (Gemini). Imported lazily and only
+    # inside devagent/llm/providers/gemini.py, so the package still imports
+    # (and the offline suite still runs) if it is absent.
+    "google-genai>=1.0",
+]
+
+[project.optional-dependencies]
+# Anthropic is a secondary provider. Its SDK is optional so that normal
+# DevAgent startup never requires an Anthropic credential or package.
+anthropic = [
+    "anthropic>=1.0,<2",
+]
+# The episodic-memory subsystem. Optional so that the package still imports,
+# and the M1-M4 suite still runs, on a machine without them: both the vector
+# store and the embedding model are imported lazily, inside the objects that
+# use them.
+memory = [
+    "chromadb>=1.0,<2",
+    # ChromaDB's bundled ONNX build of all-MiniLM-L6-v2 -- local inference,
+    # and a far lighter dependency than torch.
+    "onnxruntime>=1.17",
+    "tokenizers>=0.15",
+]
+dev = [
+    "pytest>=8.0",
+    "anthropic>=1.0,<2",
+    "chromadb>=1.0,<2",
+    "onnxruntime>=1.17",
+    "tokenizers>=0.15",
+]
+
+# The importable package lives under backend/, while packaging and tooling
+# configuration stays at the repository root.
+[tool.setuptools.packages.find]
+where = ["backend"]
+include = ["devagent*"]
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["backend/tests"]
+pythonpath = ["backend"]
+addopts = "-ra"
+filterwarnings = ["error::DeprecationWarning:devagent.*"]

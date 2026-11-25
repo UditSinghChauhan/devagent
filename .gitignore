@@ -1,0 +1,59 @@
+# ---- Secrets / environment ----
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials.json
+secrets.json
+
+# ---- Run artifacts ----
+# Ignore run artifacts but keep the directory tracked.
+runs/*
+!runs/.gitkeep
+
+# ---- Caches ----
+.cache/
+cache/
+.devagent_cache/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# ---- Vector stores (introduced in a later milestone) ----
+chroma/
+.chroma/
+chroma_db/
+chromadb/
+*.sqlite3
+*.duckdb
+*.faiss
+index/embeddings/
+
+# ---- Build / packaging ----
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# ---- Virtual environments ----
+.venv/
+venv/
+env/
+
+# ---- Editor / OS ----
+.idea/
+.vscode/
+.DS_Store
+*.swp
+
+# ---- Pilot experiment outputs (Milestone 6) ----
+# The evidence a run writes -- config.json, *.jsonl, metrics, tables -- is kept
+# in the tree. The ChromaDB corpus a run writes beside it is a rebuildable
+# binary artifact, and its snapshot identity is already recorded in config.json.
+experiments/*/store/
