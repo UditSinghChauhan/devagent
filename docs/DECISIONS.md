@@ -1,0 +1,1248 @@
+# Design Decisions
+
+A living record of the architectural decisions taken on DevAgent. Each entry is
+dated, states the decision, the reasoning behind it, and the consequences that
+later work has to live with. Entries are append-only: if a decision is
+reversed, add a new entry that supersedes the old one rather than editing it.
+
+---
+
+## 2026-09-07 — Establish configuration, logging, run IDs and shared schemas before any LLM, agent or memory code
+
+**Status:** Accepted
+**Milestone:** M1 — Repository Foundation, Configuration, Test Harness
+
+### Context
+
+DevAgent is a multi-agent platform whose value depends on claims about agent
+behaviour: that memory improves results, that a debugger agent recovers from
+failures, that one configuration outperforms another. Those are empirical
+claims, and an empirical claim is only as good as the evidence trail behind it.
+
+The tempting order of work is to build an agent first, because an agent is the
+visible part of the system. That order has a predictable failure mode. Agent
+code written before there is a settings object reads `os.environ` inline and
+hardcodes a model name. Agent code written before there is structured logging
+prints prose that cannot be aggregated. Agent code written before there is a
+shared `Episode` type defines its own, and the memory module later defines a
+second, incompatible one. By the time the platform is large enough to evaluate,
+the results cannot be reproduced or even compared across runs, and the fix is a
+rewrite rather than an addition.
+
+### Decision
+
+Milestone 1 implements only the substrate, and implements it completely:
+
+1. **Typed configuration** (`devagent/config.py`) — a single `Settings` object
+   is the one place that reads the environment. Every tunable that affects
+   results (model snapshot, temperature, `top_k`, similarity threshold, memory
+   budgets) is declared here with a type and a validated range.
+2. **Structured JSON logging** (`devagent/logging_setup.py`) — every record is
+   one JSON object carrying `run_id`, `timestamp`, `module` and `event`, plus
+   arbitrary caller-supplied fields. Logs are machine-analysable from the first
+   line of application code written, not retrofitted.
+3. **Run identifiers** (`devagent/utils/ids.py`) — a sortable, unique,
+   filesystem-safe id that names `runs/<run_id>/` and stamps every log record,
+   giving one correlation key across artifacts.
+4. **Shared schemas** (`devagent/schemas.py`) — `TaskItem`, `AgentRequest`,
+   `AgentResponse`, `ExecutionResult`, `Episode`, `RetrievalResult` and
+   `RunConfig` are declared as contracts, with no behaviour attached.
+
+No LLM client, agent, vector store, API or UI is implemented at this milestone.
+
+### Reasoning
+
+- **Reproducibility is a property of the substrate, not of the agent.** A run
+  can only be reproduced if the exact configuration that produced it was
+  captured. `RunConfig` exists so that `runs/<run_id>/` is self-describing, and
+  `model_snapshot` is separate from `model_name` because providers rotate what
+  an alias points at — a result attributed to a moving alias is not attributable
+  at all.
+- **Contracts first prevents the duplicate-type problem.** Declaring `Episode`
+  and `ExecutionResult` once, before any consumer exists, means the memory
+  module and the execution module are written against the same shape. This is
+  cheap now and expensive later; JSON already written to disk under a divergent
+  shape cannot be retroactively harmonised.
+- **All three agent roles are defined now, though only two will ship first.**
+  `AgentRole` includes `test_generator` alongside `code_generator` and
+  `debugger`. The enum is serialised into every stored episode, so widening it
+  later would split the corpus into pre- and post-change halves.
+- **Configuration failures must be loud and named.** A missing credential
+  surfaces as `MissingConfigurationError` naming the field and the environment
+  variable to set, not as a `KeyError` at the first provider call, and not as an
+  authentication failure minutes into a run. Placeholder values copied verbatim
+  from `.env.example` are rejected for the same reason: an unfilled template is
+  an unconfigured system, and it should say so.
+- **Configuration is resolved lazily.** Importing `devagent` must not require
+  credentials, so tooling, linters and the test suite work on a clean checkout.
+- **Tests are written alongside, not after.** The suite is offline by
+  construction: a fixture blocks socket creation, so a test that reaches the
+  network fails rather than passing slowly and flakily.
+
+### Consequences
+
+- Later milestones extend `schemas.py` rather than declaring their own types.
+  A second definition of `Episode` or `ExecutionResult` is a defect.
+- Every new tunable is added to `Settings` and to `.env.example`; a test asserts
+  the two stay in sync.
+- Application code logs through `get_logger(__name__)` with an event name and
+  structured fields, never with formatted prose.
+- Secrets live only in the environment. `.env` is git-ignored, `RunConfig`
+  carries no credential, and `Settings.redacted()` is the only supported way to
+  serialise settings.
+- The cost is that Milestone 1 produces no user-visible behaviour. This is
+  accepted deliberately: the milestone's deliverable is that the next one can be
+  built and measured.
+
+---
+
+## 2026-09-07 — A provider-agnostic LLM gateway owns retry, fallback, caching and observability
+
+**Status:** Accepted
+**Milestone:** M2 — LLM Gateway, Observability, Cache
+
+### Context
+
+The research question is empirical:
+
+> How does episodic-memory retrieval scope — own-role versus cross-role — in a
+> multi-agent software-development assistant affect task performance, retrieval
+> quality, and inference cost across code generation, debugging, and
+> test-generation tasks?
+
+Two of the three dependent variables are properties of the model call, not of
+the agents: **inference cost** is measured in tokens and dollars, and
+**performance** is only comparable across conditions if the model, its version,
+and its sampling parameters were identical. That makes the layer between the
+agents and the provider a measurement instrument, not plumbing.
+
+Written the obvious way — each agent instantiating a provider client — that
+instrument does not exist. Token accounting is scattered across three agents
+and normalised three ways. A retry inside one agent inflates its cost against
+another. Nothing records which model version ran. Swapping providers to check
+that a finding is not an artefact of one vendor means editing agent code.
+
+### Decision
+
+All model access goes through a single `LLMGateway`, and no module outside
+`devagent/llm/providers/` imports a vendor SDK.
+
+1. **Abstraction.** Agents speak `LLMRequest` / `LLMResponse` (in `schemas.py`,
+   with the other shared contracts) and the `LLMProvider` protocol. Provider
+   identity — provider, model name, model snapshot — travels *on* both, rather
+   than being hidden behind the abstraction.
+2. **Adapter.** `AnthropicProvider` is the only vendor-aware module. It uses
+   the official SDK, translates SDK exceptions into DevAgent's error taxonomy,
+   and disables the SDK's own retry loop.
+3. **Retry.** Bounded exponential backoff with jitter, for transient failures
+   only, with an absolute attempt ceiling.
+4. **Fallback.** An optional secondary provider, attempted only for failures a
+   different provider could survive. Absent by default.
+5. **Cache.** A deterministic local cache keyed on every output-affecting
+   parameter.
+6. **Observability.** Exactly one `LLMCallRecord` per invocation, success or
+   failure, with secrets scrubbed and prompt text off by default.
+
+### Reasoning
+
+- **Two flags, not one, decide control flow.** Each error declares `retryable`
+  *and* `allows_fallback`. Collapsing them would be wrong in both directions: an
+  expired credential must not be retried against the same provider but is
+  exactly what fallback is for, while a malformed request would be rejected
+  identically by every provider, so failing it over only burns a second call.
+- **The gateway owns retry, so the SDK must not.** `max_retries=0` is passed to
+  the vendor client. A second, invisible retry loop would silently multiply the
+  attempt count, the latency figure, and the token bill that the cost
+  comparison depends on.
+- **The cache key is a correctness mechanism, not an optimisation.** It is a
+  SHA-256 over provider, model name, model snapshot, system prompt, user
+  prompt, temperature, max tokens and stop sequences. The property it enforces
+  is that a completion produced under one configuration can never be served for
+  another — the failure mode that would quietly invalidate a whole experimental
+  condition. Request ids, run ids and timestamps are deliberately *excluded*, so
+  that re-running an experiment reuses entries instead of re-billing. A schema
+  version is folded into the key so a change to the derivation ignores old
+  entries rather than mis-serving them.
+- **Cost is configured, never assumed.** There is no built-in price table.
+  Prices change; a hardcoded one goes stale silently, and a stale figure in a
+  published cost comparison is worse than no figure. Cost is reported only when
+  both per-million rates are configured, and only from token counts the provider
+  actually returned. Unreported usage yields `None`, never an estimate.
+- **Model identity is recorded, not abstracted away.** `model_snapshot` is
+  distinct from `model_name`, and `reported_model` captures what the provider
+  echoed back. An experiment must be able to state which model produced a
+  result even after the provider rotates an alias.
+- **Temperature may not survive the wire, and that is recorded.** Several
+  current Anthropic models reject sampling parameters with a 400. The adapter
+  omits `temperature` for those models and reports `temperature_applied=false`,
+  so a run cannot claim a temperature the model never used. The alternative —
+  sending it and failing — would make the primary model unusable; silently
+  dropping it would corrupt the record.
+- **Prompt logging is off by default.** Prompts carry the source code under
+  analysis. Enabling it is a deliberate act, and even then text is truncated and
+  scrubbed.
+- **Fake providers live in the test suite only.** No code path in the shipped
+  package can return a fabricated completion; a test asserts the registry
+  contains exactly the real providers.
+
+### Consequences
+
+- Adding a provider is one module plus one `register_provider` call. Agents do
+  not change, and neither does the gateway.
+- Adding a request parameter that can change model output means adding it to
+  `CACHE_KEY_FIELDS` and bumping `CACHE_SCHEMA_VERSION`. Forgetting the first is
+  a correctness bug, not a performance one.
+- `LLMCallRecord` is the row later experiments aggregate for the cost axis of
+  the study. Its shape is a contract; extend it rather than logging alongside it.
+- The gateway is measured but unopinionated: it has no notion of an agent, a
+  role, or a task. Those arrive in M3 and build on this interface.
+- One real API call is reachable only through `scripts/smoke_llm.py`, outside
+  the pytest suite.
+
+### Not decided here
+
+Streaming, tool use, prompt caching (the provider-side feature), batching, and
+concurrency. None are needed to answer the research question, and each would add
+surface to an instrument whose value is that it is simple enough to trust.
+
+---
+
+## 2026-09-07 — Gemini becomes the primary provider; Anthropic becomes an optional secondary
+
+**Status:** Accepted
+**Milestone:** M2 correction (supersedes the primary-provider choice in the M2 entry above, not its architecture)
+
+### Context
+
+The M2 entry chose Anthropic as the primary provider. We do not have an
+Anthropic API key; we have Gemini API access. The study cannot run against a
+provider we cannot call.
+
+This is the first real test of the M2 claim that "adding a provider is one
+module plus one `register_provider` call, and agents do not change, and neither
+does the gateway." If switching the primary provider required touching the
+gateway, the cache, the retry policy or the observability record, the
+abstraction was decorative.
+
+### Decision
+
+Gemini (`GeminiProvider`, using the official `google-genai` SDK) is the primary
+provider. Anthropic is retained as a registered secondary adapter, with its SDK
+moved to an optional extra.
+
+The switch touched: a new adapter module, one line in the registry, four
+configuration defaults, one alias list, and documentation. `gateway.py`,
+`cache.py`, `retry.py`, `pricing.py`, `redaction.py`, `errors.py` and
+`schemas.py` were unchanged apart from two *generic* additions described below.
+
+### Reasoning
+
+- **The Interactions API, not `models.generate_content`.** Google's current
+  text-generation documentation targets `client.interactions.create` for the
+  Gemini 3 family. The adapter uses the documented current surface rather than
+  the older generate-content path.
+- **`gemini-3.8-flash` as the default model.** It is the newest stable Gemini 3
+  model and Google describes it as "engineered for long-horizon software
+  engineering, autonomous agents, and complex enterprise workflows" — the
+  workload DevAgent's agents will run.
+- **The default temperature changed from 0.2 to 1.0.** Google states that for
+  *all* Gemini 3 models the temperature should stay at its default of 1.0, and
+  that lowering it "may lead to unexpected behavior, such as looping or degraded
+  performance, particularly in complex mathematical or reasoning tasks". Keeping
+  0.2 would have silently degraded every future experiment. The default follows
+  the primary provider's guidance.
+- **A requested temperature is never clamped.** The standing rule is that an
+  experiment parameter the caller set is sent as given. The adapter therefore
+  sends any temperature unchanged and instead attaches an *advisory* when the
+  value departs from the vendor's recommendation. Silently rewriting a
+  parameter would make a run's recorded configuration a lie; refusing the call
+  would make the recommended model unusable below 1.0. Reporting is the only
+  option that keeps the record true.
+- **`provider_advisory` is a generic channel, not a Gemini hook.** Any adapter
+  may attach a short non-fatal note to `response.metadata`; the gateway logs it
+  as `llm.provider.advisory` and stores it on the call record, without
+  interpreting it. This is the one piece of generic code the switch added, and
+  it is provider-neutral by construction.
+- **Provider metadata now flows onto the call record.** The second generic
+  addition: extras an adapter reports that have no typed field (interaction
+  ids, Gemini's thought-token count, advisories) are carried in the record's
+  `metadata` instead of being dropped. A new provider therefore never forces a
+  schema change.
+- **Gemini-only token counts do not colonise the shared fields.** Gemini reports
+  a thought-token count and its own `total_tokens`. `TokenUsage.total_tokens`
+  is defined as input + output, so the provider's total is recorded separately
+  as `provider_total_tokens` rather than overwriting a field that means
+  something else. Unreported counts stay `None`; nothing is estimated.
+- **Two SDKs, two lazy imports.** Both adapters import their vendor package
+  inside the call, so `import devagent` and the offline suite work with neither
+  installed. `anthropic` moved to an optional extra so normal DevAgent startup
+  requires no Anthropic package and no Anthropic key; the SDK-specific tests
+  skip when it is absent, which is verified rather than assumed.
+- **Provider-native key names.** `GEMINI_API_KEY` and `GOOGLE_API_KEY` join
+  `ANTHROPIC_API_KEY` as accepted aliases, so a shell already configured for a
+  vendor SDK works unchanged. `DEVAGENT_PROVIDER_API_KEY` still wins. The test
+  suite strips all of them, so a developer's real key cannot leak into a test.
+
+### Consequences
+
+- `DEVAGENT_TEMPERATURE` now defaults to 1.0. A run that wants a lower value
+  gets it, plus a logged advisory and a `provider_advisory` entry on its record.
+- Anthropic users must install the optional extra: `pip install -e ".[anthropic]"`.
+- The gateway test suite now mirrors production topology — Gemini primary,
+  Anthropic as the cross-provider fallback — so fallback across *different*
+  vendors is exercised rather than assumed.
+- `LLMResponse.stop_reason` is not a normalised vocabulary. Gemini reports
+  interaction statuses (`completed`, `incomplete`, `budget_exceeded`); Anthropic
+  reports stop reasons (`end_turn`, `max_tokens`, `refusal`). Each is recorded
+  verbatim. A normalised enum would need real traffic from both providers to
+  define honestly, so it is deferred rather than guessed.
+
+### Not decided here
+
+Thinking-level configuration (`thinking_level`), which Gemini 3 exposes and
+which materially affects both cost and quality, and `seed`, which Gemini
+supports and which would give the study a determinism lever that temperature no
+longer provides. Both are worth adding before the retrieval-scope experiments
+run; neither is needed to make the gateway work.
+
+---
+
+## 2026-09-07 — A fixed multi-agent architecture: two agents behind a deterministic router
+
+**Status:** Accepted
+**Milestone:** M3 — Agent Abstraction, Code Generator, Debugger
+
+### Context
+
+The research question varies one thing:
+
+> How does episodic-memory retrieval scope — own-role versus cross-role —
+> affect task performance, retrieval quality, and inference cost?
+
+The memory mechanism is **not** the claimed novelty. The contribution is a
+controlled comparison of retrieval scope under an architecture that is held
+constant. That framing puts an unusual demand on this milestone: everything
+built here must be a *constant*, and every part of it that could drift between
+experimental conditions must be recorded so that drift is detectable.
+
+An architecture assembled without that constraint fails quietly. If prompts are
+edited between runs, two conditions are not comparable and nothing says so. If
+routing is a model call, a shift in results cannot be attributed to retrieval
+scope rather than to the router choosing differently. If code extraction is
+best-effort regex, a condition can look worse because parsing failed more often,
+not because retrieval was worse.
+
+### Decision
+
+Three specialised roles were fixed in Milestone 1; two are implemented now,
+behind a deterministic router, all reaching the model through the M2 gateway.
+
+1. **`BaseAgent`** owns the whole pipeline — prompt assembly, the gateway call,
+   extraction, result assembly, logging. A specialised agent supplies a role, a
+   prompt id, and a way to render the user turn. Nothing else.
+2. **`CodeGeneratorAgent`** and **`DebuggerAgent`**. Neither evaluates, scores,
+   or executes anything.
+3. **`Router`** — rule-based, no model call, priority-ordered, and every
+   decision records the rule that produced it.
+4. **Versioned prompts** with a content fingerprint, recorded on every response.
+5. **Deterministic extraction** that reports *how* it found the code.
+
+### Reasoning
+
+- **The router is rule-based because it is a control, not a feature.** An
+  LLM-based router would be a second varying component sitting between the
+  independent variable and the measurement. Rules are auditable after the fact:
+  `RoutingDecision` carries `rule` and `reason`, so a routing distribution can
+  be checked against the data rather than re-derived by re-running the router.
+- **Explicit declarations outrank inference.** `task.task_type` wins over tags,
+  which win over failure evidence, which wins over prose. A benchmark that
+  labels its tasks is never second-guessed by a keyword heuristic.
+- **Failure evidence outranks prose, but only with material to repair.** Code
+  plus a recorded failure is a repair job whatever the title says. Prose about a
+  bug with *nothing supplied* is a fresh build — there is nothing to debug — and
+  that branch records itself as `debug_text_without_material` rather than
+  silently routing to a debugger that would receive an empty source section.
+- **Prompts carry a fingerprint, not just a version.** The version string is
+  maintained by hand and will eventually be forgotten during an edit. The hash
+  cannot be. If the text changes and the version does not, the recorded
+  fingerprints diverge and the mistake shows up in the data instead of
+  invalidating a comparison invisibly.
+- **Extraction is deterministic and self-reporting.** Every result names its
+  `ExtractionStrategy` and flags `contract_violation`. The rate at which a model
+  disobeys the output contract is itself an observation — possibly one that
+  differs by retrieval scope — so it is measured rather than cleaned up. Nothing
+  is ever invented: a prose-only completion yields no code and an explicit
+  error, never a guessed fragment.
+- **The memory-context contract is defined now; memory itself is not built.**
+  `AgentRequest.context` (also readable and settable as `memory_context`) is the
+  single point at which retrieved episodes will later enter an agent. It is
+  *optional* — defaulting to `None`, so S0 is the plain default rather than a
+  special path; *passive* — an agent has no store, retriever or embedder and
+  never queries for context, it is handed in or absent; and *verbatim* —
+  rendered into a delimited block of the user turn, with the system prompt left
+  a fixed constant per version, never rewritten from memory. With empty context
+  the prompt is byte-identical to one built before memory existed, which is what
+  makes the no-memory condition a valid baseline rather than a differently-shaped
+  prompt. A test asserts that equality.
+
+  Deferring the store to a later milestone is the point, not an omission. The
+  contribution is a controlled comparison of retrieval scope under a *fixed*
+  architecture; building the architecture first and demonstrating that it runs
+  identically with and without context is what fixes it. Had the store been
+  written in the same milestone as the agents, there would be no moment at which
+  the architecture was demonstrably constant, and any later agent-side edit made
+  to accommodate retrieval would be confounded with the variable under study.
+  When retrieval arrives, nothing under `devagent/agents/` needs to change.
+- **Retrieved context is labelled as reference material, not instructions.**
+  Episodes are prior model output; injecting them unlabelled invites the model
+  to treat a past mistake as a directive.
+- **An unroutable task type raises rather than defaulting.** `role_for_task_type`
+  raises `UnknownTaskTypeError` for anything it cannot map. A silent fallback
+  would file a result under a role that never produced it, and role is the label
+  the entire study is organised by — a mislabelled row is worse than a failed
+  run. The router validates its own default at construction, so a
+  misconfiguration fails before a run starts rather than at the first
+  unclassifiable task.
+- **Every invocation logs its applied generation configuration.** An agent builds
+  the `LLMRequest` explicitly instead of calling `gateway.complete`, so it can
+  record the temperature and `max_tokens` that were actually sent, including
+  values inherited from settings — the applied value, not the requested one, is
+  what reproduces a result. A failed invocation logs the same attribution under
+  `agent.request.failed` before the error propagates: a failure is still an
+  observation. Token counts are logged only when the provider reported them;
+  absent usage is `null`, never zero.
+- **A provider failure raises; an unusable answer returns.** These are different
+  events and the study needs to tell them apart: "the provider was down" is not
+  "the model answered and the answer was unusable". The first propagates the
+  gateway's typed `LLMError`; the second returns an `AgentResponse` with
+  `code=None` and a populated `error`.
+- **Agents are provider-independent by construction, and it is tested.** No
+  module under `devagent/agents/` imports a vendor SDK or contains a provider
+  name in executable code — asserted by parsing each module's AST rather than
+  grepping, so documentation may explain the property while code may not violate
+  it. Switching providers in the M2 correction required no agent change; this
+  keeps it that way.
+
+### Consequences
+
+- Adding the test generator is one prompt, one subclass, one registry entry.
+  Requesting it today raises `AgentNotAvailableError` naming the role — it is
+  never silently substituted, which would corrupt an experiment's role labels.
+- `AgentResponse` is the row an experiment aggregates. It pins role, task type,
+  provider, model name, model snapshot, reported model, prompt id, prompt
+  version, prompt fingerprint, tokens, cost, latency, and the extraction
+  strategy. Extend it rather than recording alongside it.
+- Changing a prompt means adding a new version, not editing text in place. The
+  fingerprint makes an in-place edit detectable but not retroactively fixable.
+- Agents make exactly one model call each. Multi-turn repair loops, self-
+  critique, and retry-on-unusable-output are deliberately absent: each would add
+  a variable that competes with retrieval scope for credit.
+
+### Not decided here
+
+Provider-side structured output (Gemini's response schema, Anthropic's
+`output_config.format`) would make extraction exact rather than deterministic-
+but-heuristic. It is the right long-term answer and needs a gateway capability
+the M2 abstraction does not yet expose. Until then the prompt states the output
+contract and extraction measures compliance with it.
+
+---
+
+## 2026-09-08 — A controlled local execution sandbox that states its own limits, not a "secure sandbox"
+
+**Status:** Accepted
+**Milestone:** M4 — Sandbox, Code Execution and Evaluation Core
+
+### Context
+
+Every claim the study will make is a claim about generated code that *worked*.
+"The debugger fixed the bug" is a statement about a test suite that failed and
+then passed; "cross-role retrieval helps code generation" is a statement about
+pass rates. None of it can be measured without running the code, and running
+code an LLM wrote is the point in the project where a research tool acquires a
+security surface.
+
+There are two tempting failure modes, and they are opposites.
+
+The first is to run generated code the easy way: `subprocess.run(command,
+shell=True)` with the parent's environment inherited, in the repository working
+directory. That path passes `.env`, every API key in the shell, SSH agent
+sockets and git credentials to a program a language model wrote, and lets any
+string that reaches the command become a second command. It is three lines of
+code and it is indefensible.
+
+The second is to *call* something a "secure sandbox" because it uses a
+temporary directory. A temporary directory is not a security boundary — the
+child still runs as the same user, still reads any file that user can read,
+still opens sockets. Documenting it as secure would be worse than the first
+mistake, because the next person to extend the project would trust it.
+
+### Decision
+
+Implement the safest execution path that is actually achievable in a local
+development environment, and describe it precisely.
+
+1. **Provider-independent abstraction.** `ExecutionBackend` (a protocol,
+   mirroring `LLMProvider`) turns an `ExecutionRequest` into an
+   `ExecutionResult`. `LocalPythonSandbox` is the only implementation.
+2. **No shell, ever.** `subprocess.Popen` with an argv *list*, `shell=False`
+   passed explicitly, and no string concatenation anywhere in the package. A
+   test parses every module's AST and fails on `shell=True`, on `os.system`,
+   and on the `exec*`/`spawn*` family.
+3. **Environment built from nothing.** The child's environment starts as `{}`
+   and is populated from a fixed allow-list. Not filtered down from
+   `os.environ` — a deny-list leaks every variable nobody thought to name.
+4. **Disposable workspace.** A fresh temporary directory outside the
+   repository, `HOME` and `TMPDIR` redirected into it, deleted afterwards. File
+   names are validated, never sanitised: an escaping name is refused.
+5. **Explicit interpreter.** Defaults to `sys.executable`; never a bare
+   `python`. Missing or non-executable raises `InterpreterNotFoundError` at
+   construction.
+6. **Bounded everything.** Wall-clock timeout enforced by the parent; stdout and
+   stderr drained by reader threads that stop *storing* at a byte bound but keep
+   *reading*, so a chatty program is truncated rather than deadlocked; CPU,
+   address space and file size capped with `setrlimit` where the platform has
+   it.
+7. **Process groups.** `start_new_session=True`, and a timeout signals the whole
+   group — `SIGTERM`, a grace period, `SIGKILL` — so a spawned helper cannot
+   outlive the run that started it.
+8. **Honest metadata.** Every result carries a `SandboxInfo` with an
+   `isolation_level` of `"process"`, the enforced rlimits, the limits that were
+   requested but *could not* be enforced, and a `does_not_isolate` list naming
+   the filesystem, the network, system calls and shared site-packages.
+
+Python only. The abstraction is language-agnostic; the implementation is not,
+and pretending otherwise would mean a generic framework with one real user.
+
+### Reasoning
+
+- **Failures inside a child are data; refusals are exceptions.** A non-zero
+  exit, a timeout or a crash comes back as a structured `ExecutionResult` —
+  those are the outcomes the study measures, and forcing a caller to catch them
+  would turn ordinary results into error handling. An unsupported language, an
+  escaping path, or a credential-shaped environment variable raises, because
+  each is a caller bug that should never reach production data.
+- **Classification happens once, where the evidence is.** `failure_kind`
+  distinguishes a timeout from a non-zero exit from a collection error from a
+  missing interpreter. Deriving those later by pattern-matching stderr is how
+  aggregate numbers quietly become wrong.
+- **Exit codes are not enough for tests.** pytest returns 1 for both a failed
+  assertion and a raised fixture. The runner reads pytest's own JUnit XML report
+  out of the workspace before it is deleted, falls back to the exit code when no
+  report exists, and records which of the two it used in `report_parsed`.
+- **Determinism is configuration, not luck.** Fixed `PYTHONHASHSEED`, plugin
+  autoloading disabled in the child, a pinned interpreter, and the interpreter
+  and pytest versions recorded on every result.
+- **The isolation caveat travels with the data.** A `does_not_isolate` list in
+  a README can be skipped; one attached to every `ExecutionResult` cannot be
+  quoted away from the number it qualifies. A test asserts the list stays
+  non-empty.
+
+### Consequences
+
+- Third-party or adversarial code must not be run here. The sandbox contains
+  accidents — a runaway loop, a stray write, an inherited credential — not
+  adversaries. Anything untrusted needs an OS-level boundary (container, VM,
+  seccomp) that a later milestone would have to add behind the same
+  `ExecutionBackend` protocol.
+- The execution tests really do launch processes. They stay offline, and the
+  security tests use harmless markers — file creation, environment dumps —
+  rather than destructive payloads: a test that proves containment by running
+  `rm -rf` has simply run `rm -rf`.
+- `ExecutionResult` gained a `success` field mirroring `status`, derived on
+  validation so the two can never disagree in a stored artifact, and now
+  inherits a base that does *not* strip whitespace — captured output has to
+  round-trip byte-for-byte to be evidence.
+- Agents cannot execute anything. Evaluation code calls a sandbox explicitly,
+  and a test asserts no module under `devagent/agents/` imports
+  `devagent.execution` or `subprocess`.
+
+### Not decided here
+
+Container-based isolation, network egress blocking, and multi-language
+execution. All three fit behind `ExecutionBackend` without disturbing the
+callers, which is why the protocol exists now rather than when the second
+backend arrives.
+
+---
+
+## 2026-09-08 — Public task material and evaluation-only material are different types
+
+**Status:** Accepted
+**Milestone:** M4 — Sandbox, Code Execution and Evaluation Core
+
+### Context
+
+The research question compares agent behaviour across retrieval scopes. Its
+validity rests on one precondition: the model never sees the answer. Reference
+solutions, hidden tests and expected labels exist to *score* a response, and a
+model that has seen them is being measured on recall rather than on
+generalisation.
+
+This is not a hypothetical risk, and it is not primarily a discipline problem.
+The natural shape for a task record is one dictionary holding the statement,
+the tests and the solution, and the natural shape for a prompt builder is
+"render the task". Between those two, leakage is a default rather than a
+mistake. Episodic memory makes it worse: an episode recorded today is
+retrieved into a prompt in a later milestone, so a hidden test captured in a
+stored traceback becomes a prompt injection with a six-week delay — and the
+resulting numbers would look *better*, not broken.
+
+### Decision
+
+Split the material by type, and route it through choke points that scan.
+
+1. **Two classes.** `PublicTaskMaterial` holds the statement, starter code and
+   visible tests. `EvaluationOnlyMaterial` holds the reference solution, hidden
+   tests, expected outputs and labels. `EvaluationTask` holds both and merges
+   neither. Every `TestArtifact` declares a `visibility`; the public container
+   rejects a hidden test and the evaluator container rejects a visible one.
+2. **Public-only exits.** `EvaluationTask.to_task_item()` and
+   `public_payload()` are built from `self.public` alone.
+3. **Two choke points.** `build_agent_request()` and `build_episode()` are the
+   only M4 functions that produce a prompt-facing or memory-facing object from a
+   task.
+4. **A scan at each.** Both check the object they are about to return against
+   every protected fragment — whole values, plus individually distinctive lines
+   — and raise `LeakageError` rather than emit. `context`, the retrieved-memory
+   injection point, is scanned too.
+5. **Output redaction.** `build_episode()` keeps execution *facts* and drops
+   stdout and stderr, because a failing hidden test prints its own source in the
+   traceback.
+6. **A redacted `repr`.** `EvaluationOnlyMaterial.__repr__` shows counts, not
+   content — a logged exception rendering a task object is an ordinary way for
+   an answer key to escape.
+
+### Reasoning
+
+- **A type is a stronger guarantee than a convention.** "Do not put the
+  reference solution in the prompt" is a rule someone breaks at 2am. "There is
+  no field on `PublicTaskMaterial` that could hold it" is a rule the compiler
+  keeps. The choke points then make the remaining risk reviewable: the question
+  "can the answer key reach a prompt?" is answered by reading two function
+  signatures.
+- **The scan is a backstop, and is scoped to stay useful.** It catches verbatim
+  and reindented copies, not paraphrase. Fragments shorter than 12 characters
+  are ignored, and anything that also appears in the public material — the
+  import line a visible and a hidden test necessarily share — is not flagged. A
+  guard that fires on every well-formed task gets switched off, and then guards
+  nothing.
+- **Hidden tests belong in the sandbox, not in the prompt.** Scoring is exactly
+  the context in which evaluator material may be used, so
+  `build_specification()` includes hidden tests by default. They enter a
+  subprocess; they never enter a string that a model will read.
+- **Write the guard before the thing it guards.** No episode is stored in this
+  milestone. `build_episode()` exists now so that when memory arrives, the only
+  constructor available already refuses to record an answer key — retrofitting
+  it would mean auditing a store that already contains contaminated rows.
+
+### Consequences
+
+- A dataset loader in a later milestone must produce `EvaluationTask` objects.
+  A flat dictionary of "task fields" is not an acceptable intermediate, because
+  it re-creates exactly the shape this decision removes.
+- Retrieval must populate `AgentRequest.context` through
+  `build_agent_request()`. Constructing an `AgentRequest` directly bypasses the
+  scan — the type system cannot prevent that, so it is stated here and tested
+  at the choke point.
+- A task whose visible and hidden tests share a file name is rejected rather
+  than silently overwritten, and `TestSpecification` enforces it: a suite that
+  scores fewer assertions than it claims to is a data-integrity failure.
+
+### Not decided here
+
+Semantic leakage detection (embedding similarity between a prompt and a
+reference solution) and near-duplicate task detection across a benchmark.
+Both need the retrieval stack that a later milestone introduces.
+
+---
+
+## 2026-09-08 — Deterministic AST mutation for debugging stimuli, not a mutation-testing framework
+
+**Status:** Accepted
+**Milestone:** M4 — Sandbox, Code Execution and Evaluation Core
+
+### Context
+
+Debugging and test-generation conditions need buggy programs. Three sources
+were available: ask a model to introduce a bug, write bugs by hand, or generate
+them mechanically. A model-written bug is not reproducible and not comparable
+across conditions — and it makes the stimulus depend on the same component
+under study. Hand-written bugs are reproducible but do not scale past a pilot,
+and they encode the author's expectations about what a debugger finds easy.
+
+### Decision
+
+Four AST operators — arithmetic operator replacement, comparison operator
+replacement, boolean operator replacement, and numeric constant perturbation —
+each mutating exactly one syntactic site, enumerated in a fixed pre-order
+traversal. The mutation identifier is derived from the original source hash,
+the operator id and the site index: `mut_<operator>_<site>_<hash prefix>`.
+`EvaluationHarness.evaluate_mutant()` screens a mutant against the task's suite
+before it is used as a stimulus.
+
+### Reasoning
+
+- **An id derived from content is comparable; an id derived from a clock is
+  not.** The same program mutated on two machines yields byte-identical mutants
+  with identical ids, which is what lets a debugging result be pooled across
+  runs and conditions.
+- **One fault per mutant.** Two faults would make a repair unattributable —
+  "fixed" would no longer be a binary property of the response.
+- **The operators produce wrong answers, not crashes.** String concatenation is
+  skipped for arithmetic mutation because `"a" - "b"` is a `TypeError` at the
+  first call — a much weaker debugging stimulus than a total that silently comes
+  out wrong. Booleans are excluded from constant perturbation for the same
+  reason.
+- **An undetected mutant is not a task.** If the suite passes either way, the
+  repair cannot be scored. Screening costs one sandbox run and removes a class
+  of results that would otherwise need explaining after the fact.
+- **Scope discipline.** No equivalence detection, no mutant scheduling, no
+  coverage integration. The operators exist to produce controlled stimuli, not
+  to measure suite adequacy.
+
+### Consequences
+
+- Mutants are rendered with `ast.unparse`, so comments and original formatting
+  are normalised away. The behaviour is what varies; the artifact hash records
+  exactly which bytes ran. A task that depends on comments as part of its
+  statement is not a good mutation target.
+- Adding a fifth operator appends to `OPERATORS` and does not renumber existing
+  mutants: site indices are assigned within an operator, so previously recorded
+  mutation ids stay valid.
+- `GeneratedArtifact` carries `parent_artifact_id` and `mutation_id`, so a
+  mutant, its origin and the repair attempted against it form a chain that
+  survives serialisation.
+
+---
+
+## 2026-09-08 — Retrieval scope is the only manipulated variable; one retrieval implementation serves every condition
+
+**Status:** Accepted
+**Milestone:** M5 — Episodic memory and controlled retrieval scope
+
+### Context
+
+The primary research question compares own-role retrieval (S1) against
+cross-role retrieval (S2) inside a fixed multi-agent workflow. That comparison
+is only worth reporting if the two conditions were identical in every respect
+but one. The failure mode is not exotic: a retriever that reranks with a model,
+adapts `k` to the candidate pool, or lowers its threshold when a scope returns
+too little has bundled three changes into a variable called "scope", and any
+difference in the results has three candidate explanations.
+
+The tempting implementation is one retriever per scope, or a scope argument that
+branches early. Both make it easy to introduce a second difference — a
+different query construction here, a different context format there — and hard
+to notice.
+
+### Decision
+
+One `MemoryRetriever`, one policy, one query builder, one context formatter. The
+scope is a metadata filter on `role` and nothing else, produced by a single
+total function, `eligible_roles(scope, role)`.
+
+Everything else is fixed across conditions and recorded on the result:
+embedding model and dimension, store backend, collection, store version, corpus
+snapshot, query text, `k`, similarity metric, threshold, ordering rule,
+abstention rule, and the injected-entry format. There is no reranking, no
+LLM-based relevance rewriting, no adaptive `k` and no adaptive threshold.
+
+`MemoryConfig.CONTROLLED_FIELDS` names the held-constant half explicitly, and
+`differs_only_by_scope()` turns the design claim into an executable check. The
+eligibility filter is applied twice — as a store-side `where` clause and as an
+assertion over what came back — and an ineligible hit raises
+`ScopeViolationError` rather than being logged.
+
+S0 is the same pipeline with nothing to inject: no embedding is computed, the
+store is not touched, and `memory_context` is `None`. It is not a separate
+"no-memory agent".
+
+### Reasoning
+
+- **A second difference is invisible in a results table.** It shows up as an
+  effect. The only place it can be caught is at the point it is introduced, so
+  the check belongs in the code and in the tests rather than in a protocol
+  document.
+- **The secondary question needs clean attribution.** Asking which source roles
+  contribute to which target tasks presupposes that role eligibility is the only
+  thing that changed between the runs being compared.
+- **Double-filtering is not redundant.** The store-side clause is what makes the
+  query cheap; the post-check is what makes the manipulated variable verifiable.
+  A store that silently ignored a filter would otherwise destroy the experiment
+  without failing anything.
+- **S0 must not share the query path's failure modes.** A baseline implemented
+  as "a filtered query that happens to return nothing" would inherit embedding
+  latency, store errors and threshold behaviour from the very mechanism it is
+  supposed to be a control for.
+
+### Consequences
+
+- Adding a retrieval feature that varies by scope is now a test failure, not a
+  design discussion. `test_memory_controls.py` asserts the query text, `k`,
+  threshold, metric, embedding model and store identity are identical between
+  conditions, and that two prompts built under different scopes differ only
+  inside the fenced context block.
+- Improving retrieval quality (better queries, a stronger model, reranking) is
+  possible but must be applied to *every* condition, and must land as a new
+  store version so old and new records cannot be pooled by accident.
+- S3 (`OTHER_ROLES`) came for free once eligibility was a single function, and
+  it partitions S2 exactly with S1 — which is asserted, and which gives the
+  secondary question a cleaner contrast than S2 alone.
+
+---
+
+## 2026-09-08 — The retrieval corpus is frozen before evaluation, and evaluation items are held out of it
+
+**Status:** Accepted
+**Milestone:** M5 — Episodic memory and controlled retrieval scope
+
+### Context
+
+Two contamination modes destroy a memory experiment quietly.
+
+The first is *online growth*: episodes are written while evaluation runs, so
+item 90 retrieves from a corpus that items 1–89 did not have. Every item is
+then evaluated under a slightly different treatment, and the per-item results
+are not comparable with each other.
+
+The second is *self-retrieval*: an item's own recorded attempt is in the store
+when that item is evaluated. Retrieval then returns the answer, and the measured
+effect of "memory" is the effect of having already been told what to do.
+
+Neither leaves a trace in the results. Both produce a plausible number.
+
+### Decision
+
+An explicit five-step protocol, enforced by types rather than described in a
+runbook:
+
+1. build warm-up episodes;
+2. index them through `MemoryCorpus.add`;
+3. freeze the store, taking a `StoreSnapshot`;
+4. evaluate held-out items against the frozen store;
+5. record the store version and the frozen flag on every retrieval record.
+
+After the freeze, a write raises `FrozenStoreError` unless
+`allow_writes_when_frozen` was set for a deliberately online experiment.
+Retrieval refuses to run against an unfrozen store unless
+`require_frozen_store` is turned off. `MemoryCorpus` raises
+`HoldoutViolationError` rather than indexing an episode about a held-out task or
+an episode marked `EpisodeSplit.EVALUATION`, and retrieval separately excludes
+the querying task's own id.
+
+`StoreSnapshot` fingerprints the sorted episode ids, so two runs claiming the
+same store version can be shown to have used the same corpus.
+
+### Reasoning
+
+- **Refusals raise; results return.** Abstention is a legitimate outcome and is
+  returned as data. Contamination is not an outcome, so it stops the run.
+- **A fingerprint beats a version string.** A version is a promise; a hash over
+  the corpus is evidence. Two runs that disagree can be told apart afterwards.
+- **Belt and braces on holdout.** The corpus refuses to index the item, *and*
+  retrieval excludes it. The two guards fail independently — a store handed in
+  already populated defeats the first but not the second.
+- **The freeze is a session property, not a file property.** A reopened
+  persistent store comes back unfrozen deliberately: whether this session
+  intends to write is not something the previous session can decide.
+
+### Consequences
+
+- Warm-up and evaluation sets must be declared before indexing, which is a
+  planning cost paid up front rather than a contamination discovered afterwards.
+- An experiment that wants online learning is still possible, but has to say so
+  explicitly in its config, and the resulting records say so too.
+- Every retrieval record carries the store version and frozen flag, so a
+  contaminated run is identifiable in the data long after the fact.
+
+---
+
+## 2026-09-08 — Episodes are written deterministically from structured results, not summarised by a model
+
+**Status:** Accepted
+**Milestone:** M5 — Episodic memory and controlled retrieval scope
+
+### Context
+
+An episode needs a short textual form: it is what gets embedded, and it is what
+a later prompt shows the model. The obvious way to produce it is to ask an LLM
+to summarise the attempt. That is one extra model call per stored episode, and
+it makes the corpus a function of a sampled generation.
+
+There is also a question of *what* the episode should contain. The richest
+option — the prompt, the response and the produced code — is also the one that
+turns retrieval into "here is a solution to a very similar problem", which is a
+different experiment from the one being run.
+
+### Decision
+
+Summaries are derived from structured results by fixed code:
+`summarise_input` from public task material, `summarise_action` from the
+artifact's shape, `summarise_outcome` from test counts and statuses, and
+`classify_error` from the sandbox's own failure classification plus an
+allow-list of builtin exception names.
+
+`Episode.episode_hash` is derived on validation from the summaries and their
+attribution — not from the identifier and not from the timestamp — and the
+episode id is derived from that hash, so re-recording the same attempt is
+idempotent.
+
+The action summary records the artifact's filename, line count and hash prefix,
+never its source. The outcome summary records counts and statuses, never
+captured output. Episodes are built only through
+`devagent.evaluation.leakage.build_episode`, which scans every free-text field
+and refuses.
+
+### Reasoning
+
+- **Reproducibility.** The same attempt must yield the same episode, or two runs
+  of the "same" experiment index different corpora and the comparison is not
+  controlled. A sampled summary cannot promise that.
+- **Cost and confounds.** A summarising call would add an uncontrolled variable
+  and a bill to every stored episode — and inference cost is one of the measured
+  outcomes.
+- **Storing outcomes, not solutions.** What the study asks is whether a record
+  of *what happened before* helps. Storing the code would answer a different and
+  much less interesting question.
+- **Captured output is unsafe.** A failing hidden test prints its own source in
+  the traceback, so the facts are kept and the transcript is dropped —
+  the same rule Milestone 4 already applied to execution results.
+- **An allow-list, not a regex over free text.** `error_class` may lift an
+  exception name out of a failure message only when it is one of a fixed set of
+  builtins. An unrecognised name yields the generic family rather than being
+  copied through.
+
+### Consequences
+
+- Episode text is structural and a little flat. It carries a pattern of
+  outcomes, not the reasoning that produced them; a study that wants the latter
+  needs a different episode design and a new store version.
+- Changing a summary function changes every stored vector's meaning. That is why
+  the document layout is part of the frozen policy and the store records a
+  schema version.
+- `model_copy(update=...)` does not re-derive `episode_hash` — pydantic does not
+  re-validate on copy. Re-validating an episode recomputes it, so a stale hash
+  surfaces on the next round trip rather than silently persisting.
+
+---
+
+## 2026-09-08 — The pilot refuses to start rather than degrade
+
+**Status:** Accepted
+**Milestone:** M6 — Controlled pilot experiment
+
+### Context
+
+Every failure mode that matters for a published number is silent. An
+experiment that falls back from `all-MiniLM-L6-v2` to a hashing embedder still
+produces a full results directory. So does one that retrieves from a store
+still open for writes, one whose held-out items have episodes in the corpus,
+and one that cannot say which model snapshot produced a result. Nothing in the
+numbers says any of it happened.
+
+The convenient design is a warning and a fallback: keep the run alive, note the
+degradation in a log, sort it out later. "Later" is after the results have been
+read.
+
+### Decision
+
+`devagent.experiment.preconditions` is checked before the first held-out item
+runs, and it raises. There is no override flag. A run stops unless:
+
+* the embedding backend is pinned to `minilm` **and** the live embedder reports
+  `all-MiniLM-L6-v2` at 384 dimensions from a local build;
+* the store is frozen and holds episodes;
+* no held-out task has an episode in the corpus;
+* provider, model, snapshot and every prompt fingerprint are resolved;
+* the manifest has a content hash and the recorded item order covers it.
+
+`resolve_embedder("minilm")` raises rather than substituting, and every failing
+check is reported together rather than one per attempt.
+
+The resolved configuration is written before execution and never edited
+afterwards; `write_config` refuses to overwrite an existing one, and
+`ResultWriter` refuses to append to an existing results file.
+
+### Reasoning
+
+- **A degraded run is worse than no run.** No run leaves an obvious gap; a
+  degraded one leaves a plausible table.
+- **The checks are cheap and the failure is expensive.** All of them are local
+  and take milliseconds, against a run that costs tokens and hours.
+- **Reporting every failure at once** means a misconfigured environment is
+  fixed in one pass rather than one error at a time.
+- **An override flag would be used.** Under time pressure, by the person who
+  most wants the run to finish. Leaving it out is the decision.
+
+### Consequences
+
+- Running the pilot on a machine that has never downloaded the MiniLM weights
+  fails until they are fetched. That is the intended cost.
+- An S0-only campaign needs no store, and the memory checks do not apply to it
+  — a check that fires on a run it cannot say anything about teaches nobody
+  anything.
+- A pilot cannot be resumed into the same directory. A re-run is a new
+  experiment id, which is also how two result sets stay distinguishable.
+- The record of the *pin* (`embedding_backend`) and the record of the
+  *implementation* (`embedding_implementation`) are separate fields, so
+  "MiniLM was required" and "the ONNX build provided it" are both recoverable.
+
+---
+
+## 2026-09-08 — A candidate that will not run is a task failure, not an infrastructure failure
+
+**Status:** Accepted
+**Milestone:** M6 — Controlled pilot experiment
+
+### Context
+
+Scoring needs a boundary: which unscoreable items are excluded from the
+denominator, and which count as failures. Milestone 4 already had a notion of
+"the suite could not be evaluated" (`execution_failed`), covering every process
+failure — non-zero exits aside — including a collection error.
+
+Reusing it for the pilot looked natural and was wrong. A model that returns a
+module defining the wrong function name produces a collection error: pytest
+cannot import it. Treating that as infrastructure removes the item from both
+halves of the success rate — and the items removed are exactly the ones the
+model got wrong. The measured success rate rises, and nothing in the output
+looks unusual.
+
+### Decision
+
+The experiment layer draws its own boundary, narrowly:
+
+```python
+INFRASTRUCTURE_FAILURE_KINDS = {
+    ExecutionFailureKind.INTERPRETER_MISSING,
+    ExecutionFailureKind.SANDBOX_ERROR,
+    ExecutionFailureKind.NO_TESTS_COLLECTED,
+}
+```
+
+Everything else — a module that will not import, a syntax error, a hang, a run
+that exhausts its memory limit — is caused by the candidate and is scored as a
+failure, with the failure kind recorded in `error_type` so the reason stays
+visible.
+
+A provider failure after the gateway's bounded retries is its own status,
+`provider_failure`, and is excluded from success rates as neither the model's
+answer nor the harness's fault. A model that answered but produced no
+extractable code is `completed` with `success=False`: the item ran, and the
+answer was unusable.
+
+`ItemResult` refuses at the schema level to record a non-completed item as a
+success.
+
+### Reasoning
+
+- **The lenient direction is the dangerous one.** Every item wrongly excluded
+  is an item the model failed, so the bias is always upward.
+- **A timeout is usually the candidate's.** An infinite loop is a wrong answer,
+  not a broken sandbox. The three kinds left in the lenient set cannot be
+  caused by the candidate's source at all.
+- **The reason survives either way.** `error_type` carries the failure kind on
+  every row, so a reader can re-partition the data if they disagree with where
+  the line was drawn.
+
+### Consequences
+
+- Success rates are lower than a naive implementation would report, and are the
+  honest ones.
+- `execution_failed` keeps its Milestone 4 meaning for the harness; the
+  experiment does not reuse it for scoring. Two similar-sounding predicates
+  exist on purpose, and the difference is documented at both.
+- Partial cells are reported rather than back-filled: `matrix.partial_cells`
+  lists any cell whose completed count is below its planned count.
+
+---
+
+## 2026-09-08 — Pilot metrics stop at description
+
+**Status:** Accepted
+**Milestone:** M6 — Controlled pilot experiment
+
+### Context
+
+The pilot produces six cells of thirty items each at most, from one seed, one
+model and one prompt version. That is enough to show the apparatus measures
+something real. It is nowhere near enough to support "S2 improves over S1".
+
+The risk is not that someone deliberately overclaims. It is that a
+`p_value` field exists, gets populated, and ends up in a draft because it was
+there.
+
+### Decision
+
+`devagent.experiment.metrics` computes counts, rates over stated denominators,
+means and medians. Nothing else. No significance testing, no confidence
+intervals, no effect sizes. `AggregateMetrics.note` carries the disclaimer into
+every serialised output, including the paper tables, and a test asserts that no
+significance machinery exists in the module.
+
+Two integrity rules are enforced in code rather than stated:
+
+* a rate over an empty denominator is `None`, never `0.0`;
+* only `completed` items enter a rate, in numerator and denominator alike.
+
+Harmful and rescued items are identified by pairing one item's S0 outcome with
+its outcome under a memory condition. Pairing only: no rates, and no causal
+language.
+
+### Reasoning
+
+- **Absent machinery cannot be misused.** A disclaimer in prose is weaker than
+  a field that does not exist.
+- **`None` is a different claim from `0.0`.** An empty cell that reports a zero
+  success rate says the model failed everything it was asked; it was asked
+  nothing.
+- **The chart carries its denominators.** A bar chart of three rates with no
+  counts underneath is the easiest way for a pilot result to be over-read, so
+  the series data includes `successes` and `completed` per bar.
+
+### Consequences
+
+- The pilot's outputs cannot be turned into a significance claim without
+  writing new code, which is a deliberate speed bump.
+- Scaling up later means adding an analysis module, not editing this one: these
+  functions stay the descriptive layer.
+- The four paper tables are emitted as data, not prose. Whatever is written
+  around them is written by a person who has seen the counts.
+
+---
+
+## 2026-09-08 — Pilot-01 is retained as a ceiling-effect run; pilot-02 uses a pre-specified difficulty protocol
+
+**Status:** Accepted
+**Milestone:** M6 (revision) — Difficulty-controlled preliminary pilot
+
+### Context
+
+Pilot-01 completed cleanly: every cell full, no infrastructure failures, no
+leakage, a frozen corpus, 90 recorded rows. It also produced 60 successes out
+of 60 outcome pairs. With no variance in the outcome there is nothing for
+retrieval scope to move, so the run says nothing about the research question.
+
+The obvious repair is the dangerous one. Keeping the items the model got wrong,
+or dropping the ones it found easy, selects tasks on observed outcomes; the
+resulting "difference between conditions" is then partly a property of the
+selection. It is the single easiest way to manufacture a result, and it leaves
+no trace in the data.
+
+### Decision
+
+Two runs, kept apart.
+
+**pilot-01 is preserved unmodified** and labelled the ceiling-effect
+exploratory pilot. Its directory is byte-locked by
+`experiments/pilot-01.lock.json`, which records a SHA-256 of every artifact; a
+test fails if any of them changes. The campaign additionally refuses to start
+in a directory that already holds a resolved configuration, so a completed run
+cannot be re-entered.
+
+**pilot-02 uses a new task set screened by criteria fixed in advance.**
+`devagent.experiment.difficulty` defines them structurally -- interacting
+definitions, a substantial implementation, real branching, a non-trivial data
+structure, evaluator-only cases including boundaries and invalid input, and
+explicit validation -- and `assess_code_generation` checks them mechanically.
+For debugging items the seed must meet the same criteria and the injected fault
+must be observable (the visible suite fails), scoreable (the full suite fails)
+and *partial* (at least one test still passes), so the repair is a localisation
+problem rather than a rewrite.
+
+The order is fixed: write the criteria, write candidates, validate references
+and tests, screen, freeze the manifest, and only then call a model. Four
+candidate tasks were rewritten during construction because the screen rejected
+them; none was rewritten after any model outcome, and none could have been --
+no model had run.
+
+The two pilots are never pooled. They have different manifest versions,
+different manifest hashes, and separate directories, and every reported number
+names the run it came from.
+
+### Reasoning
+
+- **Outcome-blind selection is the whole point.** A difficulty criterion that
+  consults a model result is not a difficulty criterion; it is a filter for the
+  answer you want. The screen is a pure function of the task's source and
+  tests, and a test asserts the module never imports a result type.
+- **Structural difficulty is measurable; predicted difficulty is not.** "Would
+  the model get this wrong?" can only be answered by running the model. "Does
+  this require several interacting functions, validation and edge cases?" can
+  be answered from the AST.
+- **A ceiling-effect run is still evidence** -- of the apparatus working end to
+  end -- and deleting it would remove the record of why pilot-02 exists.
+- **The v1.1 correction was to the detector, not the bar.** The first version
+  recognised `{...}` literals but not `set()` calls, so a program using a set
+  read as having no data structure. Fixing that measures the criterion more
+  accurately; it does not lower it. Made before any model call, like everything
+  else in the protocol.
+
+### Consequences
+
+- pilot-01's numbers can never be combined with pilot-02's, and the lock file
+  plus the separate directories make an accidental merge visible.
+- The task set is harder to author: 36 problems, each with a reference
+  implementation, a public example and four to eight evaluator-only cases
+  including exceptions. Four needed rewriting to pass the screen.
+- If pilot-02 also hits a ceiling, the answer is another round of the same
+  protocol with harder criteria -- not a re-selection of these items.
+
+---
+
+## 2026-09-08 — Scope contrast is measured from retrieved episode ids, not from the condition's name
+
+**Status:** Accepted
+**Milestone:** M6 (revision) — Difficulty-controlled preliminary pilot
+
+### Context
+
+S1 and S2 differ in which episodes are *eligible*. They do not necessarily
+differ in which episodes are *returned*: when the own-role episodes already
+out-rank everything else, the two conditions retrieve the same list, build the
+same context block and send a byte-identical prompt. Pilot-01 showed this
+concretely -- 17 of its 30 S2 calls were served from the response cache,
+because the S1 call for that item had produced exactly the same request.
+
+An analysis that treats every S2 row as "the cross-role treatment" therefore
+over-counts the treatment, and any difference it reports is diluted by items
+that were never actually treated differently.
+
+### Decision
+
+Every row records `retrieved_episode_ids` in rank order. A per-row
+`scope_contrast` flag says whether that retrieval differed from the earlier
+memory condition for the same item, and `scope_contrast_against` names which.
+`scope_contrast_summary` aggregates it: how many items were compared, how many
+differed, the contrast rate, the mean number of shared episodes, and the ids of
+the items where the two conditions were identical.
+
+Ranking counts: the same episodes in a different order render a different
+context block, so the comparison is over the ordered list rather than the set.
+
+Caching is left on. A cache hit on an identical request is legitimate reuse and
+is recorded; disabling the cache to force the two conditions apart would change
+what the model saw in order to make the conditions look different, which is the
+opposite of a control.
+
+### Reasoning
+
+- **The manipulated variable is eligibility; the delivered treatment is the
+  retrieved set.** Both are worth recording, and only the second can be
+  compared against the outcome.
+- **Identical prompts are informative.** An item where S1 and S2 retrieved the
+  same episodes is evidence that, for that item, the scopes coincide -- not a
+  measurement failure.
+- **Measuring from ids cannot be fooled by naming.** A configuration mislabelled
+  as S2 would still be caught, because the check reads what came back.
+
+### Consequences
+
+- Reporting must state the contrast rate alongside any S1-versus-S2 comparison;
+  a difference over items that never contrasted is not a difference between
+  scopes.
+- The first memory condition in a run has no earlier condition to compare with,
+  so its `scope_contrast` is `None` rather than `False` -- absent, not negative.
+- The number of *effectively treated* items may be smaller than the cell size,
+  and the aggregate says so explicitly instead of leaving it to be inferred.
