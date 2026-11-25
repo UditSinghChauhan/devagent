@@ -1,0 +1,1196 @@
+{
+  "experiment_id": "pilot-01",
+  "matrix": {
+    "experiment_id": "pilot-01",
+    "cells": [
+      {
+        "condition": "S0",
+        "scope": "none",
+        "task_type": "code_generation",
+        "planned": 15,
+        "recorded": 15,
+        "completed": 15,
+        "successes": 15,
+        "provider_failures": 0,
+        "infrastructure_failures": 0,
+        "no_code_items": 0,
+        "success_rate": 1.0,
+        "cached_items": 0,
+        "reproduced_failure": 0,
+        "fixed": 0,
+        "fix_rate": null
+      },
+      {
+        "condition": "S0",
+        "scope": "none",
+        "task_type": "debugging",
+        "planned": 15,
+        "recorded": 15,
+        "completed": 15,
+        "successes": 15,
+        "provider_failures": 0,
+        "infrastructure_failures": 0,
+        "no_code_items": 0,
+        "success_rate": 1.0,
+        "cached_items": 0,
+        "reproduced_failure": 15,
+        "fixed": 15,
+        "fix_rate": 1.0
+      },
+      {
+        "condition": "S1",
+        "scope": "own_role",
+        "task_type": "code_generation",
+        "planned": 15,
+        "recorded": 15,
+        "completed": 15,
+        "successes": 15,
+        "provider_failures": 0,
+        "infrastructure_failures": 0,
+        "no_code_items": 0,
+        "success_rate": 1.0,
+        "cached_items": 0,
+        "reproduced_failure": 0,
+        "fixed": 0,
+        "fix_rate": null
+      },
+      {
+        "condition": "S1",
+        "scope": "own_role",
+        "task_type": "debugging",
+        "planned": 15,
+        "recorded": 15,
+        "completed": 15,
+        "successes": 15,
+        "provider_failures": 0,
+        "infrastructure_failures": 0,
+        "no_code_items": 0,
+        "success_rate": 1.0,
+        "cached_items": 0,
+        "reproduced_failure": 15,
+        "fixed": 15,
+        "fix_rate": 1.0
+      },
+      {
+        "condition": "S2",
+        "scope": "all_roles",
+        "task_type": "code_generation",
+        "planned": 15,
+        "recorded": 15,
+        "completed": 15,
+        "successes": 15,
+        "provider_failures": 0,
+        "infrastructure_failures": 0,
+        "no_code_items": 0,
+        "success_rate": 1.0,
+        "cached_items": 12,
+        "reproduced_failure": 0,
+        "fixed": 0,
+        "fix_rate": null
+      },
+      {
+        "condition": "S2",
+        "scope": "all_roles",
+        "task_type": "debugging",
+        "planned": 15,
+        "recorded": 15,
+        "completed": 15,
+        "successes": 15,
+        "provider_failures": 0,
+        "infrastructure_failures": 0,
+        "no_code_items": 0,
+        "success_rate": 1.0,
+        "cached_items": 5,
+        "reproduced_failure": 15,
+        "fixed": 15,
+        "fix_rate": 1.0
+      }
+    ],
+    "planned_total": 90,
+    "recorded_total": 90,
+    "completed_total": 90
+  },
+  "conditions": [
+    {
+      "condition": "S0",
+      "scope": "none",
+      "cells": [
+        {
+          "condition": "S0",
+          "scope": "none",
+          "task_type": "code_generation",
+          "planned": 15,
+          "recorded": 15,
+          "completed": 15,
+          "successes": 15,
+          "provider_failures": 0,
+          "infrastructure_failures": 0,
+          "no_code_items": 0,
+          "success_rate": 1.0,
+          "cached_items": 0,
+          "reproduced_failure": 0,
+          "fixed": 0,
+          "fix_rate": null
+        },
+        {
+          "condition": "S0",
+          "scope": "none",
+          "task_type": "debugging",
+          "planned": 15,
+          "recorded": 15,
+          "completed": 15,
+          "successes": 15,
+          "provider_failures": 0,
+          "infrastructure_failures": 0,
+          "no_code_items": 0,
+          "success_rate": 1.0,
+          "cached_items": 0,
+          "reproduced_failure": 15,
+          "fixed": 15,
+          "fix_rate": 1.0
+        }
+      ],
+      "retrieval": {
+        "condition": "S0",
+        "scope": "none",
+        "items": 30,
+        "items_with_retrieval": 30,
+        "abstentions": 30,
+        "abstention_rate": 1.0,
+        "mean_retrieved": 0.0,
+        "mean_candidates": 0.0,
+        "mean_top_similarity": null,
+        "mean_similarity": null,
+        "mean_family_matches": 0.0,
+        "mean_retrieval_latency_ms": 0.018538633109225582,
+        "role_composition": {}
+      },
+      "cost": {
+        "condition": "S0",
+        "scope": "none",
+        "items": 30,
+        "items_reporting_tokens": 30,
+        "input_tokens": 19690,
+        "output_tokens": 1792,
+        "total_tokens": 21482,
+        "mean_input_tokens": 656.3333333333334,
+        "mean_output_tokens": 59.733333333333334,
+        "mean_llm_latency_ms": 7102.058664033636,
+        "median_llm_latency_ms": 6189.872773997195,
+        "mean_total_latency_ms": 7511.438501933783,
+        "median_total_latency_ms": 6750.662831502268,
+        "mean_execution_latency_ms": 401.25389936729334,
+        "cached_items": 0,
+        "total_cost_usd": null
+      },
+      "completed": 30,
+      "successes": 30,
+      "success_rate": 1.0
+    },
+    {
+      "condition": "S1",
+      "scope": "own_role",
+      "cells": [
+        {
+          "condition": "S1",
+          "scope": "own_role",
+          "task_type": "code_generation",
+          "planned": 15,
+          "recorded": 15,
+          "completed": 15,
+          "successes": 15,
+          "provider_failures": 0,
+          "infrastructure_failures": 0,
+          "no_code_items": 0,
+          "success_rate": 1.0,
+          "cached_items": 0,
+          "reproduced_failure": 0,
+          "fixed": 0,
+          "fix_rate": null
+        },
+        {
+          "condition": "S1",
+          "scope": "own_role",
+          "task_type": "debugging",
+          "planned": 15,
+          "recorded": 15,
+          "completed": 15,
+          "successes": 15,
+          "provider_failures": 0,
+          "infrastructure_failures": 0,
+          "no_code_items": 0,
+          "success_rate": 1.0,
+          "cached_items": 0,
+          "reproduced_failure": 15,
+          "fixed": 15,
+          "fix_rate": 1.0
+        }
+      ],
+      "retrieval": {
+        "condition": "S1",
+        "scope": "own_role",
+        "items": 30,
+        "items_with_retrieval": 30,
+        "abstentions": 0,
+        "abstention_rate": 0.0,
+        "mean_retrieved": 3.0,
+        "mean_candidates": 7.0,
+        "mean_top_similarity": 0.6747711420059204,
+        "mean_similarity": 0.6023801743984223,
+        "mean_family_matches": 0.8333333333333334,
+        "mean_retrieval_latency_ms": 41.087678599675804,
+        "role_composition": {
+          "code_generator": 45,
+          "debugger": 45
+        }
+      },
+      "cost": {
+        "condition": "S1",
+        "scope": "own_role",
+        "items": 30,
+        "items_reporting_tokens": 30,
+        "input_tokens": 30421,
+        "output_tokens": 1714,
+        "total_tokens": 32135,
+        "mean_input_tokens": 1014.0333333333333,
+        "mean_output_tokens": 57.13333333333333,
+        "mean_llm_latency_ms": 5767.095434134535,
+        "median_llm_latency_ms": 4791.020997501619,
+        "mean_total_latency_ms": 6176.622004035259,
+        "median_total_latency_ms": 5263.626906002173,
+        "mean_execution_latency_ms": 360.88503686575376,
+        "cached_items": 0,
+        "total_cost_usd": null
+      },
+      "completed": 30,
+      "successes": 30,
+      "success_rate": 1.0
+    },
+    {
+      "condition": "S2",
+      "scope": "all_roles",
+      "cells": [
+        {
+          "condition": "S2",
+          "scope": "all_roles",
+          "task_type": "code_generation",
+          "planned": 15,
+          "recorded": 15,
+          "completed": 15,
+          "successes": 15,
+          "provider_failures": 0,
+          "infrastructure_failures": 0,
+          "no_code_items": 0,
+          "success_rate": 1.0,
+          "cached_items": 12,
+          "reproduced_failure": 0,
+          "fixed": 0,
+          "fix_rate": null
+        },
+        {
+          "condition": "S2",
+          "scope": "all_roles",
+          "task_type": "debugging",
+          "planned": 15,
+          "recorded": 15,
+          "completed": 15,
+          "successes": 15,
+          "provider_failures": 0,
+          "infrastructure_failures": 0,
+          "no_code_items": 0,
+          "success_rate": 1.0,
+          "cached_items": 5,
+          "reproduced_failure": 15,
+          "fixed": 15,
+          "fix_rate": 1.0
+        }
+      ],
+      "retrieval": {
+        "condition": "S2",
+        "scope": "all_roles",
+        "items": 30,
+        "items_with_retrieval": 30,
+        "abstentions": 0,
+        "abstention_rate": 0.0,
+        "mean_retrieved": 3.0,
+        "mean_candidates": 14.0,
+        "mean_top_similarity": 0.6917885363101959,
+        "mean_similarity": 0.6203308032618629,
+        "mean_family_matches": 1.0666666666666667,
+        "mean_retrieval_latency_ms": 39.772186632520366,
+        "role_composition": {
+          "code_generator": 56,
+          "debugger": 34
+        }
+      },
+      "cost": {
+        "condition": "S2",
+        "scope": "all_roles",
+        "items": 30,
+        "items_reporting_tokens": 30,
+        "input_tokens": 30419,
+        "output_tokens": 1706,
+        "total_tokens": 32125,
+        "mean_input_tokens": 1013.9666666666667,
+        "mean_output_tokens": 56.86666666666667,
+        "mean_llm_latency_ms": 2024.7512262314558,
+        "median_llm_latency_ms": 0.21438299881992862,
+        "mean_total_latency_ms": 2437.2353387681264,
+        "median_total_latency_ms": 601.6082910064142,
+        "mean_execution_latency_ms": 364.8483343660094,
+        "cached_items": 17,
+        "total_cost_usd": null
+      },
+      "completed": 30,
+      "successes": 30,
+      "success_rate": 1.0
+    }
+  ],
+  "comparisons": [
+    {
+      "item_id": "cg-eval-01",
+      "baseline_scope": "none",
+      "memory_scope": "all_roles",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "code_generator",
+      "task_family_id": "fam-aggregation",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "code_generation",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "cg-eval-02",
+      "baseline_scope": "none",
+      "memory_scope": "all_roles",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "code_generator",
+      "task_family_id": "fam-aggregation",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "code_generation",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "cg-eval-03",
+      "baseline_scope": "none",
+      "memory_scope": "all_roles",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "code_generator",
+      "task_family_id": "fam-aggregation",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "code_generation",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "cg-eval-04",
+      "baseline_scope": "none",
+      "memory_scope": "all_roles",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "code_generator",
+      "task_family_id": "fam-strings",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "code_generation",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "cg-eval-05",
+      "baseline_scope": "none",
+      "memory_scope": "all_roles",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "code_generator",
+      "task_family_id": "fam-strings",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "code_generation",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "cg-eval-06",
+      "baseline_scope": "none",
+      "memory_scope": "all_roles",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "code_generator",
+      "task_family_id": "fam-strings",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "code_generation",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "cg-eval-07",
+      "baseline_scope": "none",
+      "memory_scope": "all_roles",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "code_generator",
+      "task_family_id": "fam-dicts",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "code_generation",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "cg-eval-08",
+      "baseline_scope": "none",
+      "memory_scope": "all_roles",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "code_generator",
+      "task_family_id": "fam-dicts",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "code_generation",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "cg-eval-09",
+      "baseline_scope": "none",
+      "memory_scope": "all_roles",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "code_generator",
+      "task_family_id": "fam-search",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "code_generation",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "cg-eval-10",
+      "baseline_scope": "none",
+      "memory_scope": "all_roles",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "code_generator",
+      "task_family_id": "fam-search",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "code_generation",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "cg-eval-11",
+      "baseline_scope": "none",
+      "memory_scope": "all_roles",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "code_generator",
+      "task_family_id": "fam-numbers",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "code_generation",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "cg-eval-12",
+      "baseline_scope": "none",
+      "memory_scope": "all_roles",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "code_generator",
+      "task_family_id": "fam-numbers",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "code_generation",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "cg-eval-13",
+      "baseline_scope": "none",
+      "memory_scope": "all_roles",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "code_generator",
+      "task_family_id": "fam-sequences",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "code_generation",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "cg-eval-14",
+      "baseline_scope": "none",
+      "memory_scope": "all_roles",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "code_generator",
+      "task_family_id": "fam-validation",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "code_generation",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "cg-eval-15",
+      "baseline_scope": "none",
+      "memory_scope": "all_roles",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "code_generator",
+      "task_family_id": "fam-parsing",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "code_generation",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "db-eval-01",
+      "baseline_scope": "none",
+      "memory_scope": "all_roles",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "debugger",
+      "task_family_id": "fam-aggregation",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "debugging",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "db-eval-02",
+      "baseline_scope": "none",
+      "memory_scope": "all_roles",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "debugger",
+      "task_family_id": "fam-aggregation",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "debugging",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "db-eval-03",
+      "baseline_scope": "none",
+      "memory_scope": "all_roles",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "debugger",
+      "task_family_id": "fam-aggregation",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "debugging",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "db-eval-04",
+      "baseline_scope": "none",
+      "memory_scope": "all_roles",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "debugger",
+      "task_family_id": "fam-strings",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "debugging",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "db-eval-05",
+      "baseline_scope": "none",
+      "memory_scope": "all_roles",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "debugger",
+      "task_family_id": "fam-strings",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "debugging",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "db-eval-06",
+      "baseline_scope": "none",
+      "memory_scope": "all_roles",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "debugger",
+      "task_family_id": "fam-dicts",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "debugging",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "db-eval-07",
+      "baseline_scope": "none",
+      "memory_scope": "all_roles",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "debugger",
+      "task_family_id": "fam-search",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "debugging",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "db-eval-08",
+      "baseline_scope": "none",
+      "memory_scope": "all_roles",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "debugger",
+      "task_family_id": "fam-numbers",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "debugging",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "db-eval-09",
+      "baseline_scope": "none",
+      "memory_scope": "all_roles",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "debugger",
+      "task_family_id": "fam-numbers",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "debugging",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "db-eval-10",
+      "baseline_scope": "none",
+      "memory_scope": "all_roles",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "debugger",
+      "task_family_id": "fam-sequences",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "debugging",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "db-eval-11",
+      "baseline_scope": "none",
+      "memory_scope": "all_roles",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "debugger",
+      "task_family_id": "fam-sequences",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "debugging",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "db-eval-12",
+      "baseline_scope": "none",
+      "memory_scope": "all_roles",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "debugger",
+      "task_family_id": "fam-validation",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "debugging",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "db-eval-13",
+      "baseline_scope": "none",
+      "memory_scope": "all_roles",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "debugger",
+      "task_family_id": "fam-parsing",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "debugging",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "db-eval-14",
+      "baseline_scope": "none",
+      "memory_scope": "all_roles",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "debugger",
+      "task_family_id": "fam-aggregation",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "debugging",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "db-eval-15",
+      "baseline_scope": "none",
+      "memory_scope": "all_roles",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "debugger",
+      "task_family_id": "fam-numbers",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "debugging",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "cg-eval-01",
+      "baseline_scope": "none",
+      "memory_scope": "own_role",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "code_generator",
+      "task_family_id": "fam-aggregation",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "code_generation",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "cg-eval-02",
+      "baseline_scope": "none",
+      "memory_scope": "own_role",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "code_generator",
+      "task_family_id": "fam-aggregation",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "code_generation",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "cg-eval-03",
+      "baseline_scope": "none",
+      "memory_scope": "own_role",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "code_generator",
+      "task_family_id": "fam-aggregation",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "code_generation",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "cg-eval-04",
+      "baseline_scope": "none",
+      "memory_scope": "own_role",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "code_generator",
+      "task_family_id": "fam-strings",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "code_generation",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "cg-eval-05",
+      "baseline_scope": "none",
+      "memory_scope": "own_role",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "code_generator",
+      "task_family_id": "fam-strings",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "code_generation",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "cg-eval-06",
+      "baseline_scope": "none",
+      "memory_scope": "own_role",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "code_generator",
+      "task_family_id": "fam-strings",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "code_generation",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "cg-eval-07",
+      "baseline_scope": "none",
+      "memory_scope": "own_role",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "code_generator",
+      "task_family_id": "fam-dicts",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "code_generation",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "cg-eval-08",
+      "baseline_scope": "none",
+      "memory_scope": "own_role",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "code_generator",
+      "task_family_id": "fam-dicts",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "code_generation",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "cg-eval-09",
+      "baseline_scope": "none",
+      "memory_scope": "own_role",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "code_generator",
+      "task_family_id": "fam-search",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "code_generation",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "cg-eval-10",
+      "baseline_scope": "none",
+      "memory_scope": "own_role",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "code_generator",
+      "task_family_id": "fam-search",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "code_generation",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "cg-eval-11",
+      "baseline_scope": "none",
+      "memory_scope": "own_role",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "code_generator",
+      "task_family_id": "fam-numbers",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "code_generation",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "cg-eval-12",
+      "baseline_scope": "none",
+      "memory_scope": "own_role",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "code_generator",
+      "task_family_id": "fam-numbers",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "code_generation",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "cg-eval-13",
+      "baseline_scope": "none",
+      "memory_scope": "own_role",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "code_generator",
+      "task_family_id": "fam-sequences",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "code_generation",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "cg-eval-14",
+      "baseline_scope": "none",
+      "memory_scope": "own_role",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "code_generator",
+      "task_family_id": "fam-validation",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "code_generation",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "cg-eval-15",
+      "baseline_scope": "none",
+      "memory_scope": "own_role",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "code_generator",
+      "task_family_id": "fam-parsing",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "code_generation",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "db-eval-01",
+      "baseline_scope": "none",
+      "memory_scope": "own_role",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "debugger",
+      "task_family_id": "fam-aggregation",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "debugging",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "db-eval-02",
+      "baseline_scope": "none",
+      "memory_scope": "own_role",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "debugger",
+      "task_family_id": "fam-aggregation",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "debugging",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "db-eval-03",
+      "baseline_scope": "none",
+      "memory_scope": "own_role",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "debugger",
+      "task_family_id": "fam-aggregation",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "debugging",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "db-eval-04",
+      "baseline_scope": "none",
+      "memory_scope": "own_role",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "debugger",
+      "task_family_id": "fam-strings",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "debugging",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "db-eval-05",
+      "baseline_scope": "none",
+      "memory_scope": "own_role",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "debugger",
+      "task_family_id": "fam-strings",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "debugging",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "db-eval-06",
+      "baseline_scope": "none",
+      "memory_scope": "own_role",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "debugger",
+      "task_family_id": "fam-dicts",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "debugging",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "db-eval-07",
+      "baseline_scope": "none",
+      "memory_scope": "own_role",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "debugger",
+      "task_family_id": "fam-search",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "debugging",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "db-eval-08",
+      "baseline_scope": "none",
+      "memory_scope": "own_role",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "debugger",
+      "task_family_id": "fam-numbers",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "debugging",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "db-eval-09",
+      "baseline_scope": "none",
+      "memory_scope": "own_role",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "debugger",
+      "task_family_id": "fam-numbers",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "debugging",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "db-eval-10",
+      "baseline_scope": "none",
+      "memory_scope": "own_role",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "debugger",
+      "task_family_id": "fam-sequences",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "debugging",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "db-eval-11",
+      "baseline_scope": "none",
+      "memory_scope": "own_role",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "debugger",
+      "task_family_id": "fam-sequences",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "debugging",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "db-eval-12",
+      "baseline_scope": "none",
+      "memory_scope": "own_role",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "debugger",
+      "task_family_id": "fam-validation",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "debugging",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "db-eval-13",
+      "baseline_scope": "none",
+      "memory_scope": "own_role",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "debugger",
+      "task_family_id": "fam-parsing",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "debugging",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "db-eval-14",
+      "baseline_scope": "none",
+      "memory_scope": "own_role",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "debugger",
+      "task_family_id": "fam-aggregation",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "debugging",
+        "retrieved": 3
+      }
+    },
+    {
+      "item_id": "db-eval-15",
+      "baseline_scope": "none",
+      "memory_scope": "own_role",
+      "baseline_success": true,
+      "memory_success": true,
+      "role": "debugger",
+      "task_family_id": "fam-numbers",
+      "classification": "unchanged_pass",
+      "metadata": {
+        "task_type": "debugging",
+        "retrieved": 3
+      }
+    }
+  ],
+  "rescued": 0,
+  "harmful": 0,
+  "unchanged": 60,
+  "item_count": 90,
+  "note": "Descriptive pilot statistics. No significance testing was performed and none should be inferred from these numbers."
+}

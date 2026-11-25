@@ -1,0 +1,165 @@
+{
+  "experiment_id": "pilot-02",
+  "run_id": "pilot_20260908T051443479136Z_66e9a029",
+  "description": "Difficulty-controlled preliminary pilot (S0/S1/S2 x code generation/debugging), task set pilot-2026-09-08-v2 screened outcome-blind against difficulty-2026-09-08-v1.1.",
+  "started_at": 1788844486.694707,
+  "finished_at": 1788845382.0130002,
+  "duration_s": 895.32,
+  "conditions": [
+    "S0",
+    "S1",
+    "S2"
+  ],
+  "task_types": [
+    "code_generation",
+    "debugging"
+  ],
+  "manifest": {
+    "manifest_version": "pilot-2026-09-08-v2",
+    "difficulty_screened": true,
+    "difficulty_protocol": "difficulty-2026-09-08-v1.1",
+    "manifest_hash": "sha256:f1d04d3f2a8812d439d108aa2c00580f98a30f2caef0f9c65cfcb5fd3c71c5a0",
+    "split": "evaluation",
+    "item_count": 24,
+    "by_task_type": {
+      "code_generation": 12,
+      "debugging": 12
+    },
+    "by_family": {
+      "fam-inventory": 4,
+      "fam-parsing": 4,
+      "fam-intervals": 4,
+      "fam-graph": 4,
+      "fam-text": 4,
+      "fam-scheduling": 4
+    },
+    "item_ids": [
+      "cg2-eval-01",
+      "cg2-eval-02",
+      "cg2-eval-03",
+      "cg2-eval-04",
+      "cg2-eval-05",
+      "cg2-eval-06",
+      "cg2-eval-07",
+      "cg2-eval-08",
+      "cg2-eval-09",
+      "cg2-eval-10",
+      "cg2-eval-11",
+      "cg2-eval-12",
+      "db2-eval-01",
+      "db2-eval-02",
+      "db2-eval-03",
+      "db2-eval-04",
+      "db2-eval-05",
+      "db2-eval-06",
+      "db2-eval-07",
+      "db2-eval-08",
+      "db2-eval-09",
+      "db2-eval-10",
+      "db2-eval-11",
+      "db2-eval-12"
+    ]
+  },
+  "difficulty_criteria": {
+    "protocol": "difficulty-2026-09-08-v1.1",
+    "outcome_blind": true,
+    "code_generation": {
+      "interacting_definitions": ">= 2 top-level definitions, with one calling another or a class of >= 2 methods",
+      "substantial_implementation": ">= 12 non-blank lines",
+      "branching": ">= 4 branch points",
+      "data_structure": "uses a dict, set or class",
+      "evaluator_cases": ">= 4 evaluator-only cases, including >= 1 boundary case and >= 1 invalid-input case",
+      "validates_input": "raises or handles exceptions",
+      "reference_passes": "the reference implementation passes its own suite"
+    },
+    "debugging": {
+      "seed_criteria": "the seed program meets every code-generation criterion",
+      "observable": "the visible suite fails on the mutant",
+      "scoreable": "the full suite fails on the mutant",
+      "partial": "at least one test still passes, so the repair is a localisation problem rather than a rewrite",
+      "deterministic": "mutation id is content-derived and stable"
+    },
+    "explicitly_excluded": "model outcomes. No candidate is selected, rejected or ranked using any observed model result."
+  },
+  "call_estimate": {
+    "warmup_items": 12,
+    "evaluation_items": 24,
+    "conditions": 3,
+    "warmup_calls": 12,
+    "evaluation_calls": 72,
+    "total_calls": 84
+  },
+  "warmup_manifest": {
+    "manifest_version": "pilot-2026-09-08-v2",
+    "difficulty_screened": true,
+    "difficulty_protocol": "difficulty-2026-09-08-v1.1",
+    "manifest_hash": "sha256:136cd1c4954a92da66979af01b0b0024b96e602a72bd83d08d934bc0f2ee7a3e",
+    "split": "warmup",
+    "item_count": 12,
+    "by_task_type": {
+      "code_generation": 6,
+      "debugging": 6
+    },
+    "by_family": {
+      "fam-inventory": 2,
+      "fam-parsing": 2,
+      "fam-intervals": 2,
+      "fam-graph": 2,
+      "fam-text": 2,
+      "fam-scheduling": 2
+    },
+    "item_ids": [
+      "cg2-warm-01",
+      "cg2-warm-02",
+      "cg2-warm-03",
+      "cg2-warm-04",
+      "cg2-warm-05",
+      "cg2-warm-06",
+      "db2-warm-01",
+      "db2-warm-02",
+      "db2-warm-03",
+      "db2-warm-04",
+      "db2-warm-05",
+      "db2-warm-06"
+    ]
+  },
+  "warmup_completed": 12,
+  "warmup_episodes_indexed": 12,
+  "store_snapshot": {
+    "collection": "pilot_episodes",
+    "store_backend": "chroma",
+    "store_version": "pilot-02-v1",
+    "schema_version": "episodes-v1",
+    "episode_count": 12,
+    "episode_ids_hash": "sha256:41a6c8e52681c91b6d7a3478da317f46ad19aeb1f30f0a156bf9a548e90beff7",
+    "frozen": true,
+    "frozen_at": "2026-09-08T05:17:22.336205Z",
+    "persist_directory": "/home/kaal21/Projects/DevAgent/experiments/pilot-02/store",
+    "metadata": {}
+  },
+  "embedding": {
+    "backend": "chroma-onnx",
+    "model": "all-MiniLM-L6-v2",
+    "dimension": 384,
+    "version": "onnxruntime-1.23.2"
+  },
+  "model": {
+    "provider": "gemini",
+    "model_name": "gemini-3.1-flash-lite",
+    "model_snapshot": "gemini-3.1-flash-lite",
+    "temperature": 1.0,
+    "max_tokens": 16000
+  },
+  "paths": {
+    "directory": "/home/kaal21/Projects/DevAgent/experiments/pilot-02",
+    "config": "/home/kaal21/Projects/DevAgent/experiments/pilot-02/config.json",
+    "results": "/home/kaal21/Projects/DevAgent/experiments/pilot-02/items.jsonl",
+    "aggregate": "/home/kaal21/Projects/DevAgent/experiments/pilot-02/aggregate.json",
+    "matrix": "/home/kaal21/Projects/DevAgent/experiments/pilot-02/matrix.json",
+    "summary": "/home/kaal21/Projects/DevAgent/experiments/pilot-02/summary.json",
+    "tables": "/home/kaal21/Projects/DevAgent/experiments/pilot-02/tables.json",
+    "chart": "/home/kaal21/Projects/DevAgent/experiments/pilot-02/chart_success_rate.json",
+    "warmup": "/home/kaal21/Projects/DevAgent/experiments/pilot-02/warmup.jsonl"
+  },
+  "note": "Descriptive pilot statistics. No significance testing was performed and none should be inferred from these numbers."
+}

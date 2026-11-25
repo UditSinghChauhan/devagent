@@ -1,0 +1,40 @@
+{
+  "experiment_id": "pilot-01",
+  "label": "ceiling-effect exploratory pilot",
+  "note": "Retained unmodified as the record of the first M6 run. Every held-out item succeeded under S0, S1 and S2 (60/60 pairs unchanged), so the run measures the apparatus rather than the effect of retrieval scope. Superseded for evidential purposes by pilot-02, which uses a difficulty-controlled task set. The two are never pooled.",
+  "locked_at": "2026-09-08",
+  "files": {
+    "aggregate.json": {
+      "sha256": "9f03fc4eb0c8c435b051003a8ca2d4502d4c7e565cdd1afab8924e9e539c83ec",
+      "bytes": 32227
+    },
+    "chart_success_rate.json": {
+      "sha256": "8e47e0acf68c3442c011f24f1b026cd8734e6c8170caaca12cacdd74221e569b",
+      "bytes": 1557
+    },
+    "config.json": {
+      "sha256": "4ff027ef578ef88e5f0e17b1974130f6f1aff14d9a5c5afc144a9271e3758049",
+      "bytes": 3642
+    },
+    "items.jsonl": {
+      "sha256": "685ebbc0cf4faabeabbb8cba065750b161bac77ccde51af692e49c599729622b",
+      "bytes": 1121280
+    },
+    "matrix.json": {
+      "sha256": "824dfb9a420707f9d0e577f832b232af298edfad11d37cf08804590fd261dae8",
+      "bytes": 2550
+    },
+    "summary.json": {
+      "sha256": "bccae84a6a61e05385f14f3dd1e32dd486f8b554ee101bfae07b508c7c657be7",
+      "bytes": 4136
+    },
+    "tables.json": {
+      "sha256": "0cf7dbb3999360bfc9dded96e11a6659dc916b33a0914a6c4c2b3297b132c89f",
+      "bytes": 6757
+    },
+    "warmup.jsonl": {
+      "sha256": "7d5823f520c08bf3788ab874fd839c7663d007d449484cec97bd7ca7a9f0cccb",
+      "bytes": 30789
+    }
+  }
+}

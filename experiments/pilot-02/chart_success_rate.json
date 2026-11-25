@@ -1,0 +1,69 @@
+{
+  "chart": "success_rate_by_condition",
+  "note": "Descriptive pilot statistics. No significance testing was performed and none should be inferred from these numbers.",
+  "series": [
+    {
+      "condition": "S0",
+      "scope": "none",
+      "success_rate": 0.7916666666666666,
+      "successes": 19,
+      "completed": 24,
+      "by_task_type": [
+        {
+          "task_type": "code_generation",
+          "success_rate": 0.5833333333333334,
+          "successes": 7,
+          "completed": 12
+        },
+        {
+          "task_type": "debugging",
+          "success_rate": 1.0,
+          "successes": 12,
+          "completed": 12
+        }
+      ]
+    },
+    {
+      "condition": "S1",
+      "scope": "own_role",
+      "success_rate": 0.7916666666666666,
+      "successes": 19,
+      "completed": 24,
+      "by_task_type": [
+        {
+          "task_type": "code_generation",
+          "success_rate": 0.5833333333333334,
+          "successes": 7,
+          "completed": 12
+        },
+        {
+          "task_type": "debugging",
+          "success_rate": 1.0,
+          "successes": 12,
+          "completed": 12
+        }
+      ]
+    },
+    {
+      "condition": "S2",
+      "scope": "all_roles",
+      "success_rate": 0.75,
+      "successes": 18,
+      "completed": 24,
+      "by_task_type": [
+        {
+          "task_type": "code_generation",
+          "success_rate": 0.5833333333333334,
+          "successes": 7,
+          "completed": 12
+        },
+        {
+          "task_type": "debugging",
+          "success_rate": 0.9166666666666666,
+          "successes": 11,
+          "completed": 12
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,146 @@
+{
+  "experiment_id": "pilot-01",
+  "run_id": "pilot_20260908T003603042518Z_c839fda6",
+  "description": "Review-2 preliminary retrieval-scope pilot (S0/S1/S2 x code generation/debugging).",
+  "started_at": 1788827764.2327788,
+  "finished_at": 1788842366.8843155,
+  "duration_s": 14602.65,
+  "conditions": [
+    "S0",
+    "S1",
+    "S2"
+  ],
+  "task_types": [
+    "code_generation",
+    "debugging"
+  ],
+  "manifest": {
+    "manifest_version": "pilot-2026-09-08-v1",
+    "manifest_hash": "sha256:33148245736550acbce00924dce8baca40b70126475c37925c975ae89992989d",
+    "split": "evaluation",
+    "item_count": 30,
+    "by_task_type": {
+      "code_generation": 15,
+      "debugging": 15
+    },
+    "by_family": {
+      "fam-aggregation": 7,
+      "fam-strings": 5,
+      "fam-dicts": 3,
+      "fam-search": 3,
+      "fam-numbers": 5,
+      "fam-sequences": 3,
+      "fam-validation": 2,
+      "fam-parsing": 2
+    },
+    "item_ids": [
+      "cg-eval-01",
+      "cg-eval-02",
+      "cg-eval-03",
+      "cg-eval-04",
+      "cg-eval-05",
+      "cg-eval-06",
+      "cg-eval-07",
+      "cg-eval-08",
+      "cg-eval-09",
+      "cg-eval-10",
+      "cg-eval-11",
+      "cg-eval-12",
+      "cg-eval-13",
+      "cg-eval-14",
+      "cg-eval-15",
+      "db-eval-01",
+      "db-eval-02",
+      "db-eval-03",
+      "db-eval-04",
+      "db-eval-05",
+      "db-eval-06",
+      "db-eval-07",
+      "db-eval-08",
+      "db-eval-09",
+      "db-eval-10",
+      "db-eval-11",
+      "db-eval-12",
+      "db-eval-13",
+      "db-eval-14",
+      "db-eval-15"
+    ]
+  },
+  "warmup_manifest": {
+    "manifest_version": "pilot-2026-09-08-v1",
+    "manifest_hash": "sha256:7718b22a2533a46351d15cd122eb66c5b00085fbca928bd973bfe01c49b49225",
+    "split": "warmup",
+    "item_count": 16,
+    "by_task_type": {
+      "code_generation": 8,
+      "debugging": 8
+    },
+    "by_family": {
+      "fam-aggregation": 2,
+      "fam-strings": 2,
+      "fam-dicts": 2,
+      "fam-search": 2,
+      "fam-numbers": 3,
+      "fam-sequences": 2,
+      "fam-validation": 2,
+      "fam-parsing": 1
+    },
+    "item_ids": [
+      "cg-warm-01",
+      "cg-warm-02",
+      "cg-warm-03",
+      "cg-warm-04",
+      "cg-warm-05",
+      "cg-warm-06",
+      "cg-warm-07",
+      "cg-warm-08",
+      "db-warm-01",
+      "db-warm-02",
+      "db-warm-03",
+      "db-warm-04",
+      "db-warm-05",
+      "db-warm-06",
+      "db-warm-07",
+      "db-warm-08"
+    ]
+  },
+  "warmup_completed": 14,
+  "warmup_episodes_indexed": 14,
+  "store_snapshot": {
+    "collection": "pilot_episodes",
+    "store_backend": "chroma",
+    "store_version": "pilot-01-v1",
+    "schema_version": "episodes-v1",
+    "episode_count": 14,
+    "episode_ids_hash": "sha256:fc2f71ca8749f89aae251cb8cd960cd4c00a8f6a8df1f3b59a8cb3f5c1749ad8",
+    "frozen": true,
+    "frozen_at": "2026-09-08T04:23:48.956485Z",
+    "persist_directory": "/home/kaal21/Projects/DevAgent/experiments/pilot-01/store",
+    "metadata": {}
+  },
+  "embedding": {
+    "backend": "chroma-onnx",
+    "model": "all-MiniLM-L6-v2",
+    "dimension": 384,
+    "version": "onnxruntime-1.23.2"
+  },
+  "model": {
+    "provider": "gemini",
+    "model_name": "gemini-3.1-flash-lite",
+    "model_snapshot": "gemini-3.1-flash-lite",
+    "temperature": 1.0,
+    "max_tokens": 16000
+  },
+  "paths": {
+    "directory": "/home/kaal21/Projects/DevAgent/experiments/pilot-01",
+    "config": "/home/kaal21/Projects/DevAgent/experiments/pilot-01/config.json",
+    "results": "/home/kaal21/Projects/DevAgent/experiments/pilot-01/items.jsonl",
+    "aggregate": "/home/kaal21/Projects/DevAgent/experiments/pilot-01/aggregate.json",
+    "matrix": "/home/kaal21/Projects/DevAgent/experiments/pilot-01/matrix.json",
+    "summary": "/home/kaal21/Projects/DevAgent/experiments/pilot-01/summary.json",
+    "tables": "/home/kaal21/Projects/DevAgent/experiments/pilot-01/tables.json",
+    "chart": "/home/kaal21/Projects/DevAgent/experiments/pilot-01/chart_success_rate.json",
+    "warmup": "/home/kaal21/Projects/DevAgent/experiments/pilot-01/warmup.jsonl"
+  },
+  "note": "Descriptive pilot statistics. No significance testing was performed and none should be inferred from these numbers."
+}
