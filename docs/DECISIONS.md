@@ -1246,3 +1246,84 @@ opposite of a control.
   so its `scope_contrast` is `None` rather than `False` -- absent, not negative.
 - The number of *effectively treated* items may be smaller than the cell size,
   and the aggregate says so explicitly instead of leaving it to be inferred.
+
+---
+
+## 2026-12-11 — Lint and format with a pinned, conservative ruff, never touching research artifacts
+
+**Status:** Accepted
+**Milestone:** v1 W1 — T1/T2 (repository ready to go public, CI)
+
+### Context
+
+The brief adds ruff (lint and format), pre-commit and CI. Ruff 0.17's default
+rule set reported 766 findings on the existing code, 503 of them `UP045`
+(`Optional[X]` to `X | None`): a style migration, not a defect. Ruff 0.17 also
+formats Python blocks inside Markdown, and it collapsed the hand-aligned
+comments in the README's examples. Finally, `paper/evidence/provenance/`
+records SHA-256 hashes of its own scripts and of `experiments/pilot-*`, so any
+tool that rewrites those files silently breaks the paper's provenance.
+
+### Decision
+
+- Pin `ruff==0.17.7` in the dev extra and the same tag in pre-commit.
+- Select an explicit rule set: `E4, E7, E9, F, I, B`. Ignore `B905`
+  (`zip(strict=)`), because adding `strict=` changes runtime behaviour.
+- Line length 100; target Python 3.10.
+- Exclude `paper/`, `experiments/`, `runs/`, `data/` and `*.md`, with
+  `force-exclude` so pre-commit's explicit paths honour the excludes;
+  pre-commit itself excludes `^(paper|experiments)/`.
+- Land the change as reviewable commits: config, then a formatting-only commit
+  (verified AST-identical for all 82 changed files), then a lint-fix commit.
+
+### Reasoning
+
+- An explicit rule list means a ruff upgrade cannot widen the gate silently.
+- `F` and `B` catch real bugs; `I` keeps diffs stable. `UP` would rewrite 500
+  annotations for no behavioural gain and can be adopted later in its own PR.
+- Hashed artifacts are evidence. Excluding them is cheaper than re-hashing and
+  safer than trusting every hook to be a no-op on them.
+
+### Consequences
+
+- Eight tests that asserted a blind `Exception` now assert pydantic's
+  `ValidationError`, the type actually raised; they are stricter, not looser.
+- CI's gitleaks job scans the full git history only. A directory scan of a
+  working tree reports false positives in git-ignored `runs/*/log.jsonl`: the
+  `generic-api-key` rule matches the LLM cache's `cache_key` hash field. No
+  allowlist was added, because nothing in history matches.
+
+---
+
+## 2026-12-11 — The doctor measures Docker Desktop's data-root from inside a container
+
+**Status:** Accepted
+**Milestone:** v1 W1 — T3 (`scripts/doctor.py`)
+
+### Context
+
+This machine runs Docker Desktop with WSL integration. `docker info` reports
+`DockerRootDir=/var/lib/docker`, but that path is inside Desktop's own VM and
+does not exist in the WSL distro, so `shutil.disk_usage` cannot read it.
+
+### Decision
+
+When the data-root is a local path, measure it directly. Otherwise run
+`docker run --rm --network none busybox:1.37 df -Pk /`: the container's overlay
+root sits on the data-root filesystem, so its free space is the data-root's.
+The report records which method was used. Daemon memory (`MemTotal` from
+`docker info`) is reported beside the host's `/proc/meminfo`.
+
+### Reasoning
+
+- No privileged container and no `nsenter`: the probe has no network and no
+  extra capabilities.
+- Under WSL2 the daemon VM's memory, not the Windows host's, is the ceiling
+  for task containers, so it is the figure W1 sizing needs.
+
+### Consequences
+
+- The first doctor run pulls `busybox:1.37` (a few MB).
+- Hard failures are only: Python < 3.10, Docker client missing or daemon
+  unreachable, `hello-world` failing. Low disk (< 30 GiB) and a missing
+  provider key are warnings.
