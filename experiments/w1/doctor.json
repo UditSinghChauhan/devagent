@@ -3,7 +3,7 @@
   "docker": {
     "client_version": "29.9.2",
     "daemon_cpus": 16,
-    "daemon_memory_bytes": 6211403776,
+    "daemon_memory_bytes": 10426662912,
     "data_root": "/var/lib/docker",
     "hello_world": true,
     "operating_system": "Docker Desktop",
@@ -11,15 +11,15 @@
     "storage_driver": "overlayfs"
   },
   "docker_disk": {
-    "free_bytes": 1016514916352,
+    "free_bytes": 1016514908160,
     "method": "container",
     "total_bytes": 1081101176832
   },
   "failures": [],
-  "generated_at": "2026-12-11T16:45:22+00:00",
+  "generated_at": "2026-12-11T17:40:07+00:00",
   "memory": {
-    "available_bytes": 4637425664,
-    "total_bytes": 6211403776
+    "available_bytes": 9141743616,
+    "total_bytes": 10426662912
   },
   "ok": true,
   "platform": {
