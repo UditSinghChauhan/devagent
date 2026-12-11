@@ -9,7 +9,6 @@ from __future__ import annotations
 from typing import Any, Optional, Sequence
 
 from devagent.llm.base import ProviderCapabilities
-from devagent.llm.errors import LLMError
 from devagent.schemas import LLMRequest, LLMResponse, TokenUsage
 
 __all__ = ["FakeProvider", "RecordingSleep", "make_response", "FakeMessage", "FakeUsage"]

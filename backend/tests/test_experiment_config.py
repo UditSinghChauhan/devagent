@@ -5,10 +5,10 @@ from __future__ import annotations
 import json
 
 import pytest
+from pydantic import ValidationError
 
 from devagent.experiment.config import (
     CONFIG_FILENAME,
-    build_experiment_config,
     git_revision,
     prompt_identities,
     write_config,
@@ -122,21 +122,21 @@ class TestValidation:
         return fields
 
     def test_at_least_one_condition_is_required(self):
-        with pytest.raises(Exception):
+        with pytest.raises(ValidationError):
             ExperimentConfig(**self._fields(conditions=[]))
 
     def test_at_least_one_task_type_is_required(self):
-        with pytest.raises(Exception):
+        with pytest.raises(ValidationError):
             ExperimentConfig(**self._fields(task_types=[]))
 
     def test_a_memory_condition_requires_a_store(self):
-        with pytest.raises(Exception):
+        with pytest.raises(ValidationError):
             ExperimentConfig(
                 **self._fields(conditions=[RetrievalScope.ALL_ROLES], store_version="")
             )
 
     def test_unknown_fields_are_refused(self):
-        with pytest.raises(Exception):
+        with pytest.raises(ValidationError):
             ExperimentConfig(**self._fields(fudge_factor=1.5))
 
     def test_planned_cells_cover_the_matrix(self):

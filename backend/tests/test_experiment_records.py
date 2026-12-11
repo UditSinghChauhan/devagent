@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 
 import pytest
+from pydantic import ValidationError
 
 from devagent.experiment.records import (
     RESULTS_FILENAME,
@@ -49,7 +50,7 @@ def make_row(**overrides) -> ItemResult:
 
 class TestSchema:
     def test_a_row_carries_the_required_fields(self):
-        row = make_row()
+        make_row()  # the default row must validate
 
         for field in (
             "experiment_id",
@@ -81,7 +82,7 @@ class TestSchema:
     def test_a_failed_item_cannot_be_recorded_as_a_success(self):
         # The single most important guard in the schema: a run that did not
         # complete has no outcome to report.
-        with pytest.raises(Exception):
+        with pytest.raises(ValidationError):
             make_row(status=ItemStatus.PROVIDER_FAILURE, success=True)
 
     def test_a_failed_item_may_be_recorded_as_a_failure(self):
@@ -177,7 +178,7 @@ class TestReading:
 
         # A row whose meaning has changed must not be silently aggregated with
         # rows that still mean what they said.
-        with pytest.raises(Exception):
+        with pytest.raises(ValidationError):
             read_results(path)
 
     def test_streaming_yields_the_same_rows(self, tmp_path):

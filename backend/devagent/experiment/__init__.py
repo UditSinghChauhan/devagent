@@ -33,18 +33,18 @@ from devagent.experiment.campaign import (
     CampaignResult,
     PilotCampaign,
 )
+from devagent.experiment.config import (
+    build_experiment_config,
+    git_revision,
+    prompt_identities,
+    write_config,
+)
 from devagent.experiment.difficulty import (
     DIFFICULTY_PROTOCOL_VERSION,
     DifficultyReport,
     analyse_source,
     assess_code_generation,
     describe_criteria,
-)
-from devagent.experiment.config import (
-    build_experiment_config,
-    git_revision,
-    prompt_identities,
-    write_config,
 )
 from devagent.experiment.errors import (
     ExperimentError,
@@ -60,12 +60,12 @@ from devagent.experiment.manifest import (
 )
 from devagent.experiment.metrics import (
     AggregateMetrics,
-    ScopeContrast,
     CellMetrics,
     ConditionSummary,
     CostMetrics,
     ExperimentMatrix,
     RetrievalMetrics,
+    ScopeContrast,
     aggregate,
     build_matrix,
     compare_conditions,
@@ -80,13 +80,13 @@ from devagent.experiment.pilot_tasks_v2 import (
     ProblemV2,
     problems_for_v2,
 )
-from devagent.experiment.quota import CallEstimate, QuotaExceededError, estimate_calls
 from devagent.experiment.preconditions import (
     REQUIRED_EMBEDDING_BACKEND,
     REQUIRED_EMBEDDING_MODEL,
     assert_ready,
     check_preconditions,
 )
+from devagent.experiment.quota import CallEstimate, QuotaExceededError, estimate_calls
 from devagent.experiment.records import (
     RESULTS_FILENAME,
     ResultWriter,

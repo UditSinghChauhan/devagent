@@ -36,17 +36,15 @@ sys.path.insert(0, str(ROOT / "backend"))
 
 from devagent.config import get_settings  # noqa: E402
 from devagent.experiment.campaign import (  # noqa: E402
-    DEFAULT_CONDITIONS,
-    DEFAULT_TASK_TYPES,
     PilotCampaign,
 )
 from devagent.experiment.errors import PreconditionError  # noqa: E402
-from devagent.experiment.quota import QuotaExceededError  # noqa: E402
 from devagent.experiment.pilot_tasks import problems_for  # noqa: E402
 from devagent.experiment.pilot_tasks_v2 import (  # noqa: E402
     MANIFEST_VERSION_V2,
     problems_for_v2,
 )
+from devagent.experiment.quota import QuotaExceededError  # noqa: E402
 from devagent.logging_setup import configure_logging  # noqa: E402
 from devagent.schemas import RetrievalScope, TaskType  # noqa: E402
 from devagent.utils.ids import new_run_id  # noqa: E402

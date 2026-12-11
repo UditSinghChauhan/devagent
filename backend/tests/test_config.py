@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
 from devagent.config import (
     ConfigurationError,
@@ -165,7 +166,7 @@ class TestSettingsCache:
     def test_settings_are_immutable(self, valid_env):
         settings = load_settings()
 
-        with pytest.raises(Exception):
+        with pytest.raises(ValidationError):
             settings.temperature = 1.0
 
 

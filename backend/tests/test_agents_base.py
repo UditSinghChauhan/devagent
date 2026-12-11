@@ -10,6 +10,7 @@ import io
 import json
 
 import pytest
+from fakes import FakeProvider, RecordingSleep
 
 from devagent.agents import (
     AgentNotAvailableError,
@@ -34,8 +35,6 @@ from devagent.llm.gateway import LLMGateway
 from devagent.llm.retry import RetryPolicy
 from devagent.logging_setup import configure_logging
 from devagent.schemas import AgentRequest, AgentRole, TaskItem, TaskType, TokenUsage
-
-from fakes import FakeProvider, RecordingSleep, make_response
 
 CLEAN = "```python\ndef add(a, b):\n    return a + b\n```"
 

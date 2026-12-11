@@ -14,8 +14,10 @@ from typing import Callable, Optional
 
 from devagent.llm.base import LLMProvider
 from devagent.llm.errors import ProviderNotRegisteredError
-from devagent.llm.providers.anthropic import PROVIDER_NAME as ANTHROPIC, AnthropicProvider
-from devagent.llm.providers.gemini import PROVIDER_NAME as GEMINI, GeminiProvider
+from devagent.llm.providers.anthropic import PROVIDER_NAME as ANTHROPIC
+from devagent.llm.providers.anthropic import AnthropicProvider
+from devagent.llm.providers.gemini import PROVIDER_NAME as GEMINI
+from devagent.llm.providers.gemini import GeminiProvider
 
 __all__ = [
     "ProviderFactory",

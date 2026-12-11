@@ -74,6 +74,8 @@ force-exclude = true
 # An explicit, conservative rule set so a ruff upgrade cannot silently widen
 # it: pyflakes, the error-class pycodestyle rules, import order and bugbear.
 select = ["E4", "E7", "E9", "F", "I", "B"]
+# zip(strict=...) changes runtime behaviour; adopt it deliberately, not by lint.
+ignore = ["B905"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["devagent"]

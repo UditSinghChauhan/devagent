@@ -15,7 +15,7 @@ into pytest itself.
 from __future__ import annotations
 
 import xml.etree.ElementTree as ElementTree
-from typing import Mapping, Optional, Sequence
+from typing import Mapping, Optional
 
 from devagent.execution.sandbox import LocalPythonSandbox
 from devagent.logging_setup import StructuredLogger, get_logger

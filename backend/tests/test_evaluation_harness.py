@@ -7,8 +7,6 @@ execution would test only the arithmetic.
 
 from __future__ import annotations
 
-import pytest
-
 from devagent.evaluation.harness import (
     EvaluationHarness,
     build_specification,

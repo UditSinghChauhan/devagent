@@ -19,8 +19,8 @@ property rather than a hope.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from typing import Optional, Sequence
+from dataclasses import dataclass
+from typing import Sequence
 
 __all__ = [
     "MANIFEST_VERSION_V2",

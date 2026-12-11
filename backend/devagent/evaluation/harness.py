@@ -31,8 +31,8 @@ from devagent.logging_setup import StructuredLogger, get_logger
 from devagent.schemas import (
     AgentRole,
     DebuggingEvaluation,
-    ExecutionFailureKind,
     EvaluationTask,
+    ExecutionFailureKind,
     GeneratedArtifact,
     GenerationEvaluation,
     Mutant,

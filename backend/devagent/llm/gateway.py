@@ -301,7 +301,7 @@ class LLMGateway:
                 )
 
         assert last_error is not None  # loop cannot exit without an error
-        setattr(last_error, "attempts_used", attempt)
+        last_error.attempts_used = attempt
         raise last_error
 
     # ---- outcome handling ------------------------------------------------

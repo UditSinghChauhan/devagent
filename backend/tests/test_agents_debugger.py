@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 import pytest
+from fakes import FakeProvider
 
 from devagent.agents import DebuggerAgent
 from devagent.llm.gateway import LLMGateway
 from devagent.schemas import AgentRole, TaskItem, TaskType
-
-from fakes import FakeProvider
 
 FIXED = "```python\ndef total(xs):\n    return sum(xs)\n```"
 BUGGY = "def total(xs):\n    return 0"
