@@ -1752,3 +1752,48 @@ from the next positions of the seeded draw order.
 The eligible count can only go down at validation. With 64 eligible before
 validation (one short of 65), every exclusion widens the shortfall recorded
 in the W1 report.
+
+---
+
+## 2026-12-12 — The W1 smoke attempt runs mini-swe-agent as shipped, outside the gateway
+
+**Status:** Accepted for the W1 smoke attempt (T8). The W2 setup of B0 is open (see the W1 report, "Decisions needed").
+**Milestone:** v1 W1 — T8
+
+### Context
+
+T8 asks for one mini-swe-agent attempt with the development model, to
+measure calls, tokens and time on a real task. mini-swe-agent calls the model
+through litellm, not through DevAgent's gateway. It also runs its own Docker
+container.
+
+### Decision
+
+- mini-swe-agent 2.4.6 runs from its own venv
+  (`~/.cache/devagent/tools/mini-swe-agent/venv`, Python 3.11) with its
+  default `swebench.yaml`. `scripts/smoke_attempt.py` drives it through
+  `scripts/_mini_bootstrap.py`.
+- The bootstrap refuses any model except `gemini/gemini-3.1-flash-lite`.
+  There is no fallback to 3.5.
+- The bootstrap wraps mini-swe-agent's model query so that every attempt is
+  logged to `attempts.jsonl`, including retried 429s and 503s. The log holds
+  status, latency, token counts and the reported model, with the key
+  scrubbed. Every 503 and every turn over 60 s is a reliability event
+  (`devagent/swe/smoke.py`).
+- The key reaches the child process as `GEMINI_API_KEY`, read from
+  `DEVAGENT_PROVIDER_API_KEY`. The child gets no `DEVAGENT_*` variables.
+- A global call limit of 150 applies, and cost tracking is off (free tier).
+- The image is pulled before the agent starts, because mini-swe-agent's own
+  pull timeout is 120 s and pulls in T7 took 125–176 s.
+- The agent container uses mini-swe-agent's default (Docker default network).
+  The resulting patch is graded by the official grader and by our sandbox
+  (no network).
+
+### Consequences
+
+- These calls bypass DevAgent's rate limiter and are not in the ledger. The
+  attempt log is their only record. In T8, the agent hit the 15
+  requests/minute free-tier limit 5 times. mini-swe-agent's retries absorbed
+  every one.
+- How B0 runs in W4 (network, rate limiting and ledger accounting) is not
+  decided here.
