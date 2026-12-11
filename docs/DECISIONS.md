@@ -1574,9 +1574,9 @@ against this pinned revision unless the owner chooses otherwise.
 
 ---
 
-## 2026-12-11 — The SWE-rebench test command is evaluation-only; interface specs are not yet public
+## 2026-12-11 — The SWE-rebench test command is evaluation-only
 
-**Status:** Accepted (test command); open owner decision (interface specs)
+**Status:** Accepted
 **Milestone:** v1 W1 — T5
 
 ### Context
@@ -1585,11 +1585,6 @@ The brief lists `install_config` as a public field. In the pinned revision,
 `install_config.test_cmd` names files that the **test patch** adds or changes
 in 330 of 860 rows, and in 1 row it names a `FAIL_TO_PASS` test id. Passing
 it to an agent would tell the agent where the hidden tests live.
-
-Separately, 49 rows (20 of the 64 eligible) carry an `interface` field: a
-spec of the classes and functions the hidden tests call (for example
-`FrontendBinder.bind(ast, ctx) -> BoundIR`). The brief's public type has no
-field for it.
 
 ### Decision
 
@@ -1601,16 +1596,54 @@ field for it.
   `"["` as a `FAIL_TO_PASS` id.
 - `SweTaskEval` also carries `instance_id`, so the two halves can be joined
   and checked to describe the same task.
-- `interface` is **not** added to `SweTaskPublic` until the owner decides.
-  The options are to add it to the public type, or to exclude those tasks
-  (which leaves 44 eligible). Without the spec, those 20 tasks would be
-  unfairly hard.
-
 ### Consequences
 
 This deviates from the brief's field lists, in the conservative direction.
-The interface question has to be settled before W2 builds prompts. T7 and
-T8 do not depend on it: grading never shows anything to a model.
+
+---
+
+## 2026-12-12 — Open question: the SWE-rebench `interface` field
+
+**Status:** Open. These are facts only; no decision has been made.
+**Milestone:** v1 W1 — T5
+
+### Facts
+
+- **Field name:** `interface` (a top-level string column of
+  `nebius/SWE-rebench-leaderboard` at revision
+  `34d5a58864acf91613740a09ec5d205228dcfa39`). It describes the classes,
+  functions or behaviour the hidden tests exercise. For example,
+  `graphistry__pygraphistry-1107_interface` gives `Name: FrontendBinder`,
+  `bind(ast: CypherAST, ctx: PlanContext) -> BoundIR`.
+- **Count:** 49 of 860 rows have a non-empty `interface`. Of the 64 eligible
+  tasks, 20 do (`experiments/w1/swe_stats.json`, `eligible.with_interface_spec`).
+  14 of those 20 have an `_interface` suffix on their instance id. Six of the
+  20 are in the development pool: `koxudaxi__datamodel-code-generator-3071`,
+  `macbre__sql-metadata-625_interface`, `pyinfra-dev__pyinfra-1679_interface`,
+  `celestoai__smolvm-172`, `reframe-hpc__reframe-3660_interface` and
+  `pipecat-ai__pipecat-4283`.
+- **Overlap with `problem_statement`:** in 16 of the 20 eligible tasks, the
+  whole `interface` text appears word for word in `problem_statement`. In 3
+  (`reframe-hpc__reframe-3660_interface`,
+  `nesquena__hermes-webui-330_interface`,
+  `macbre__sql-metadata-625_interface`), `problem_statement` ends with an
+  empty `## Interface` heading and the spec text is missing. In 1
+  (`cpp-linter__cpp-linter-hooks-206_interface`), `problem_statement` has no
+  `## Interface` heading and does not contain the spec text.
+- **What the official leaderboard shows the agent:** not stated.
+  https://swe-rebench.com/about publishes the full system prompts (the
+  text-based and the tool-based one). They say only "Your goal is to resolve
+  the issue given to you", followed by the issue, and neither mentions
+  `interface`. Neither the official grader (SWE-bench-fork commit
+  `e4907b7a90eafaa1f0a6428fd04fe31cdd8b4284`) nor mini-swe-agent 2.4.6 reads
+  the field: a search of both source trees finds no reference to it. So an
+  agent there sees the spec only where `problem_statement` already contains
+  it. The arXiv paper (2505.20411) and the dataset card body have not been
+  checked.
+- **Current DevAgent behaviour:** `SweTaskPublic` has no `interface` field;
+  `normalise_row` keeps it out of both public and evaluation types. Agents
+  receive `problem_statement`, so they see the spec in the 16 tasks above
+  and not in the other 4.
 
 ---
 
