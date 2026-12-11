@@ -60,6 +60,9 @@ testpaths = ["backend/tests"]
 pythonpath = ["backend"]
 addopts = "-ra"
 filterwarnings = ["error::DeprecationWarning:devagent.*"]
+markers = [
+    "docker: needs a local Docker daemon and task images; run locally, not in CI",
+]
 
 [tool.ruff]
 line-length = 100
