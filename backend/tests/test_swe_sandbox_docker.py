@@ -48,9 +48,20 @@ def box(image):
 
 
 def test_the_repo_is_at_testbed_with_the_conda_env(box):
-    result = box.exec("pwd && git rev-parse --is-inside-work-tree && echo $CONDA_DEFAULT_ENV")
+    result = box.exec("pwd && git rev-parse --is-inside-work-tree && which python")
     assert result.ok, result.stderr
-    assert result.stdout.split() == ["/testbed", "true", "testbed"]
+    assert result.stdout.split() == ["/testbed", "true", "/opt/conda/envs/testbed/bin/python"]
+
+
+def test_without_activation_the_image_env_puts_base_python_first(box):
+    # Why exec() activates: the image ENV resolves a bare `python` to base conda.
+    assert box.exec("which python", activate=False).stdout.strip() == "/opt/conda/bin/python"
+
+
+def test_the_tests_run_in_the_image_env(box):
+    assert (
+        box.exec("which pytest", activate=False).stdout.strip().endswith("envs/testbed/bin/pytest")
+    )
 
 
 def test_the_container_has_no_network(box):

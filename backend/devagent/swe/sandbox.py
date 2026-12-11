@@ -8,8 +8,15 @@ The conventions mirror the official SWE-rebench harness
 (``github.com/SWE-rebench/SWE-bench-fork``), so our verdicts can be checked
 against it task by task:
 
-* the repository lives at ``/testbed``, and the environment is the conda env
-  ``testbed`` (``source /opt/miniconda3/bin/activate && conda activate testbed``);
+* the repository lives at ``/testbed``;
+* tests and patches run in the image's own environment. The official eval
+  script sources ``/opt/miniconda3/bin/activate``, which does not exist in the
+  SWE-rebench images (they use ``/opt/conda``), so its activation silently
+  fails and the image's ``ENV`` decides: ``CONDA_DEFAULT_ENV=testbed`` with
+  ``envs/testbed/bin`` on ``PATH``, but *after* ``/opt/conda/bin``. Grading
+  does the same, so verdicts stay comparable. :meth:`DockerSandbox.exec`
+  activates ``testbed`` properly by default (for agents, where a bare
+  ``python`` must be the repo's interpreter) and fails fast if it cannot;
 * a candidate patch is applied with ``git apply --verbose``, then
   ``git apply --verbose --reject``, then ``patch --batch --fuzz=5 -p1 -i``;
 * before the test patch is applied, the files it modifies are reset to the
@@ -74,7 +81,9 @@ __all__ = [
 
 WORKDIR = "/testbed"
 CONDA_ENV = "testbed"
-ACTIVATE = f"source /opt/miniconda3/bin/activate && conda activate {CONDA_ENV}"
+ACTIVATE = f"source /opt/conda/bin/activate {CONDA_ENV}"
+#: Exit code of a command whose environment activation failed.
+ACTIVATION_FAILED_EXIT = 97
 START_MARKER = ">>>>> Start Test Output"
 END_MARKER = ">>>>> End Test Output"
 LABEL = ("devagent", "1")
@@ -514,7 +523,14 @@ class DockerSandbox:
         """
         if not self.container_id:
             raise SandboxError("the sandbox is not started")
-        script = f"{ACTIVATE} && {command}" if activate else command
+        # Not `ACTIVATE && command`: with `a; b` in the command, `&&` would
+        # guard only `a`, and `b` would run outside the env after a failure.
+        script = (
+            f"{ACTIVATE} || {{ echo 'devagent: environment activation failed' >&2; "
+            f"exit {ACTIVATION_FAILED_EXIT}; }}\n{command}"
+            if activate
+            else command
+        )
         seconds = max(1, int(timeout))
         argv = [self.docker, "exec"]
         if stdin is not None:
@@ -593,8 +609,13 @@ class DockerSandbox:
             f"echo '{END_MARKER}'",
         ]
         # `;` not `&&`: failing tests exit non-zero and the end marker must print.
+        # The image's own environment, as the official harness effectively uses.
         result = self.exec(
-            "; ".join(steps), timeout=timeout, max_output_bytes=max_output_bytes, keep="tail"
+            "; ".join(steps),
+            timeout=timeout,
+            max_output_bytes=max_output_bytes,
+            keep="tail",
+            activate=False,
         )
         section, markers = _test_section(result.stdout)
         parsed = LOG_PARSERS[plan.log_parser](section)
