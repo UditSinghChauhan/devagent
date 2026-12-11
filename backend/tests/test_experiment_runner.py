@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from fakes import FakeProvider
 
 from devagent.evaluation.harness import EvaluationHarness
 from devagent.experiment.runner import (
@@ -21,8 +22,6 @@ from devagent.schemas import (
     RetrievalScope,
     TaskType,
 )
-
-from fakes import FakeProvider
 
 CONDITIONS = (RetrievalScope.NONE, RetrievalScope.OWN_ROLE, RetrievalScope.ALL_ROLES)
 

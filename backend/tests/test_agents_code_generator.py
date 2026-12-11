@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 import pytest
+from fakes import FakeProvider
 
 from devagent.agents import CodeGeneratorAgent
 from devagent.llm.gateway import LLMGateway
 from devagent.schemas import AgentRole, TaskItem, TaskType
-
-from fakes import FakeProvider
 
 CLEAN = "```python\ndef add(a, b):\n    return a + b\n```"
 

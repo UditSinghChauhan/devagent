@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 
 import pytest
+from fakes import make_response
 
 from devagent.llm.cache import (
     CACHE_KEY_FIELDS,
@@ -15,8 +16,6 @@ from devagent.llm.cache import (
     compute_cache_key,
 )
 from devagent.schemas import LLMRequest
-
-from fakes import make_response
 
 
 def request(**overrides) -> LLMRequest:

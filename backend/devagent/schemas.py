@@ -30,7 +30,6 @@ from pydantic import (
     field_validator,
     model_validator,
 )
-
 from pydantic_core import PydanticUndefined
 
 from devagent.utils.hashing import combined_hash, content_hash

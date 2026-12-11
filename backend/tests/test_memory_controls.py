@@ -12,15 +12,12 @@ than in a results table nobody can reproduce.
 from __future__ import annotations
 
 import pytest
+from fakes import FakeProvider
 
 from devagent.agents import CodeGeneratorAgent
 from devagent.llm.gateway import LLMGateway
 from devagent.memory.errors import ConfigurationMismatchError
-from devagent.memory.pipeline import MemoryPipeline
-from devagent.memory.retrieval import MemoryRetriever
 from devagent.schemas import AgentRole, MemoryConfig, RetrievalScope
-
-from fakes import FakeProvider
 
 CLEAN = "```python\ndef sum_above(values, limit):\n    return 0\n```"
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from fakes import FakeProvider, RecordingSleep
 
 from devagent.llm.errors import (
     AuthenticationError,
@@ -13,8 +14,6 @@ from devagent.llm.errors import (
 )
 from devagent.llm.gateway import LLMGateway
 from devagent.llm.retry import MAX_ATTEMPTS_HARD_LIMIT, RetryPolicy
-
-from fakes import FakeProvider, RecordingSleep
 
 
 def policy(**overrides) -> RetryPolicy:

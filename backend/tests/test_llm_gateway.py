@@ -6,8 +6,9 @@ import io
 import json
 
 import pytest
+from fakes import FakeProvider, RecordingSleep
 
-from devagent.llm.cache import ResponseCache, compute_cache_key
+from devagent.llm.cache import ResponseCache
 from devagent.llm.errors import (
     AllProvidersFailedError,
     AuthenticationError,
@@ -17,10 +18,8 @@ from devagent.llm.errors import (
 )
 from devagent.llm.gateway import LLMGateway
 from devagent.llm.retry import RetryPolicy
-from devagent.logging_setup import configure_logging, get_logger
+from devagent.logging_setup import configure_logging
 from devagent.schemas import LLMCallRecord, TokenUsage
-
-from fakes import FakeProvider, RecordingSleep, make_response
 
 SECRET = "sk-ant-super-secret-value-0123456789"
 

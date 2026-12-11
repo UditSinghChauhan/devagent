@@ -13,6 +13,7 @@ import ast
 from pathlib import Path
 
 import pytest
+from fakes import FakeProvider
 
 from devagent.agents import CodeGeneratorAgent, DebuggerAgent
 from devagent.agents.base import CONTEXT_FOOTER, CONTEXT_HEADER, BaseAgent
@@ -24,8 +25,6 @@ from devagent.schemas import (
     RetrievalScope,
     ScopedOutcome,
 )
-
-from fakes import FakeProvider
 
 CLEAN = "```python\ndef sum_above(values, limit):\n    return 0\n```"
 

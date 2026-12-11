@@ -10,13 +10,12 @@ import pytest
 
 from devagent.evaluation.harness import EvaluationHarness
 from devagent.evaluation.leakage import build_agent_request
+from devagent.experiment.errors import ManifestError
 from devagent.experiment.manifest import build_manifest
 from devagent.experiment.metrics import aggregate, scope_contrast_summary
-from devagent.experiment.errors import ManifestError
 from devagent.experiment.pilot_tasks_v2 import MANIFEST_VERSION_V2, problems_for_v2
 from devagent.experiment.quota import (
     CALLS_PER_ITEM,
-    CallEstimate,
     QuotaExceededError,
     estimate_calls,
 )
@@ -338,7 +337,6 @@ class TestPilot01IsUntouched:
         assert first["manifest_version"] != second["manifest_version"]
 
     def test_a_recorded_run_cannot_be_re_entered(self, tmp_path):
-        from devagent.experiment.config import write_config
         from devagent.experiment.records import write_results
 
         # The two guards that keep a completed run from being written over.

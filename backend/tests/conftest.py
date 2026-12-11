@@ -579,9 +579,9 @@ def tiny_warmup_manifest(tiny_warmup_problems):
 @pytest.fixture
 def pilot_gateway(make_settings):
     """A gateway over a scripted provider that always returns working code."""
-    from devagent.llm.gateway import LLMGateway
-
     from fakes import FakeProvider
+
+    from devagent.llm.gateway import LLMGateway
 
     return LLMGateway(
         make_settings(DEVAGENT_CACHE_ENABLED="false"),

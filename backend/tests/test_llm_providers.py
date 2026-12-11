@@ -10,6 +10,7 @@ Every test injects a stand-in client; no request leaves the process.
 from __future__ import annotations
 
 import pytest
+from fakes import FakeMessage, FakeProvider, FakeUsage
 
 from devagent.llm.errors import (
     AuthenticationError,
@@ -32,8 +33,6 @@ from devagent.llm.providers import (
 )
 from devagent.llm.providers.anthropic import AnthropicProvider
 from devagent.schemas import LLMRequest
-
-from fakes import FakeMessage, FakeProvider, FakeUsage
 
 
 class StubMessages:
@@ -319,7 +318,7 @@ class TestAdapterConstruction:
             "_sdk",
             staticmethod(lambda: type("m", (), {"Anthropic": StubAnthropic})),
         )
-        AnthropicProvider(api_key="test-key", timeout_seconds=7.5).client
+        _ = AnthropicProvider(api_key="test-key", timeout_seconds=7.5).client
 
         assert captured["max_retries"] == 0
         assert captured["timeout"] == 7.5
@@ -339,7 +338,7 @@ class TestAdapterConstruction:
             "_sdk",
             staticmethod(lambda: type("m", (), {"Anthropic": StubAnthropic})),
         )
-        AnthropicProvider(api_key="k").client
+        _ = AnthropicProvider(api_key="k").client
 
         assert "base_url" not in captured
 

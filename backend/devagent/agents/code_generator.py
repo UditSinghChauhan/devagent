@@ -8,8 +8,6 @@ is what makes a generation result attributable to generation alone.
 
 from __future__ import annotations
 
-from typing import Optional
-
 from devagent.agents.base import BaseAgent
 from devagent.agents.prompts import CODE_GENERATOR_SYSTEM_V1
 from devagent.schemas import AgentRequest, AgentRole, TaskType

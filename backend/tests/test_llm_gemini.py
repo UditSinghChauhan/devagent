@@ -11,6 +11,7 @@ import io
 import json
 
 import pytest
+from fakes import FakeGeminiError, FakeGeminiUsage, FakeInteraction, RecordingSleep
 
 from devagent.llm.errors import (
     AuthenticationError,
@@ -33,8 +34,6 @@ from devagent.llm.providers.gemini import (
 from devagent.llm.retry import RetryPolicy
 from devagent.logging_setup import configure_logging
 from devagent.schemas import LLMRequest
-
-from fakes import FakeGeminiError, FakeGeminiUsage, FakeInteraction, RecordingSleep
 
 SECRET = "AIzaSy-fake-gemini-key-not-a-real-credential-000"
 
@@ -699,7 +698,7 @@ class TestAdapterConstruction:
             "_sdk",
             staticmethod(lambda: type("m", (), {"Client": StubGenaiClient})),
         )
-        GeminiProvider(api_key="test-key").client
+        _ = GeminiProvider(api_key="test-key").client
 
         assert captured == {"api_key": "test-key"}
 
@@ -718,7 +717,9 @@ class TestAdapterConstruction:
             "_sdk",
             staticmethod(lambda: type("m", (), {"Client": StubGenaiClient})),
         )
-        GeminiProvider(api_key="k", base_url="https://proxy.example", timeout_seconds=7.5).client
+        _ = GeminiProvider(
+            api_key="k", base_url="https://proxy.example", timeout_seconds=7.5
+        ).client
 
         assert captured["http_options"]["base_url"] == "https://proxy.example"
         assert captured["http_options"]["timeout"] == 7500

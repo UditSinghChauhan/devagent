@@ -4,18 +4,17 @@ from __future__ import annotations
 
 import pytest
 
-from devagent.evaluation.leakage import LeakageError, build_agent_request, find_leaks
 from devagent.evaluation.harness import EvaluationHarness, build_specification
+from devagent.evaluation.leakage import LeakageError, build_agent_request, find_leaks
 from devagent.experiment.errors import ManifestError
 from devagent.experiment.manifest import ENTRYPOINT, build_manifest, build_task
 from devagent.experiment.pilot_tasks import (
     MANIFEST_VERSION,
     PROBLEMS,
-    Problem,
     problems_for,
     render_test,
 )
-from devagent.schemas import AgentRole, GeneratedArtifact, TaskType, TestVisibility
+from devagent.schemas import GeneratedArtifact, TaskType, TestVisibility
 
 
 class TestProblemSet:
@@ -266,7 +265,7 @@ class TestNoLeakage:
 
             for test in item.task.evaluation.hidden_tests:
                 assert test.source not in public
-            for call, expected in problem.hidden_cases:
+            for call, _expected in problem.hidden_cases:
                 # The scoring cases themselves, not just the file they live in.
                 assert call not in public
 

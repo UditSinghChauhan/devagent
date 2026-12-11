@@ -2,12 +2,9 @@
 
 from __future__ import annotations
 
-import pytest
-
 from devagent.experiment.difficulty import (
     DIFFICULTY_PROTOCOL_VERSION,
     MIN_BRANCH_POINTS,
-    MIN_DEFINITIONS,
     MIN_HIDDEN_CASES,
     MIN_REFERENCE_LINES,
     analyse_source,

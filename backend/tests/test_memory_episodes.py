@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from pydantic import ValidationError
 
 from devagent.evaluation.leakage import LeakageError, build_episode
 from devagent.memory.episodes import (
@@ -23,7 +24,6 @@ from devagent.schemas import (
     ExecutionFailureKind,
     ExecutionResult,
     ExecutionStatus,
-    GeneratedArtifact,
     GenerationEvaluation,
     TaskType,
     TestCaseResult,
@@ -108,7 +108,7 @@ class TestSchema:
         assert restored == original
 
     def test_unknown_fields_are_refused(self):
-        with pytest.raises(Exception):
+        with pytest.raises(ValidationError):
             Episode(
                 episode_id="ep",
                 run_id="r",
