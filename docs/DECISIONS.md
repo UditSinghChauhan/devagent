@@ -1327,3 +1327,141 @@ The report records which method was used. Daemon memory (`MemTotal` from
 - Hard failures are only: Python < 3.10, Docker client missing or daemon
   unreachable, `hello-world` failing. Low disk (< 30 GiB) and a missing
   provider key are warnings.
+
+---
+
+## 2026-12-11 — Gemini adapter moves from the SDK's Interactions API to generateContent REST
+
+**Status:** Accepted (supersedes the "Interactions API" choice inside the M2 provider decision)
+**Milestone:** v1 W1 — T4
+
+### Context
+
+v1 agents call tools over many turns. Gemini 3 attaches opaque
+`thoughtSignature` values to response parts and validates them when the parts
+come back on the next turn; dropping or altering one breaks the conversation.
+The brief requires response parts to be stored and resent *unchanged*, and the
+cache to replay a recorded conversation exactly.
+
+The adapter used `client.interactions.create` from `google-genai` 2.22. On that
+surface a `function_call` step has no signature field (signatures sit on
+separate `thought` steps), multi-turn state is normally held server-side via
+`previous_interaction_id` + `store`, and the SDK parses every step into typed
+models that re-serialise and drop fields they do not declare. Server-held state
+cannot be replayed from DevAgent's cache, and a typed round trip cannot
+guarantee byte-identical parts. The owner's live two-turn test passed on the
+`generateContent` REST shape.
+
+### Decision
+
+- Call `POST /v1beta/models/{model}:generateContent` directly with `httpx`.
+  Response `candidates[0].content.parts` are kept verbatim on
+  `LLMResponse.parts` and sent back verbatim as a `ConversationTurn` with
+  `raw_parts`. The conversation is fully described by the request, so no
+  server state is used.
+- The key travels in the `x-goog-api-key` header, never in the URL.
+- `modelVersion` is recorded as `reported_model` on every response.
+- `google-genai` is dropped from the dependencies; `httpx` (already present
+  transitively) becomes explicit.
+- `test_llm_gemini.py` was ported to `httpx.MockTransport`: every behavioural
+  assertion of the Interactions version kept (request fields, temperature
+  policy, usage normalisation, error taxonomy, retry-after, redaction,
+  registry); Interactions-only cases (`status="failed"`, interaction id) were
+  replaced by their REST equivalents (empty candidates, blocked prompt,
+  response id). 80 tests became 109.
+
+### Consequences
+
+- `stop_reason` now carries the lower-cased `finishReason` (`stop`,
+  `max_tokens`, ...); safety finishes and blocked prompts map to `refusal`. No
+  code depended on the old Interactions status values.
+- Usage maps `promptTokenCount` / `candidatesTokenCount` /
+  `cachedContentTokenCount`; thought, tool-prompt and total counts go to
+  metadata as before.
+- A regression test fails if any part is dropped, reordered or altered, and a
+  cache test replays a two-turn conversation from disk with every signature
+  byte-identical (both mutation-checked).
+
+---
+
+## 2026-12-11 — Tools and history extend the LLM contracts without moving existing cache keys
+
+**Status:** Accepted
+**Milestone:** v1 W1 — T4
+
+### Decision
+
+- New provider-neutral types: `ToolSpec`, `ToolCall`, `ToolResult`,
+  `ConversationTurn`. `LLMRequest` gains `tools` and `history` (the prompt stays
+  the opening user turn; `history` is everything after it); `LLMResponse`
+  gains `tool_calls` and `parts`, and `as_turn()` turns a response into the
+  next request's model turn. All default to empty.
+- `tools` and `history` enter the cache key **only when non-empty**. A plain
+  request's key is byte-identical to `main`'s (pinned by a golden test whose
+  value was computed with `main`'s code), so the existing cache stays valid.
+  The model identity (`provider`, `model_name`, `model_snapshot`) was already in
+  every key; tests now pin that evaluation- and development-model results can
+  never be served for each other.
+- An adapter that does not implement tools (Anthropic) refuses such a request
+  with `InvalidRequestError` instead of silently sending only the prompt.
+
+---
+
+## 2026-12-11 — Client-side rate limiting with a Pacific-day ledger and enforced budgets
+
+**Status:** Accepted
+**Milestone:** v1 W1 — T4
+
+### Decision
+
+- `devagent/llm/ratelimit.py` enforces per-model requests/min and tokens/min
+  over a sliding 60 s window, and requests/day plus fixed request budgets
+  through a JSON ledger at `.cache/devagent/ratelimit/ledger.json`.
+- Limits live in the tracked `config/rate_limits.json` (overridable by
+  `DEVAGENT_RATE_LIMITS_FILE`); defaults are the measured 15 / 250,000 / 500.
+- The quota day is the calendar date in `America/Los_Angeles` (via
+  `zoneinfo`), because Google resets daily quotas at Pacific midnight. Tests
+  cross that midnight, check that UTC midnight does *not* reset, and cover DST.
+- A request is counted when it is **sent**, whether or not it succeeds, so a
+  crash cannot under-count. Each retry is a request and is metered. Tokens are
+  estimated before the call (~4 characters per token over prompt, system,
+  tools and history) and corrected to the provider's `totalTokenCount`, which
+  over-states the input-token TPM figure: the conservative side.
+- **Budgets** sum the ledger's daily counts over an inclusive Pacific-date
+  window, so they survive daily resets and restarts. `gemini-3.5-flash-lite`
+  carries `w1-evaluation-model-probe`: at most 10 requests, 2026-12-11 to
+  2026-12-18. The 11th request raises before anything is sent.
+- Exhausting a daily limit or budget raises `QuotaExhausted`; nothing waits.
+- The gateway builds the limiter itself whenever it builds a real provider; an
+  injected test double is unmetered unless a limiter is passed, so the offline
+  suite never sleeps.
+- Ledger writes are atomic (temp file + rename) and guarded by an `fcntl` file
+  lock as well as a thread lock, so parallel workers cannot over-spend. An
+  unreadable or unknown-version ledger raises rather than restarting from zero.
+
+### Consequences
+
+- Deleting `.cache/` deletes the ledger, and with it the record of today's
+  spend; do not clear it mid-campaign.
+- The RPM/TPM windows are per process; only the daily counts and budgets are
+  shared through the ledger.
+
+---
+
+## 2026-12-11 — `InfrastructureError` separates provider and quota failures from task failures
+
+**Status:** Accepted
+**Milestone:** v1 W1 — T4 (used by the W2 campaign runner)
+
+### Decision
+
+`InfrastructureError(LLMError)` is the new base of `ProviderError` (and so of
+every transient class: rate limit, overload, timeout, connection) and of the
+new `QuotaExhausted`. The gateway sets `retries_exhausted = True` when it stops
+because the attempt limit was reached. Existing classes keep their names,
+`retryable` / `allows_fallback` flags and behaviour, so no caller changes.
+
+### Consequences
+
+The W2 runner catches `InfrastructureError` to pause and resume from a
+checkpoint, and reports those events as reliability, never as task outcomes.
