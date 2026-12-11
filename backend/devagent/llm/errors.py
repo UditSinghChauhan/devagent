@@ -17,14 +17,23 @@ status code it may not have:
 
 A single flag would conflate the two: an authentication failure must not be
 retried against the same provider, but is exactly the case fallback exists for.
+
+A third axis matters to an experiment runner: whether a failure says anything
+about the *task*. :class:`InfrastructureError` marks the ones that do not --
+transient provider faults that outlived the retry budget, and a local quota
+that ran out. A runner pauses and resumes on those and reports them as a
+reliability metric; it never scores them as a task failure.
 """
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Optional
 
 __all__ = [
     "LLMError",
+    "InfrastructureError",
+    "QuotaExhausted",
     "ProviderError",
     "TransientProviderError",
     "RateLimitError",
@@ -63,6 +72,9 @@ class LLMError(RuntimeError):
         self.model_name = model_name
         self.status_code = status_code
         self.retry_after_seconds = retry_after_seconds
+        #: Set by the gateway when it stopped because the attempt limit was
+        #: reached, as opposed to the error being non-retryable.
+        self.retries_exhausted = False
 
     @property
     def error_type(self) -> str:
@@ -77,11 +89,56 @@ class LLMError(RuntimeError):
 
 
 # ---------------------------------------------------------------------------
+# Infrastructure: says nothing about the task
+# ---------------------------------------------------------------------------
+
+
+class InfrastructureError(LLMError):
+    """A failure of the infrastructure, not of the attempt.
+
+    Every transient provider error (429, 503, timeouts, resets) derives from
+    this, so once the gateway's retries are exhausted the error a caller sees
+    is still an ``InfrastructureError``. A campaign runner pauses and resumes
+    from its checkpoint, and counts the event as reliability, not as a failed
+    task.
+    """
+
+
+class QuotaExhausted(InfrastructureError):
+    """A local rate-limit ledger refused the call before it was sent.
+
+    Raised for the daily request limit and for any fixed request budget. Not
+    retryable (waiting seconds cannot help) and not a reason to fall over to a
+    different provider (that would silently change the model under test).
+    ``resets_at`` says when the call may be tried again.
+    """
+
+    retryable = False
+    allows_fallback = False
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        model_name: str,
+        limit: str,
+        used: int,
+        allowed: int,
+        resets_at: Optional[datetime] = None,
+    ) -> None:
+        super().__init__(message, model_name=model_name)
+        self.limit = limit
+        self.used = used
+        self.allowed = allowed
+        self.resets_at = resets_at
+
+
+# ---------------------------------------------------------------------------
 # Retryable: the same call may succeed if repeated
 # ---------------------------------------------------------------------------
 
 
-class ProviderError(LLMError):
+class ProviderError(InfrastructureError):
     """An unclassified provider-side failure. Conservatively retryable."""
 
     retryable = True
