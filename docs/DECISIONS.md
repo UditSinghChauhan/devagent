@@ -1499,3 +1499,115 @@ and never commit the regenerated report.
 
 A hash check must be run on a clean tree (or after the restore), otherwise it
 reports a false mismatch. All 52 recorded hashes matched after the restore.
+
+---
+
+## 2026-12-11 — The evaluation model's knowledge cutoff is March 2026; 64 tasks are eligible
+
+**Status:** Accepted (cutoff and rule); the shortfall is an open owner decision
+**Milestone:** v1 W1 — T5
+
+### Context
+
+Tasks are eligible only if created after the evaluation model's published
+knowledge cutoff. The brief says to use the release date (21 Jul 2026) only if
+no cutoff is published.
+
+### Decision
+
+**Cutoff: March 2026.** Sources, read 2026-12-11:
+
+- Model card, <https://deepmind.google/models/model-cards/gemini-3-5-flash-lite/>
+  ("Published 21 July 2026"): "The knowledge cutoff date for Gemini 3.5
+  Flash-Lite is March 2026 – users can expect updated information for some
+  domains while in others they may experience the model's knowledge is
+  limited to January 2025 (in line with the Gemini 3 Model Family)."
+- Vertex AI model guide,
+  <https://docs.cloud.google.com/gemini/platform/models/guides/gemini-3-5-flash-lite.md.txt>:
+  "Released on July 21, 2026, the model has a March 2026 knowledge cutoff …"
+- The AI Studio model page
+  (<https://aistudio.google.com/docs/models/gemini-3.5-flash-lite>) lists no
+  cutoff, only "Latest update: July 2026".
+
+**Rule:** a month cutoff counts the whole month as known, so a task is
+eligible when `created_at >= 2026-04-01T00:00:00Z`. `created_at` is the PR
+creation time from the dataset; naive timestamps are read as UTC (the GitHub
+API's zone). Only 2 tasks sit within 14 hours of the boundary, so the
+timezone reading cannot move the count by more than 2.
+
+**Data:** `nebius/SWE-rebench-leaderboard` pinned at revision
+`34d5a58864acf91613740a09ec5d205228dcfa39` (the dataset is continuously
+updated; `main` would drift under a frozen manifest).
+
+### Result (`experiments/w1/swe_stats.json`)
+
+860 tasks; **64 eligible, 1 short of the 65 needed** (50 evaluation + 15
+development). By monthly split, every split from `2025_01` to `2026_02` has 0
+eligible, and `2026_03` has all 64. That split spans 2026-03-01 to
+2026-05-12: 43 tasks created in April 2026 and 21 in May 2026. No split newer
+than `2026_03` has been published (the dataset was last changed 28 Jul 2026).
+
+The extension the plan names, "Harbor monthly splits", was checked and is
+not implemented, as instructed. Options, with their counts:
+
+| Option | Eligible | Notes |
+|---|---|---|
+| As specified (cutoff March 2026) | 64 | 1 short; before gold validation |
+| Harbor registry (`harbor-framework/harbor` `registry.json`) | 0 | It lists no SWE-rebench dataset; `harborframework/harbor-datasets` has none either |
+| `nebius/SWE-rebench-V2` | 0 | Newest `created_at` is 2025-10-31 |
+| A newer leaderboard revision | unknown | None published since 28 Jul 2026 |
+| Use 64: evaluation 50 + development 14 | 64 | Changes the ≥15 development minimum |
+| Use 64: evaluation 49 + development 15 | 64 | Batch B becomes 19; batch A unchanged |
+| An earlier cutoff (for reference only) | Feb 2026 → 110; Jan 2026 → 167; Dec 2025 → 215 | Contradicts the published cutoff; would weaken decontamination |
+
+The draft pools (`experiments/w1/swe_pools_draft.json`, `status: draft`,
+`sha256:96beb5d3…`) were written with `--allow-shortfall`: evaluation 50
+(A 30, B 20) and development 14. The evaluation list is drawn first, so
+either of the "use 64" options moves at most the last batch-B task and
+leaves batch A unchanged. Without the flag, `pools` refuses (exit 2).
+
+### Consequences
+
+G3 is short by one task before gold validation, so any T7 exclusion widens
+the gap. The decision is listed in the W1 report. W4 freezes the manifest
+against this pinned revision unless the owner chooses otherwise.
+
+---
+
+## 2026-12-11 — The SWE-rebench test command is evaluation-only; interface specs are not yet public
+
+**Status:** Accepted (test command); open owner decision (interface specs)
+**Milestone:** v1 W1 — T5
+
+### Context
+
+The brief lists `install_config` as a public field. In the pinned revision,
+`install_config.test_cmd` names files that the **test patch** adds or changes
+in 330 of 860 rows, and in 1 row it names a `FAIL_TO_PASS` test id. Passing
+it to an agent would tell the agent where the hidden tests live.
+
+Separately, 49 rows (20 of the 64 eligible) carry an `interface` field: a
+spec of the classes and functions the hidden tests call (for example
+`FrontendBinder.bind(ast, ctx) -> BoundIR`). The brief's public type has no
+field for it.
+
+### Decision
+
+- `test_cmd` and `old_test_cmd` move from `install_config` to `SweTaskEval`.
+  `SweTaskPublic` refuses an `install_config` that still carries them. After
+  the move, the audit in `swe_stats.json` finds 0 rows whose public
+  `install_config` names a test-patch file or a `FAIL_TO_PASS` id. The audit
+  skips test ids shorter than 4 characters, because two pre-cutoff rows list
+  `"["` as a `FAIL_TO_PASS` id.
+- `SweTaskEval` also carries `instance_id`, so the two halves can be joined
+  and checked to describe the same task.
+- `interface` is **not** added to `SweTaskPublic` until the owner decides.
+  The options are to add it to the public type, or to exclude those tasks
+  (which leaves 44 eligible). Without the spec, those 20 tasks would be
+  unfairly hard.
+
+### Consequences
+
+This deviates from the brief's field lists, in the conservative direction.
+The interface question has to be settled before W2 builds prompts. T7 and
+T8 do not depend on it: grading never shows anything to a model.
