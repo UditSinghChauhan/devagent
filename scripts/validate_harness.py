@@ -15,8 +15,8 @@ venv (see ``--official-python``); it is never imported into this process.
 from __future__ import annotations
 
 import argparse
+import functools
 import json
-import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -32,7 +32,11 @@ from devagent.swe.tasks import (  # noqa: E402
     read_rows_jsonl,
     tasks_from_splits,
 )
-from devagent.swe.validation import summarise, validate_task  # noqa: E402
+from devagent.swe.validation import (  # noqa: E402
+    run_official_grader,
+    summarise,
+    validate_task,
+)
 
 POOLS = ROOT / "experiments" / "w1" / "swe_pools_draft.json"
 OUT = ROOT / "experiments" / "w1" / "harness_validation.json"
@@ -47,38 +51,15 @@ def select(pools_file: Path, pool: str, n: int) -> list[str]:
 
 
 def official_grader(python: Path, workdir: Path, run_id: str, timeout: int):
-    """Run the fork on one instance with the gold patch; return its report."""
-
-    def grade(instance_id: str) -> dict:
-        workdir.mkdir(parents=True, exist_ok=True)
-        argv = [
-            str(python), "-m", "swebench.harness.run_evaluation",
-            "--dataset_name", DATASET_NAME,
-            "--predictions_path", "gold",
-            "--instance_ids", instance_id,
-            "--cache_level", "instance",
-            "--namespace", "swerebench",
-            "--max_workers", "1",
-            "--timeout", str(timeout),
-            "--run_id", run_id,
-            "--report_dir", str(workdir / "reports"),
-        ]  # fmt: skip
-        done = subprocess.run(
-            argv, cwd=workdir, capture_output=True, text=True, timeout=timeout + 1800, check=False
-        )
-        report_path = workdir / "logs" / "run_evaluation" / run_id / "gold" / instance_id
-        report_path = report_path / "report.json"
-        if not report_path.exists():
-            tail = (done.stderr or done.stdout).strip()[-500:]
-            raise RuntimeError(f"no official report (exit {done.returncode}): {tail}")
-        entry = json.loads(report_path.read_text(encoding="utf-8"))[instance_id]
-        return {
-            "resolved": bool(entry.get("resolved")),
-            "patch_successfully_applied": entry.get("patch_successfully_applied"),
-            "report_path": str(report_path),
-        }
-
-    return grade
+    """The official grader on one instance with the gold patch."""
+    return functools.partial(
+        run_official_grader,
+        python=python,
+        workdir=workdir,
+        run_id=run_id,
+        dataset=DATASET_NAME,
+        timeout=timeout,
+    )
 
 
 def hub_main_sha() -> Optional[str]:  # pragma: no cover - network

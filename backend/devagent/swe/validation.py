@@ -15,8 +15,11 @@ pruning are recorded per task.
 
 from __future__ import annotations
 
+import json
+import subprocess
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Callable, Optional, Sequence
 
 from devagent.swe.sandbox import (
@@ -38,6 +41,7 @@ __all__ = [
     "OfficialGrader",
     "TaskValidation",
     "measure_disk",
+    "run_official_grader",
     "summarise",
     "validate_task",
 ]
@@ -47,6 +51,53 @@ DF_IMAGE = "busybox:1.37"
 #: ``(instance_id) -> {"resolved": bool, ...}``; raises on an infrastructure error.
 OfficialGrader = Callable[[str], dict]
 SandboxFactory = Callable[[str], DockerSandbox]
+
+
+def run_official_grader(
+    instance_id: str,
+    *,
+    python: Path,
+    workdir: Path,
+    run_id: str,
+    dataset: str,
+    predictions: str = "gold",
+    model_name: str = "gold",
+    timeout: int = 1800,
+) -> dict:
+    """Run the SWE-rebench fork on one instance and return its report entry.
+
+    The fork lives in its own venv and is run as a process, never imported.
+    ``predictions`` is ``"gold"`` or a path to a predictions JSON file whose
+    ``model_name_or_path`` is ``model_name`` (no ``/``, so it is the log
+    directory name as is).
+    """
+    workdir.mkdir(parents=True, exist_ok=True)
+    argv = [
+        str(python), "-m", "swebench.harness.run_evaluation",
+        "--dataset_name", dataset,
+        "--predictions_path", predictions,
+        "--instance_ids", instance_id,
+        "--cache_level", "instance",
+        "--namespace", "swerebench",
+        "--max_workers", "1",
+        "--timeout", str(timeout),
+        "--run_id", run_id,
+        "--report_dir", str(workdir / "reports"),
+    ]  # fmt: skip
+    done = subprocess.run(
+        argv, cwd=workdir, capture_output=True, text=True, timeout=timeout + 1800, check=False
+    )
+    report = workdir / "logs" / "run_evaluation" / run_id / model_name / instance_id
+    report = report / "report.json"
+    if not report.exists():
+        tail = (done.stderr or done.stdout).strip()[-500:]
+        raise RuntimeError(f"no official report (exit {done.returncode}): {tail}")
+    entry = json.loads(report.read_text(encoding="utf-8"))[instance_id]
+    return {
+        "resolved": bool(entry.get("resolved")),
+        "patch_successfully_applied": entry.get("patch_successfully_applied"),
+        "report_path": str(report),
+    }
 
 
 def measure_disk(*, runner: Runner = run_process) -> dict[str, object]:

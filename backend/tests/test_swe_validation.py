@@ -5,11 +5,13 @@ from __future__ import annotations
 import copy
 import importlib.util
 import json
+import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
+from devagent.swe import validation
 from devagent.swe.sandbox import PatchResult, ProcResult, SandboxError, TestRunResult
 from devagent.swe.tasks import normalise_row, read_rows_jsonl
 from devagent.swe.validation import TaskValidation, measure_disk, summarise, validate_task
@@ -264,17 +266,20 @@ class TestScript:
 
 
 class TestOfficialGrader:
-    def test_it_runs_the_fork_and_reads_its_report(self, tmp_path, monkeypatch):
-        calls = {}
-
+    @staticmethod
+    def _fake_run(calls, tmp_path, model="gold"):
         def fake_run(argv, cwd, **kw):
             calls.update(argv=argv, cwd=cwd)
-            report = tmp_path / "logs/run_evaluation/rid/gold/x__y-1/report.json"
+            report = tmp_path / f"logs/run_evaluation/rid/{model}/x__y-1/report.json"
             report.parent.mkdir(parents=True)
             report.write_text(json.dumps({"x__y-1": {"resolved": True}}))
-            return script.subprocess.CompletedProcess(argv, 0, "", "")
+            return subprocess.CompletedProcess(argv, 0, "", "")
 
-        monkeypatch.setattr(script.subprocess, "run", fake_run)
+        return fake_run
+
+    def test_it_runs_the_fork_and_reads_its_report(self, tmp_path, monkeypatch):
+        calls = {}
+        monkeypatch.setattr(validation.subprocess, "run", self._fake_run(calls, tmp_path))
         grade = script.official_grader(Path("/venv/python"), tmp_path, "rid", 900)
         assert grade("x__y-1")["resolved"] is True
         argv = calls["argv"]
@@ -282,13 +287,31 @@ class TestOfficialGrader:
         assert argv[argv.index("--predictions_path") + 1] == "gold"
         assert argv[argv.index("--namespace") + 1] == "swerebench"
         assert argv[argv.index("--instance_ids") + 1] == "x__y-1"
+        assert argv[argv.index("--dataset_name") + 1] == "nebius/SWE-rebench-leaderboard"
         assert calls["cwd"] == tmp_path
+
+    def test_a_predictions_file_is_read_from_its_model_directory(self, tmp_path, monkeypatch):
+        calls = {}
+        monkeypatch.setattr(
+            validation.subprocess, "run", self._fake_run(calls, tmp_path, model="agent_x")
+        )
+        out = validation.run_official_grader(
+            "x__y-1",
+            python=Path("p"),
+            workdir=tmp_path,
+            run_id="rid",
+            dataset="d",
+            predictions="/tmp/preds.json",
+            model_name="agent_x",
+        )
+        assert out["resolved"] is True and "agent_x" in out["report_path"]
+        assert calls["argv"][calls["argv"].index("--predictions_path") + 1] == "/tmp/preds.json"
 
     def test_a_missing_report_raises_with_the_output(self, tmp_path, monkeypatch):
         monkeypatch.setattr(
-            script.subprocess,
+            validation.subprocess,
             "run",
-            lambda argv, cwd, **kw: script.subprocess.CompletedProcess(argv, 1, "", "boom"),
+            lambda argv, cwd, **kw: subprocess.CompletedProcess(argv, 1, "", "boom"),
         )
         grade = script.official_grader(Path("p"), tmp_path, "rid", 900)
         with pytest.raises(RuntimeError, match="boom"):
