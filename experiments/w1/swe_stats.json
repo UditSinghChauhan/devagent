@@ -1,0 +1,2010 @@
+{
+  "generated_at": "2026-12-11T17:57:51.310553+00:00",
+  "dataset": "nebius/SWE-rebench-leaderboard",
+  "revision": "34d5a58864acf91613740a09ec5d205228dcfa39",
+  "cutoff": {
+    "value": "2026-03",
+    "eligible_from": "2026-04-01T00:00:00+00:00",
+    "rule": "created_at >= eligible_from (UTC)",
+    "source": "https://deepmind.google/models/model-cards/gemini-3-5-flash-lite/"
+  },
+  "tasks": 860,
+  "by_split": {
+    "test": {
+      "rows": 860,
+      "eligible": 64
+    },
+    "2025_01": {
+      "rows": 109,
+      "eligible": 0
+    },
+    "2025_02": {
+      "rows": 76,
+      "eligible": 0
+    },
+    "2025_03": {
+      "rows": 62,
+      "eligible": 0
+    },
+    "2025_04": {
+      "rows": 40,
+      "eligible": 0
+    },
+    "2025_05": {
+      "rows": 40,
+      "eligible": 0
+    },
+    "2025_06": {
+      "rows": 40,
+      "eligible": 0
+    },
+    "2025_07": {
+      "rows": 30,
+      "eligible": 0
+    },
+    "2025_08": {
+      "rows": 52,
+      "eligible": 0
+    },
+    "2025_09": {
+      "rows": 50,
+      "eligible": 0
+    },
+    "2025_10": {
+      "rows": 51,
+      "eligible": 0
+    },
+    "2025_11": {
+      "rows": 47,
+      "eligible": 0
+    },
+    "2025_12": {
+      "rows": 48,
+      "eligible": 0
+    },
+    "2026_01": {
+      "rows": 48,
+      "eligible": 0
+    },
+    "2026_02": {
+      "rows": 57,
+      "eligible": 0
+    },
+    "2026_03": {
+      "rows": 110,
+      "eligible": 64
+    }
+  },
+  "by_month": {
+    "2025-01": {
+      "tasks": 109,
+      "eligible": 0
+    },
+    "2025-02": {
+      "tasks": 76,
+      "eligible": 0
+    },
+    "2025-03": {
+      "tasks": 62,
+      "eligible": 0
+    },
+    "2025-04": {
+      "tasks": 40,
+      "eligible": 0
+    },
+    "2025-05": {
+      "tasks": 40,
+      "eligible": 0
+    },
+    "2025-06": {
+      "tasks": 40,
+      "eligible": 0
+    },
+    "2025-07": {
+      "tasks": 30,
+      "eligible": 0
+    },
+    "2025-08": {
+      "tasks": 52,
+      "eligible": 0
+    },
+    "2025-09": {
+      "tasks": 50,
+      "eligible": 0
+    },
+    "2025-10": {
+      "tasks": 51,
+      "eligible": 0
+    },
+    "2025-11": {
+      "tasks": 47,
+      "eligible": 0
+    },
+    "2025-12": {
+      "tasks": 48,
+      "eligible": 0
+    },
+    "2026-01": {
+      "tasks": 48,
+      "eligible": 0
+    },
+    "2026-02": {
+      "tasks": 57,
+      "eligible": 0
+    },
+    "2026-03": {
+      "tasks": 46,
+      "eligible": 0
+    },
+    "2026-04": {
+      "tasks": 43,
+      "eligible": 43
+    },
+    "2026-05": {
+      "tasks": 21,
+      "eligible": 21
+    }
+  },
+  "by_repo": {
+    "ASPP/pelita": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "AbsaOSS/generate-release-notes": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "All-Hands-AI/OpenHands": {
+      "tasks": 3,
+      "eligible": 0
+    },
+    "All-Hands-AI/openhands-aci": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "AllenNeuralDynamics/aind-data-schema": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "ArduPilot/MethodicConfigurator": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "Aunsiels/pyformlang": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "Avaiga/taipy": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "Azure-Samples/azure-search-openai-demo": {
+      "tasks": 1,
+      "eligible": 1
+    },
+    "AzureAD/microsoft-authentication-library-for-python": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "BQSKit/bqskit": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "Beever-AI/beever-atlas": {
+      "tasks": 1,
+      "eligible": 1
+    },
+    "BerriAI/litellm": {
+      "tasks": 16,
+      "eligible": 0
+    },
+    "Blaizzy/mlx-vlm": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "BrianPugh/cyclopts": {
+      "tasks": 3,
+      "eligible": 0
+    },
+    "CAREamics/careamics": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "CQCL/guppylang": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "CS-SI/eodag": {
+      "tasks": 2,
+      "eligible": 1
+    },
+    "CWorthy-ocean/C-Star": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "Cambridge-ICCS/TCTrack": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "CelestoAI/SmolVM": {
+      "tasks": 1,
+      "eligible": 1
+    },
+    "Colin-b/httpx_auth": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "CrossGL/crosstl": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "DARMA-tasking/LB-analysis-framework": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "DS4SD/docling": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "Davidyz/VectorCode": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "Delgan/loguru": {
+      "tasks": 4,
+      "eligible": 0
+    },
+    "Deltares/HYDROLIB-core": {
+      "tasks": 1,
+      "eligible": 1
+    },
+    "DestinE-Climate-DT/AQUA": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "DiamondLightSource/mx-bluesky": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "GenericMappingTools/pygmt": {
+      "tasks": 4,
+      "eligible": 0
+    },
+    "GoogleCloudPlatform/cloud-sql-python-connector": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "HKUDS/OpenHarness": {
+      "tasks": 1,
+      "eligible": 1
+    },
+    "IAMconsortium/nomenclature": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "ImperialCollegeLondon/proCAT": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "ImperialCollegeLondon/pyrealm": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "ImperialCollegeLondon/virtual_ecosystem": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "Jc2k/aiohomekit": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "JonathonReinhart/scuba": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "Kozea/WeasyPrint": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "Lightning-AI/litdata": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "Ljzd-PRO/KToolBox": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "MAIF/arta": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "MahjongRepository/mahjong": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "Marker-Inc-Korea/AutoRAG": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "Materials-Consortia/optimade-python-tools": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "MatterMiners/tardis": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "MemPalace/mempalace": {
+      "tasks": 1,
+      "eligible": 1
+    },
+    "MindscapeHQ/raygun4py": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "NCAR/geocat-comp": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "NeurodataWithoutBorders/pynwb": {
+      "tasks": 3,
+      "eligible": 0
+    },
+    "OpenFreeEnergy/openfe": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "OpenMDAO/dymos": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "Ouranosinc/xclim": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "PennLINC/CuBIDS": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "PennLINC/xcp_d": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "PennyLaneAI/pennylane": {
+      "tasks": 3,
+      "eligible": 1
+    },
+    "PlasmaControl/DESC": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "Point72/ccflow": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "PrefectHQ/prefect": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "PyCQA/isort": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "PyPSA/PyPSA": {
+      "tasks": 4,
+      "eligible": 1
+    },
+    "PyPSA/linopy": {
+      "tasks": 3,
+      "eligible": 0
+    },
+    "Python-Markdown/markdown": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "RDFLib/pySHACL": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "ResearchObject/ro-crate-py": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "SciTools/iris": {
+      "tasks": 3,
+      "eligible": 0
+    },
+    "Spenhouet/confluence-markdown-exporter": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "SpikeInterface/spikeinterface": {
+      "tasks": 5,
+      "eligible": 0
+    },
+    "Toloka/crowd-kit": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "USNavalResearchLaboratory/eispac": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "UXARRAY/uxarray": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "Ultraplot/UltraPlot": {
+      "tasks": 4,
+      "eligible": 1
+    },
+    "VRSEN/agency-swarm": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "XKNX/xknx": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "a2aproject/a2a-python": {
+      "tasks": 3,
+      "eligible": 0
+    },
+    "aallan/vera": {
+      "tasks": 1,
+      "eligible": 1
+    },
+    "adrn/gala": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "aeye-lab/pymovements": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "ag2ai/faststream": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "agentscope-ai/QwenPaw": {
+      "tasks": 1,
+      "eligible": 1
+    },
+    "agronholm/anyio": {
+      "tasks": 4,
+      "eligible": 2
+    },
+    "agronholm/sqlacodegen": {
+      "tasks": 6,
+      "eligible": 0
+    },
+    "aiidateam/aiida-quantumespresso": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "alibaba/OpenSandbox": {
+      "tasks": 2,
+      "eligible": 1
+    },
+    "allenai/rslearn": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "angr/claripy": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "apache/iceberg-python": {
+      "tasks": 2,
+      "eligible": 1
+    },
+    "asottile/dead": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "astronomer/astronomer-cosmos": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "astronomy-commons/hats": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "astronomy-commons/lsdb": {
+      "tasks": 1,
+      "eligible": 1
+    },
+    "astropy/astropy": {
+      "tasks": 17,
+      "eligible": 0
+    },
+    "astropy/astroquery": {
+      "tasks": 4,
+      "eligible": 0
+    },
+    "astropy/ccdproc": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "autrainer/autrainer": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "aws-cloudformation/cfn-python-lint": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "aws-powertools/powertools-lambda-python": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "aws/bedrock-agentcore-sdk-python": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "bas-amop/PolarRoute-server": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "basicmachines-co/basic-memory": {
+      "tasks": 4,
+      "eligible": 0
+    },
+    "beeware/briefcase": {
+      "tasks": 6,
+      "eligible": 0
+    },
+    "biopragmatics/bioregistry": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "biopython/biopython": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "bluesky/ophyd-async": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "bodo-ai/PyDough": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "boxed/mutmut": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "brightway-lca/brightway2-data": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "brightway-lca/brightway2-io": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "bvanelli/actualpy": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "cal-itp/benefits": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "calliope-project/calliope": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "canonical/charmcraft": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "canopen-python/canopen": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "carsdotcom/skelebot": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "catalystneuro/neuroconv": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "cdent/gabbi": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "cea-hpc/clustershell": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "chaoss/augur": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "cneud/alto-tools": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "collective/icalendar": {
+      "tasks": 3,
+      "eligible": 0
+    },
+    "con/nwb2bids": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "conan-io/conan": {
+      "tasks": 7,
+      "eligible": 0
+    },
+    "containers/ramalama": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "copier-org/copier": {
+      "tasks": 1,
+      "eligible": 1
+    },
+    "cpp-linter/cpp-linter-hooks": {
+      "tasks": 2,
+      "eligible": 1
+    },
+    "cubed-dev/cubed": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "dag-hammarskjold-library/dlx": {
+      "tasks": 3,
+      "eligible": 0
+    },
+    "dagster-io/dagster": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "dandi/dandi-cli": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "dask/dask": {
+      "tasks": 6,
+      "eligible": 0
+    },
+    "dask/fastparquet": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "databricks/dbt-databricks": {
+      "tasks": 2,
+      "eligible": 1
+    },
+    "davep/braindrop": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "deepset-ai/haystack": {
+      "tasks": 9,
+      "eligible": 0
+    },
+    "discos/srt-single-dish-tools": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "django-guardian/django-guardian": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "docling-project/docling": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "dpkp/kafka-python": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "dstackai/gpuhunt": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "dstl/Stone-Soup": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "duo-labs/py_webauthn": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "ej2/python-quickbooks": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "elementsinteractive/twyn": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "equinor/ert": {
+      "tasks": 3,
+      "eligible": 0
+    },
+    "ethereum/eth-account": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "ethereum/web3.py": {
+      "tasks": 5,
+      "eligible": 0
+    },
+    "ets-labs/python-dependency-injector": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "expectedparrot/edsl": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "fabfuel/circuitbreaker": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "facelessuser/pymdown-extensions": {
+      "tasks": 3,
+      "eligible": 0
+    },
+    "feder-observatory/stellarphot": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "fjosw/pyerrors": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "fox-it/dissect.cstruct": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "fsspec/universal_pathlib": {
+      "tasks": 3,
+      "eligible": 0
+    },
+    "gammapy/gammapy": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "geopandas/geopandas": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "geopython/pygeoapi": {
+      "tasks": 2,
+      "eligible": 1
+    },
+    "gerlero/foamlib": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "getmoto/moto": {
+      "tasks": 9,
+      "eligible": 0
+    },
+    "getsentry/sentry-python": {
+      "tasks": 3,
+      "eligible": 0
+    },
+    "gidgethub/gidgethub": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "gitpython-developers/GitPython": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "google/adk-python": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "google/flax": {
+      "tasks": 4,
+      "eligible": 0
+    },
+    "google/secops-wrapper": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "googleapis/python-api-core": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "googleapis/python-pubsub": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "googlefonts/glyphsLib": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "graphistry/pygraphistry": {
+      "tasks": 2,
+      "eligible": 2
+    },
+    "harumiWeb/exstruct": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "hdmf-dev/hdmf": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "hgrecco/pint-pandas": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "hiero-ledger/hiero-sdk-python": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "holoviz/holoviews": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "holoviz/param": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "home-assistant/core": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "huggingface/huggingface_hub": {
+      "tasks": 1,
+      "eligible": 1
+    },
+    "huggingface/smolagents": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "huggingface/transformers": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "huggingface/trl": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "hynek/svcs": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "icloud-photos-downloader/icloud_photos_downloader": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "idaholab/MontePy": {
+      "tasks": 4,
+      "eligible": 0
+    },
+    "iluvcapra/pycmx": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "instructlab/sdg": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "intel/code-base-investigator": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "ipython/ipython": {
+      "tasks": 3,
+      "eligible": 0
+    },
+    "iris-hep/func_adl": {
+      "tasks": 3,
+      "eligible": 0
+    },
+    "isledecomp/reccmp": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "iterative/dvc": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "itsDNNS/docsight": {
+      "tasks": 1,
+      "eligible": 1
+    },
+    "jawah/niquests": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "jlowin/fastmcp": {
+      "tasks": 4,
+      "eligible": 0
+    },
+    "jmcgeheeiv/pyfakefs": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "joke2k/django-environ": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "joke2k/faker": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "joshuadavidthomas/django-bird": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "jpadilla/pyjwt": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "jsonpickle/jsonpickle": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "juaAI/stationbench": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "kaste/mockito-python": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "kedro-org/kedro": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "keras-team/keras": {
+      "tasks": 4,
+      "eligible": 1
+    },
+    "koxudaxi/datamodel-code-generator": {
+      "tasks": 7,
+      "eligible": 2
+    },
+    "kubeflow/pipelines": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "libp2p/py-libp2p": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "lincc-frameworks/nested-pandas": {
+      "tasks": 8,
+      "eligible": 0
+    },
+    "lincolnloop/goodconf": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "line/line-bot-sdk-python": {
+      "tasks": 1,
+      "eligible": 1
+    },
+    "linkml/linkml": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "litestar-org/advanced-alchemy": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "lmfit/lmfit-py": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "lmstudio-ai/lmstudio-python": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "lmstudio-ai/venvstacks": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "luolingchun/flask-openapi3": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "macbre/sql-metadata": {
+      "tasks": 4,
+      "eligible": 1
+    },
+    "marcosschroh/dataclasses-avroschema": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "marimo-team/marimo": {
+      "tasks": 4,
+      "eligible": 0
+    },
+    "marshmallow-code/marshmallow": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "marshmallow-code/marshmallow-sqlalchemy": {
+      "tasks": 3,
+      "eligible": 0
+    },
+    "materialsproject/custodian": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "materialsproject/fireworks": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "matplotlib/matplotlib": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "matthewwithanm/python-markdownify": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "meilisearch/meilisearch-mcp": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "meltano/meltano": {
+      "tasks": 2,
+      "eligible": 2
+    },
+    "mesonbuild/meson": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "microsoft/Agents-for-python": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "microsoft/Qcodes": {
+      "tasks": 1,
+      "eligible": 1
+    },
+    "microsoft/fabric-cicd": {
+      "tasks": 3,
+      "eligible": 0
+    },
+    "milvus-io/pymilvus": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "mitmproxy/mitmproxy": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "mitmproxy/pdoc": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "mlte-team/mlte": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "mmcdermott/MEDS_transforms": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "mmornati/home-assistant-csnet-home": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "mne-tools/mne-bids": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "model-bakers/model_bakery": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "modelcontextprotocol/python-sdk": {
+      "tasks": 3,
+      "eligible": 0
+    },
+    "modin-project/modin": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "movingpandas/movingpandas": {
+      "tasks": 3,
+      "eligible": 0
+    },
+    "mpmath/mpmath": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "mwouts/itables": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "mwouts/jupytext": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "narwhals-dev/narwhals": {
+      "tasks": 3,
+      "eligible": 0
+    },
+    "nesquena/hermes-webui": {
+      "tasks": 3,
+      "eligible": 3
+    },
+    "networkx/networkx": {
+      "tasks": 3,
+      "eligible": 0
+    },
+    "neuroinformatics-unit/movement": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "neurostuff/NiMARE": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "newton-physics/newton": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "nhairs/python-json-logger": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "niconoe/pyinaturalist": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "nilearn/nilearn": {
+      "tasks": 3,
+      "eligible": 0
+    },
+    "nipreps/smriprep": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "nolar/kopf": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "noppanut15/depthviz": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "oOo0oOo/leanclient": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "octodns/octodns": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "oemof/oemof-solph": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "oemof/tespy": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "olofk/fusesoc": {
+      "tasks": 2,
+      "eligible": 1
+    },
+    "ome-zarr-models/ome-zarr-models-py": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "omni-us/jsonargparse": {
+      "tasks": 7,
+      "eligible": 0
+    },
+    "open-spaced-repetition/py-fsrs": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "open-telemetry/opentelemetry-python": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "openai/openai-agents-python": {
+      "tasks": 4,
+      "eligible": 0
+    },
+    "openatx/adbutils": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "openforcefield/openff-toolkit": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "openlawlibrary/pygls": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "openmrslab/suspect": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "opsmill/infrahub": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "opsmill/infrahub-sdk-python": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "optuna/optuna": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "oracle/macaron": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "owkin/PyDESeq2": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "pab1it0/prometheus-mcp-server": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "package-url/packageurl-python": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "packit/packit": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "pallets-eco/wtforms": {
+      "tasks": 1,
+      "eligible": 1
+    },
+    "pallets/click": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "pandas-dev/pandas": {
+      "tasks": 13,
+      "eligible": 0
+    },
+    "pasqal-io/Pulser": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "pasteurlabs/tesseract-core": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "pdm-project/pdm": {
+      "tasks": 2,
+      "eligible": 1
+    },
+    "pgmpy/pgmpy": {
+      "tasks": 7,
+      "eligible": 0
+    },
+    "pipecat-ai/pipecat": {
+      "tasks": 2,
+      "eligible": 1
+    },
+    "piskvorky/smart_open": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "plone/cookieplone-templates": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "prjemian/spec2nexus": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "probabl-ai/skore": {
+      "tasks": 10,
+      "eligible": 0
+    },
+    "prometheus/client_python": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "psd-tools/psd-tools": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "psf/black": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "py-pdf/pdfly": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "pybamm-team/PyBaMM": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "pyccel/pyccel": {
+      "tasks": 3,
+      "eligible": 0
+    },
+    "pydap/pydap": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "pydata/sparse": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "pydata/xarray": {
+      "tasks": 5,
+      "eligible": 0
+    },
+    "pydicom/pydicom": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "pydy/pydy": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "pyfar/pyrato": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "pyinfra-dev/pyinfra": {
+      "tasks": 3,
+      "eligible": 2
+    },
+    "pyjanitor-devs/pyjanitor": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "pymc-devs/pymc": {
+      "tasks": 3,
+      "eligible": 0
+    },
+    "pymc-devs/pytensor": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "pypa/auditwheel": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "pypa/build": {
+      "tasks": 1,
+      "eligible": 1
+    },
+    "pypa/twine": {
+      "tasks": 2,
+      "eligible": 1
+    },
+    "pypa/virtualenv": {
+      "tasks": 4,
+      "eligible": 0
+    },
+    "pypest/pyemu": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "pytest-dev/pyfakefs": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "python-babel/babel": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "python-control/python-control": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "python-pillow/Pillow": {
+      "tasks": 3,
+      "eligible": 0
+    },
+    "python-scim/scim2-models": {
+      "tasks": 4,
+      "eligible": 1
+    },
+    "python-trio/trio": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "python-wheel-build/fromager": {
+      "tasks": 4,
+      "eligible": 2
+    },
+    "pytorch/ignite": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "pytransitions/transitions": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "pyvista/pyvista": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "qBraid/pyqasm": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "quantumlib/ReCirq": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "qutech/qupulse": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "radiasoft/pykern": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "raullenchai/Rapid-MLX": {
+      "tasks": 4,
+      "eligible": 4
+    },
+    "rayokota/jsonata-python": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "reagento/dishka": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "reata/sqllineage": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "reframe-hpc/reframe": {
+      "tasks": 3,
+      "eligible": 1
+    },
+    "rollbar/pyrollbar": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "run-llama/llama_index": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "rwth-i6/returnn": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "ryanhiebert/django-cmd": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "schemathesis/schemathesis": {
+      "tasks": 10,
+      "eligible": 3
+    },
+    "scientific-python/docstub": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "scikit-hep/cabinetry": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "scikit-learn/scikit-learn": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "scikit-rf/scikit-rf": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "scipp/plopp": {
+      "tasks": 7,
+      "eligible": 0
+    },
+    "scipy/scipy": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "scitokens/scitokens": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "sciunto-org/python-bibtexparser": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "scott-huberty/eyelinkio": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "scrapy/scrapy": {
+      "tasks": 3,
+      "eligible": 0
+    },
+    "scverse/spatialdata": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "sdv-dev/SDMetrics": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "sdv-dev/SDV": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "serge-sans-paille/beniget": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "sigma67/ytmusicapi": {
+      "tasks": 1,
+      "eligible": 1
+    },
+    "sigstore/sigstore-python": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "simonw/files-to-prompt": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "sissbruecker/linkding": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "skrub-data/skrub": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "sktime/skpro": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "sktime/sktime": {
+      "tasks": 3,
+      "eligible": 0
+    },
+    "skypilot-org/skypilot": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "sloria/sphinx-issues": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "smarr/ReBench": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "sopel-irc/sopel": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "spacetelescope/jwst": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "spack/spack": {
+      "tasks": 2,
+      "eligible": 1
+    },
+    "spdx/tools-python": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "sphinx-doc/sphinx": {
+      "tasks": 3,
+      "eligible": 0
+    },
+    "spulec/freezegun": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "sqlfluff/sqlfluff": {
+      "tasks": 3,
+      "eligible": 0
+    },
+    "stan-dev/cmdstanpy": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "stanfordnlp/dspy": {
+      "tasks": 3,
+      "eligible": 0
+    },
+    "statsmodels/statsmodels": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "stefmolin/data-morph": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "stellarmesh/stellarmesh": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "stfc/PSyclone": {
+      "tasks": 5,
+      "eligible": 0
+    },
+    "strands-agents/sdk-python": {
+      "tasks": 3,
+      "eligible": 0
+    },
+    "stravalib/stravalib": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "streamlink/streamlink": {
+      "tasks": 3,
+      "eligible": 0
+    },
+    "stuartmaxwell/djpress": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "sunpy/sunpy": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "sympy/sympy": {
+      "tasks": 28,
+      "eligible": 0
+    },
+    "tefra/xsdata": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "terrapower/armi": {
+      "tasks": 3,
+      "eligible": 0
+    },
+    "tianocore/edk2-pytool-library": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "tlsfuzzer/python-ecdsa": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "tobymao/sqlglot": {
+      "tasks": 41,
+      "eligible": 2
+    },
+    "tox-dev/sphinx-autodoc-typehints": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "tox-dev/tox": {
+      "tasks": 7,
+      "eligible": 1
+    },
+    "travisghansen/hass-opnsense": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "trinodb/trino-python-client": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "tskit-dev/tskit": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "twisted/towncrier": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "ua-parser/uap-python": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "ucfopen/canvasapi": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "ultrabug/py3status": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "unionai-oss/pandera": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "unit8co/darts": {
+      "tasks": 3,
+      "eligible": 1
+    },
+    "usnistgov/mass": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "valohai/valohai-cli": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "vitalik/django-ninja": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "vndee/llm-sandbox": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "vprusso/toqito": {
+      "tasks": 3,
+      "eligible": 1
+    },
+    "vyperlang/vyper": {
+      "tasks": 3,
+      "eligible": 0
+    },
+    "wemake-services/wemake-python-styleguide": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "wireservice/csvkit": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "youssofal/MTPLX": {
+      "tasks": 1,
+      "eligible": 1
+    },
+    "yt-dlp/yt-dlp": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "yt-project/unyt": {
+      "tasks": 3,
+      "eligible": 0
+    },
+    "yukinarit/pyserde": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "zarr-developers/VirtualiZarr": {
+      "tasks": 3,
+      "eligible": 1
+    },
+    "zarr-developers/zarr-python": {
+      "tasks": 12,
+      "eligible": 0
+    },
+    "zauberzeug/nicegui": {
+      "tasks": 2,
+      "eligible": 0
+    },
+    "zopefoundation/Zope": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "zopefoundation/persistent": {
+      "tasks": 1,
+      "eligible": 0
+    },
+    "zwicker-group/py-pde": {
+      "tasks": 3,
+      "eligible": 0
+    }
+  },
+  "images": {
+    "unique": 860,
+    "missing": 0,
+    "registries": {
+      "swerebench": 860
+    },
+    "tags": {
+      "latest": 860
+    },
+    "eligible": [
+      "swerebench/sweb.eval.x86_64.aallan_1776_vera-662_interface:latest",
+      "swerebench/sweb.eval.x86_64.agentscope-ai_1776_qwenpaw-3278:latest",
+      "swerebench/sweb.eval.x86_64.agronholm_1776_anyio-1121:latest",
+      "swerebench/sweb.eval.x86_64.agronholm_1776_anyio-1134:latest",
+      "swerebench/sweb.eval.x86_64.alibaba_1776_opensandbox-816:latest",
+      "swerebench/sweb.eval.x86_64.apache_1776_iceberg-python-3295:latest",
+      "swerebench/sweb.eval.x86_64.astronomy-commons_1776_lsdb-1349:latest",
+      "swerebench/sweb.eval.x86_64.azure-samples_1776_azure-search-openai-demo-3025:latest",
+      "swerebench/sweb.eval.x86_64.beever-ai_1776_beever-atlas-102:latest",
+      "swerebench/sweb.eval.x86_64.celestoai_1776_smolvm-172:latest",
+      "swerebench/sweb.eval.x86_64.copier-org_1776_copier-2646:latest",
+      "swerebench/sweb.eval.x86_64.cpp-linter_1776_cpp-linter-hooks-206_interface:latest",
+      "swerebench/sweb.eval.x86_64.cs-si_1776_eodag-2176:latest",
+      "swerebench/sweb.eval.x86_64.databricks_1776_dbt-databricks-1428:latest",
+      "swerebench/sweb.eval.x86_64.deltares_1776_hydrolib-core-1049_interface:latest",
+      "swerebench/sweb.eval.x86_64.geopython_1776_pygeoapi-2338:latest",
+      "swerebench/sweb.eval.x86_64.graphistry_1776_pygraphistry-1107_interface:latest",
+      "swerebench/sweb.eval.x86_64.graphistry_1776_pygraphistry-1277:latest",
+      "swerebench/sweb.eval.x86_64.hkuds_1776_openharness-217:latest",
+      "swerebench/sweb.eval.x86_64.huggingface_1776_huggingface_hub-4056:latest",
+      "swerebench/sweb.eval.x86_64.itsdnns_1776_docsight-437:latest",
+      "swerebench/sweb.eval.x86_64.keras-team_1776_keras-22642:latest",
+      "swerebench/sweb.eval.x86_64.koxudaxi_1776_datamodel-code-generator-3070:latest",
+      "swerebench/sweb.eval.x86_64.koxudaxi_1776_datamodel-code-generator-3071:latest",
+      "swerebench/sweb.eval.x86_64.line_1776_line-bot-sdk-python-981_interface:latest",
+      "swerebench/sweb.eval.x86_64.macbre_1776_sql-metadata-625_interface:latest",
+      "swerebench/sweb.eval.x86_64.meltano_1776_meltano-9929:latest",
+      "swerebench/sweb.eval.x86_64.meltano_1776_meltano-9950:latest",
+      "swerebench/sweb.eval.x86_64.mempalace_1776_mempalace-1004:latest",
+      "swerebench/sweb.eval.x86_64.microsoft_1776_qcodes-8039:latest",
+      "swerebench/sweb.eval.x86_64.nesquena_1776_hermes-webui-1818:latest",
+      "swerebench/sweb.eval.x86_64.nesquena_1776_hermes-webui-2056:latest",
+      "swerebench/sweb.eval.x86_64.nesquena_1776_hermes-webui-330_interface:latest",
+      "swerebench/sweb.eval.x86_64.olofk_1776_fusesoc-776_interface:latest",
+      "swerebench/sweb.eval.x86_64.pallets-eco_1776_wtforms-892_interface:latest",
+      "swerebench/sweb.eval.x86_64.pdm-project_1776_pdm-3759:latest",
+      "swerebench/sweb.eval.x86_64.pennylaneai_1776_pennylane-9298:latest",
+      "swerebench/sweb.eval.x86_64.pipecat-ai_1776_pipecat-4283:latest",
+      "swerebench/sweb.eval.x86_64.pyinfra-dev_1776_pyinfra-1665:latest",
+      "swerebench/sweb.eval.x86_64.pyinfra-dev_1776_pyinfra-1679_interface:latest",
+      "swerebench/sweb.eval.x86_64.pypa_1776_build-1027:latest",
+      "swerebench/sweb.eval.x86_64.pypa_1776_twine-1309:latest",
+      "swerebench/sweb.eval.x86_64.pypsa_1776_pypsa-1653:latest",
+      "swerebench/sweb.eval.x86_64.python-scim_1776_scim2-models-139_interface:latest",
+      "swerebench/sweb.eval.x86_64.python-wheel-build_1776_fromager-1106:latest",
+      "swerebench/sweb.eval.x86_64.python-wheel-build_1776_fromager-1124:latest",
+      "swerebench/sweb.eval.x86_64.raullenchai_1776_rapid-mlx-227:latest",
+      "swerebench/sweb.eval.x86_64.raullenchai_1776_rapid-mlx-228:latest",
+      "swerebench/sweb.eval.x86_64.raullenchai_1776_rapid-mlx-289:latest",
+      "swerebench/sweb.eval.x86_64.raullenchai_1776_rapid-mlx-341_interface:latest",
+      "swerebench/sweb.eval.x86_64.reframe-hpc_1776_reframe-3660_interface:latest",
+      "swerebench/sweb.eval.x86_64.schemathesis_1776_schemathesis-3778:latest",
+      "swerebench/sweb.eval.x86_64.schemathesis_1776_schemathesis-3933:latest",
+      "swerebench/sweb.eval.x86_64.schemathesis_1776_schemathesis-4087:latest",
+      "swerebench/sweb.eval.x86_64.sigma67_1776_ytmusicapi-909_interface:latest",
+      "swerebench/sweb.eval.x86_64.spack_1776_spack-52244:latest",
+      "swerebench/sweb.eval.x86_64.tobymao_1776_sqlglot-7457:latest",
+      "swerebench/sweb.eval.x86_64.tobymao_1776_sqlglot-7479:latest",
+      "swerebench/sweb.eval.x86_64.tox-dev_1776_tox-3931:latest",
+      "swerebench/sweb.eval.x86_64.ultraplot_1776_ultraplot-696:latest",
+      "swerebench/sweb.eval.x86_64.unit8co_1776_darts-3065:latest",
+      "swerebench/sweb.eval.x86_64.vprusso_1776_toqito-1538:latest",
+      "swerebench/sweb.eval.x86_64.youssofal_1776_mtplx-21:latest",
+      "swerebench/sweb.eval.x86_64.zarr-developers_1776_virtualizarr-979:latest"
+    ]
+  },
+  "eligible": {
+    "count": 64,
+    "required": 65,
+    "meets_requirement": false,
+    "shortfall": 1,
+    "within_14h_of_boundary": 2,
+    "with_interface_spec": 20,
+    "with_interface_spec_ids": [
+      "aallan__vera-662_interface",
+      "beever-ai__beever-atlas-102",
+      "celestoai__smolvm-172",
+      "cpp-linter__cpp-linter-hooks-206_interface",
+      "deltares__hydrolib-core-1049_interface",
+      "graphistry__pygraphistry-1107_interface",
+      "koxudaxi__datamodel-code-generator-3071",
+      "line__line-bot-sdk-python-981_interface",
+      "macbre__sql-metadata-625_interface",
+      "nesquena__hermes-webui-330_interface",
+      "olofk__fusesoc-776_interface",
+      "pallets-eco__wtforms-892_interface",
+      "pipecat-ai__pipecat-4283",
+      "pyinfra-dev__pyinfra-1679_interface",
+      "python-scim__scim2-models-139_interface",
+      "raullenchai__rapid-mlx-341_interface",
+      "reframe-hpc__reframe-3660_interface",
+      "sigma67__ytmusicapi-909_interface",
+      "spack__spack-52244",
+      "vprusso__toqito-1538"
+    ],
+    "instance_ids": [
+      "aallan__vera-662_interface",
+      "agentscope-ai__qwenpaw-3278",
+      "agronholm__anyio-1121",
+      "agronholm__anyio-1134",
+      "alibaba__opensandbox-816",
+      "apache__iceberg-python-3295",
+      "astronomy-commons__lsdb-1349",
+      "azure-samples__azure-search-openai-demo-3025",
+      "beever-ai__beever-atlas-102",
+      "celestoai__smolvm-172",
+      "copier-org__copier-2646",
+      "cpp-linter__cpp-linter-hooks-206_interface",
+      "cs-si__eodag-2176",
+      "databricks__dbt-databricks-1428",
+      "deltares__hydrolib-core-1049_interface",
+      "geopython__pygeoapi-2338",
+      "graphistry__pygraphistry-1107_interface",
+      "graphistry__pygraphistry-1277",
+      "hkuds__openharness-217",
+      "huggingface__huggingface_hub-4056",
+      "itsdnns__docsight-437",
+      "keras-team__keras-22642",
+      "koxudaxi__datamodel-code-generator-3070",
+      "koxudaxi__datamodel-code-generator-3071",
+      "line__line-bot-sdk-python-981_interface",
+      "macbre__sql-metadata-625_interface",
+      "meltano__meltano-9929",
+      "meltano__meltano-9950",
+      "mempalace__mempalace-1004",
+      "microsoft__qcodes-8039",
+      "nesquena__hermes-webui-1818",
+      "nesquena__hermes-webui-2056",
+      "nesquena__hermes-webui-330_interface",
+      "olofk__fusesoc-776_interface",
+      "pallets-eco__wtforms-892_interface",
+      "pdm-project__pdm-3759",
+      "pennylaneai__pennylane-9298",
+      "pipecat-ai__pipecat-4283",
+      "pyinfra-dev__pyinfra-1665",
+      "pyinfra-dev__pyinfra-1679_interface",
+      "pypa__build-1027",
+      "pypa__twine-1309",
+      "pypsa__pypsa-1653",
+      "python-scim__scim2-models-139_interface",
+      "python-wheel-build__fromager-1106",
+      "python-wheel-build__fromager-1124",
+      "raullenchai__rapid-mlx-227",
+      "raullenchai__rapid-mlx-228",
+      "raullenchai__rapid-mlx-289",
+      "raullenchai__rapid-mlx-341_interface",
+      "reframe-hpc__reframe-3660_interface",
+      "schemathesis__schemathesis-3778",
+      "schemathesis__schemathesis-3933",
+      "schemathesis__schemathesis-4087",
+      "sigma67__ytmusicapi-909_interface",
+      "spack__spack-52244",
+      "tobymao__sqlglot-7457",
+      "tobymao__sqlglot-7479",
+      "tox-dev__tox-3931",
+      "ultraplot__ultraplot-696",
+      "unit8co__darts-3065",
+      "vprusso__toqito-1538",
+      "youssofal__mtplx-21",
+      "zarr-developers__virtualizarr-979"
+    ]
+  },
+  "eligible_under_other_cutoffs": {
+    "2025-12": {
+      "eligible_from": "2026-01-01T00:00:00+00:00",
+      "eligible": 215
+    },
+    "2026-01": {
+      "eligible_from": "2026-02-01T00:00:00+00:00",
+      "eligible": 167
+    },
+    "2026-02": {
+      "eligible_from": "2026-03-01T00:00:00+00:00",
+      "eligible": 110
+    },
+    "2026-03": {
+      "eligible_from": "2026-04-01T00:00:00+00:00",
+      "eligible": 64
+    },
+    "2026-04": {
+      "eligible_from": "2026-05-01T00:00:00+00:00",
+      "eligible": 21
+    }
+  },
+  "install_config_audit": {
+    "rows": 860,
+    "moved_to_evaluation": [
+      "test_cmd",
+      "old_test_cmd"
+    ],
+    "keys_naming_test_patch_files": {
+      "test_cmd": 330
+    },
+    "keys_naming_fail_to_pass_ids": {
+      "test_cmd": 1
+    },
+    "public_install_config_still_naming_tests": 0
+  }
+}
