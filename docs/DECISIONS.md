@@ -1611,3 +1611,56 @@ field for it.
 This deviates from the brief's field lists, in the conservative direction.
 The interface question has to be settled before W2 builds prompts. T7 and
 T8 do not depend on it: grading never shows anything to a model.
+
+---
+
+## 2026-12-11 — The SWE sandbox follows the official SWE-rebench harness, with no network
+
+**Status:** Accepted (T7 confirms it against the official grader)
+**Milestone:** v1 W1 — T6
+
+### Context
+
+The brief asks for the per-task test command and environment to be worked out
+from `install_config`. Our verdicts must match the official grader
+(`github.com/SWE-rebench/SWE-bench-fork`, `swebench/harness`), so its
+conventions were read from source rather than guessed.
+
+### Decision
+
+`backend/devagent/swe/sandbox.py` mirrors the fork:
+
+| Concern | Official harness | Ours |
+|---|---|---|
+| Repository | `/testbed` (`env_name = "testbed"`, `repo_directory = "/testbed"`) | Same; `--workdir /testbed` |
+| Environment | `source /opt/miniconda3/bin/activate && conda activate testbed` | Same, prefixed to every `exec` unless `activate=False` |
+| Candidate patch | `git apply --verbose`, then `--reject`, then `patch --batch --fuzz=5 -p1 -i` | Same order; the method that worked is recorded |
+| Test patch | `git checkout <base> <files it modifies>`, then `git apply -v` | Same |
+| Test command | `install_config.test_cmd` + the test patch's changed files, minus `NON_TEST_EXTS` | Same |
+| Parsing | output between `>>>>> Start/End Test Output`, `install_config.log_parser` | Same markers (printed with `echo`); `parse_log_pytest` reimplemented line for line |
+| Grading | PASSED/XFAIL = success; FAILED/ERROR/absent = failure; SKIPPED = neither | Same (`grade()`), including "all F2P skipped" counting as resolved |
+
+In the pinned revision, all 64 eligible tasks use `parse_log_pytest`, a
+`pytest --no-header -rA …` command, Python 3.13 and `no_use_env = false`,
+so one parser covers them. An unknown parser is refused rather than guessed.
+
+Isolation: `--network none`, `--cpus 2`, `--memory 4g` with no extra swap,
+`--pids-limit 4096`, `--security-opt no-new-privileges`, never
+`--privileged`, and the label `devagent=1`. Each `exec` runs under the
+container's coreutils `timeout` (exit 124), so a runaway process really
+stops, with a 30-second host-side backstop. Output is capped per stream; a
+test run keeps the *tail*, where pytest's `-rA` summary is.
+`scripts/swe_sandbox.py cleanup` removes leftover `devagent=1` containers.
+
+One difference: the official eval script re-runs `install_config.install`
+before testing. With no network a reinstall can fail on build dependencies,
+and the repositories are installed in editable mode, so it is **off by
+default** (`TestPlan.run_install`).
+
+### Consequences
+
+T7 compares our gold/empty verdicts with the official grader on 10
+development tasks. If skipping the reinstall changes any verdict, the
+reinstall becomes the default, and the network question goes to the owner.
+The `@pytest.mark.docker` tests run against a locally present
+development-pool image and never pull.
