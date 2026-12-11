@@ -1,0 +1,211 @@
+"""Seeded, cutoff-filtered task pools and their draft manifest.
+
+Eligible tasks (created after the evaluation model's knowledge cutoff) are put
+in a fixed draw order and split into two disjoint pools:
+
+* an **evaluation candidate list** of 50 tasks in a fixed order, labelled
+  batch A (positions 1-30) and batch B (positions 31-50);
+* a **development pool** of everything else, which must be at least 15 tasks.
+
+The draw order sorts tasks by ``sha256("<seed>:<instance_id>")``. Unlike a
+shuffle it does not depend on Python's RNG or on the order rows arrive in, and
+adding a task later never reorders the tasks already drawn. The evaluation
+list is filled first, so if the development pool is later grown by moving the
+last batch-B task across, batch A is untouched.
+
+The manifest is a **draft**: it is frozen in W4, after every task has passed
+gold/empty validation. Its hash follows :mod:`devagent.experiment.manifest`:
+:func:`~devagent.utils.hashing.combined_hash` over each entry's identity,
+including content hashes of both task halves. ``status`` is not part of the
+hash, so freezing an unchanged draft keeps it.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Optional, Sequence
+
+from devagent.experiment.errors import ManifestError
+from devagent.swe.tasks import DATASET_NAME, DATASET_REVISION, Cutoff, SweTask
+from devagent.utils.hashing import combined_hash, content_hash
+
+__all__ = [
+    "BATCHES",
+    "DEV_MIN",
+    "EVAL_SIZE",
+    "POOLS_SCHEMA",
+    "PoolEntry",
+    "SwePools",
+    "build_pools",
+    "draw_order",
+]
+
+POOLS_SCHEMA = "devagent.swe.pools/v1"
+
+#: Batch labels and sizes of the evaluation candidate list, in order.
+BATCHES: tuple[tuple[str, int], ...] = (("A", 30), ("B", 20))
+EVAL_SIZE = sum(size for _, size in BATCHES)
+DEV_MIN = 15
+
+
+@dataclass(frozen=True)
+class PoolEntry:
+    instance_id: str
+    pool: str  # "evaluation" or "development"
+    position: int  # 1-based, within its pool
+    batch: Optional[str]
+    repo: str
+    created_at: str
+    docker_image: str
+    public_hash: str
+    evaluation_hash: str
+
+    @property
+    def identity(self) -> str:
+        return "|".join(
+            [
+                self.instance_id,
+                self.pool,
+                str(self.position),
+                self.batch or "-",
+                self.public_hash,
+                self.evaluation_hash,
+            ]
+        )
+
+    def describe(self) -> dict[str, object]:
+        return {
+            "position": self.position,
+            "batch": self.batch,
+            "instance_id": self.instance_id,
+            "repo": self.repo,
+            "created_at": self.created_at,
+            "docker_image": self.docker_image,
+        }
+
+
+@dataclass(frozen=True)
+class SwePools:
+    cutoff: Cutoff
+    seed: int
+    eligible_count: int
+    evaluation: tuple[PoolEntry, ...]
+    development: tuple[PoolEntry, ...]
+    dataset: str = DATASET_NAME
+    revision: str = DATASET_REVISION
+    status: str = "draft"
+
+    @property
+    def required(self) -> int:
+        return EVAL_SIZE + DEV_MIN
+
+    @property
+    def shortfall(self) -> int:
+        return max(0, self.required - self.eligible_count)
+
+    @property
+    def manifest_hash(self) -> str:
+        header = [
+            POOLS_SCHEMA,
+            self.dataset,
+            self.revision,
+            self.cutoff.value,
+            self.cutoff.eligible_from.isoformat(),
+            str(self.seed),
+        ]
+        return combined_hash(header + [e.identity for e in self.evaluation + self.development])
+
+    def batch(self, label: str) -> tuple[PoolEntry, ...]:
+        return tuple(e for e in self.evaluation if e.batch == label)
+
+    def describe(self) -> dict[str, object]:
+        return {
+            "schema": POOLS_SCHEMA,
+            "status": self.status,
+            "manifest_hash": self.manifest_hash,
+            "dataset": self.dataset,
+            "revision": self.revision,
+            "cutoff": self.cutoff.describe(),
+            "seed": self.seed,
+            "draw_order": "ascending sha256('<seed>:<instance_id>')",
+            "eligible_count": self.eligible_count,
+            "required": {"evaluation": EVAL_SIZE, "development_min": DEV_MIN},
+            "shortfall": self.shortfall,
+            "counts": {
+                "evaluation": len(self.evaluation),
+                **{f"batch_{label}": len(self.batch(label)) for label, _ in BATCHES},
+                "development": len(self.development),
+            },
+            "evaluation": [e.describe() for e in self.evaluation],
+            "development": [e.describe() for e in self.development],
+        }
+
+
+def draw_order(instance_ids: Sequence[str], seed: int) -> list[str]:
+    """The seeded order tasks are drawn in. See the module docstring."""
+    return sorted(set(instance_ids), key=lambda i: (content_hash(f"{seed}:{i}"), i))
+
+
+def _entry(task: SweTask, pool: str, position: int, batch: Optional[str]) -> PoolEntry:
+    return PoolEntry(
+        instance_id=task.instance_id,
+        pool=pool,
+        position=position,
+        batch=batch,
+        repo=task.public.repo,
+        created_at=task.public.created_at.isoformat(),
+        docker_image=task.public.docker_image,
+        public_hash=content_hash(task.public.model_dump_json()),
+        evaluation_hash=content_hash(task.evaluation.model_dump_json()),
+    )
+
+
+def build_pools(
+    tasks: Sequence[SweTask],
+    cutoff: Cutoff,
+    *,
+    seed: int,
+    allow_shortfall: bool = False,
+    dataset: str = DATASET_NAME,
+    revision: str = DATASET_REVISION,
+) -> SwePools:
+    """Draw the evaluation list and the development pool from eligible tasks.
+
+    Raises:
+        ManifestError: fewer than ``EVAL_SIZE + DEV_MIN`` tasks are eligible
+            and ``allow_shortfall`` is not set, or two tasks share an id.
+            With ``allow_shortfall`` the draft is still written, the
+            evaluation list is filled first, and ``shortfall`` records the gap
+            for the owner to decide on.
+    """
+    by_id: dict[str, SweTask] = {}
+    for task in tasks:
+        if task.instance_id in by_id:
+            raise ManifestError("duplicate task", detail=task.instance_id)
+        by_id[task.instance_id] = task
+
+    eligible = [i for i, t in by_id.items() if cutoff.admits(t.public.created_at)]
+    needed = EVAL_SIZE + DEV_MIN
+    if len(eligible) < needed and not allow_shortfall:
+        raise ManifestError(
+            "too few eligible tasks for the pools",
+            detail=f"{len(eligible)} eligible after cutoff {cutoff.value}, {needed} required",
+        )
+
+    order = draw_order(eligible, seed)
+    labels = [label for label, size in BATCHES for _ in range(size)]
+    evaluation = tuple(
+        _entry(by_id[i], "evaluation", n, labels[n - 1]) for n, i in enumerate(order[:EVAL_SIZE], 1)
+    )
+    development = tuple(
+        _entry(by_id[i], "development", n, None) for n, i in enumerate(order[EVAL_SIZE:], 1)
+    )
+    return SwePools(
+        cutoff=cutoff,
+        seed=seed,
+        eligible_count=len(eligible),
+        evaluation=evaluation,
+        development=development,
+        dataset=dataset,
+        revision=revision,
+    )
