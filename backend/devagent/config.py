@@ -244,6 +244,19 @@ class Settings(BaseSettings):
         description="Also write cache entries under cache_dir, not just memory.",
     )
 
+    # ---- Client-side rate limiting (v1 W1) --------------------------------
+    rate_limit_enabled: bool = Field(
+        default=True,
+        description=(
+            "Meter real provider calls against per-model RPM/TPM/RPD limits and "
+            "budgets, with a persistent daily ledger under cache_dir/ratelimit."
+        ),
+    )
+    rate_limits_file: Path = Field(
+        default=PROJECT_ROOT / "config" / "rate_limits.json",
+        description="Per-model limits and request budgets (JSON).",
+    )
+
     # ---- Pricing (optional; enables the provider-independent cost field) ---
     input_token_cost_per_million: Optional[NonNegativeFloat] = Field(
         default=None,
@@ -331,7 +344,7 @@ class Settings(BaseSettings):
             raise ValueError(f"must be one of {', '.join(_VALID_LOG_LEVELS)}")
         return level
 
-    @field_validator("cache_dir", "run_dir")
+    @field_validator("cache_dir", "run_dir", "rate_limits_file")
     @classmethod
     def _absolutise(cls, value: Path) -> Path:
         return value if value.is_absolute() else (PROJECT_ROOT / value).resolve()

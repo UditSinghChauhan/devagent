@@ -29,9 +29,11 @@ from devagent.llm.errors import (
     AllProvidersFailedError,
     LLMError,
     ProviderNotRegisteredError,
+    QuotaExhausted,
 )
 from devagent.llm.pricing import Pricing, estimate_cost_usd
 from devagent.llm.providers import create_provider
+from devagent.llm.ratelimit import RateLimiter, estimate_request_tokens, reported_tokens
 from devagent.llm.redaction import SecretRedactor
 from devagent.llm.retry import RetryPolicy
 from devagent.logging_setup import StructuredLogger, current_run_id, get_logger
@@ -69,6 +71,11 @@ class LLMGateway:
         retry_policy: Retry behaviour. Built from ``settings`` when omitted.
         logger: Structured logger. Defaults to ``devagent.llm.gateway``.
         record_sink: Optional callback receiving every :class:`LLMCallRecord`.
+        rate_limiter: Client-side per-model limiter. When omitted, one is built
+            from ``settings`` whenever the gateway builds its own (real)
+            primary provider and ``rate_limit_enabled`` is set; an injected
+            primary (a test double) is not metered unless a limiter is passed.
+            Pass ``None`` to disable explicitly.
     """
 
     def __init__(
@@ -81,6 +88,7 @@ class LLMGateway:
         retry_policy: Optional[RetryPolicy] = None,
         logger: Optional[StructuredLogger] = None,
         record_sink: Optional[RecordSink] = None,
+        rate_limiter: Optional[RateLimiter] = _UNSET,  # type: ignore[assignment]
     ) -> None:
         self.settings = settings if settings is not None else get_settings()
         self.log = logger or get_logger("devagent.llm.gateway")
@@ -91,8 +99,16 @@ class LLMGateway:
         self.last_record: Optional[LLMCallRecord] = None
 
         self.cache = cache if cache is not None else self._build_cache()
+        builds_real_primary = primary is None
         self.primary = primary if primary is not None else self._build_primary()
         self.fallback = self._build_fallback() if fallback is _UNSET else fallback
+        if rate_limiter is _UNSET:
+            rate_limiter = (
+                RateLimiter.from_settings(self.settings)
+                if builds_real_primary and self.settings.rate_limit_enabled
+                else None
+            )
+        self.rate_limiter: Optional[RateLimiter] = rate_limiter
 
     # ---- construction ----------------------------------------------------
     @classmethod
@@ -292,9 +308,23 @@ class LLMGateway:
         """
         last_error: Optional[LLMError] = None
         for attempt in range(1, self.retry_policy.max_attempts + 1):
+            reservation = None
+            if self.rate_limiter is not None:
+                try:
+                    # Every attempt is a request the provider counts, so every
+                    # attempt is admitted (and possibly delayed) here.
+                    reservation = self.rate_limiter.acquire(
+                        request.model_name, estimate_request_tokens(request)
+                    )
+                except QuotaExhausted as error:
+                    error.provider = provider.name
+                    error.attempts_used = attempt - 1  # nothing was sent
+                    raise
             try:
                 response = provider.complete(request)
             except LLMError as error:
+                if reservation is not None:
+                    self.rate_limiter.settle(reservation, None)
                 last_error = error
                 if not self.retry_policy.should_retry(error, attempt):
                     if error.retryable:
@@ -314,6 +344,8 @@ class LLMGateway:
                     error_message=self.redact(error.message),
                 )
             else:
+                if reservation is not None:
+                    self.rate_limiter.settle(reservation, reported_tokens(response))
                 return response, attempt
 
         assert last_error is not None  # loop cannot exit without an error

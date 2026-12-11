@@ -1,0 +1,512 @@
+"""Client-side rate limiting: windows, the Pacific-day ledger and budgets.
+
+A fake clock drives every test, so nothing sleeps and midnight is a parameter.
+"""
+
+from __future__ import annotations
+
+import json
+import threading
+from datetime import date, datetime, timedelta, timezone
+
+import pytest
+from fakes import FakeProvider, RecordingSleep
+
+from devagent.config import PROJECT_ROOT
+from devagent.llm.errors import InfrastructureError, QuotaExhausted, RateLimitError
+from devagent.llm.gateway import LLMGateway
+from devagent.llm.ratelimit import (
+    QUOTA_TIMEZONE,
+    ModelLimits,
+    RateLimitConfig,
+    RateLimiter,
+    RequestBudget,
+    estimate_request_tokens,
+    quota_day,
+    reported_tokens,
+)
+from devagent.llm.retry import RetryPolicy
+from devagent.schemas import ConversationTurn, LLMRequest, LLMResponse, TokenUsage, ToolSpec
+
+EVAL_MODEL = "gemini-3.5-flash-lite"
+DEV_MODEL = "gemini-3.1-flash-lite"
+
+
+def pacific(*args) -> datetime:
+    """An aware instant given as Pacific wall-clock time."""
+    return datetime(*args, tzinfo=QUOTA_TIMEZONE)
+
+
+class FakeClock:
+    def __init__(self, start: datetime) -> None:
+        self._now = start.astimezone(timezone.utc)
+        self._mono = 1_000.0
+        self.sleeps: list[float] = []
+
+    def monotonic(self) -> float:
+        return self._mono
+
+    def now(self) -> datetime:
+        return self._now
+
+    def sleep(self, seconds: float) -> None:
+        self.sleeps.append(seconds)
+        self.advance(seconds)
+
+    def advance(self, seconds: float) -> None:
+        self._mono += seconds
+        self._now += timedelta(seconds=seconds)
+
+
+def limiter(clock, ledger_path=None, **limits) -> RateLimiter:
+    budgets = limits.pop("budgets", ())
+    spec = ModelLimits(
+        **{
+            "requests_per_minute": 1000,
+            "tokens_per_minute": 10_000_000,
+            "requests_per_day": 10_000,
+            **limits,
+        },
+        budgets=tuple(budgets),
+    )
+    return RateLimiter(
+        RateLimitConfig(default=spec, models={}), ledger_path=ledger_path, clock=clock
+    )
+
+
+DAY = pacific(2026, 12, 11, 12, 0, 0)
+
+
+# ---------------------------------------------------------------------------
+
+
+class TestQuotaDay:
+    def test_the_day_is_the_pacific_date(self):
+        assert quota_day(datetime(2026, 12, 12, 7, 59, 59, tzinfo=timezone.utc)) == date(
+            2026, 12, 11
+        )
+        assert quota_day(datetime(2026, 12, 12, 8, 0, 0, tzinfo=timezone.utc)) == date(2026, 12, 12)
+
+    def test_daylight_saving_is_handled_by_zoneinfo(self):
+        # US DST starts 14 Mar 2027: Pacific midnight is 08:00Z before, 07:00Z after.
+        assert quota_day(datetime(2027, 3, 14, 7, 30, tzinfo=timezone.utc)) == date(2027, 3, 13)
+        assert quota_day(datetime(2027, 3, 15, 6, 59, tzinfo=timezone.utc)) == date(2027, 3, 14)
+        assert quota_day(datetime(2027, 3, 15, 7, 0, tzinfo=timezone.utc)) == date(2027, 3, 15)
+
+    def test_a_naive_datetime_is_refused(self):
+        with pytest.raises(ValueError):
+            quota_day(datetime(2026, 12, 11, 12, 0))
+
+
+class TestWindows:
+    def test_requests_per_minute_is_enforced(self):
+        clock = FakeClock(DAY)
+        rl = limiter(clock, requests_per_minute=3)
+
+        for _ in range(3):
+            rl.acquire(DEV_MODEL, 1)
+            clock.advance(10)
+        assert clock.sleeps == []
+
+        rl.acquire(DEV_MODEL, 1)  # 30 s after the first; it ages out at 60 s
+
+        assert clock.sleeps == [pytest.approx(30.0)]
+
+    def test_tokens_per_minute_is_enforced(self):
+        clock = FakeClock(DAY)
+        rl = limiter(clock, tokens_per_minute=100)
+
+        rl.acquire(DEV_MODEL, 60)
+        clock.advance(5)
+        rl.acquire(DEV_MODEL, 30)
+        assert clock.sleeps == []
+        clock.advance(5)
+
+        rl.acquire(DEV_MODEL, 30)  # 120 > 100: waits for the 60-token call to age out
+
+        assert clock.sleeps == [pytest.approx(50.0)]
+
+    def test_settling_replaces_the_estimate(self):
+        clock = FakeClock(DAY)
+        rl = limiter(clock, tokens_per_minute=100)
+
+        reservation = rl.acquire(DEV_MODEL, 10)
+        rl.settle(reservation, 90)  # the provider reported far more
+        clock.advance(1)
+        rl.acquire(DEV_MODEL, 20)
+
+        assert clock.sleeps == [pytest.approx(59.0)]
+        assert rl.usage(DEV_MODEL)["tokens"] == 110
+
+    def test_settling_without_a_count_keeps_the_estimate_and_is_idempotent(self):
+        rl = limiter(FakeClock(DAY))
+
+        reservation = rl.acquire(DEV_MODEL, 40)
+        rl.settle(reservation, None)
+        rl.settle(reservation, 1)  # already settled: ignored
+
+        assert rl.usage(DEV_MODEL)["tokens"] == 40
+
+    def test_an_oversized_request_is_admitted_into_an_empty_window(self):
+        clock = FakeClock(DAY)
+        rl = limiter(clock, tokens_per_minute=100)
+
+        rl.acquire(DEV_MODEL, 500)
+        assert clock.sleeps == []
+        rl.acquire(DEV_MODEL, 1)
+
+        assert clock.sleeps == [pytest.approx(60.0)]
+
+    def test_models_have_independent_windows(self):
+        clock = FakeClock(DAY)
+        rl = limiter(clock, requests_per_minute=1)
+
+        rl.acquire(DEV_MODEL, 1)
+        rl.acquire(EVAL_MODEL, 1)
+
+        assert clock.sleeps == []
+
+    def test_waiting_is_reported(self):
+        clock = FakeClock(DAY)
+        rl = limiter(clock, requests_per_minute=1)
+
+        rl.acquire(DEV_MODEL, 1)
+        rl.acquire(DEV_MODEL, 1)
+
+        assert rl.waited_seconds[DEV_MODEL] == pytest.approx(60.0)
+
+
+class TestDailyLedger:
+    def test_the_daily_limit_raises_before_sending_and_counts_nothing(self):
+        clock = FakeClock(DAY)
+        rl = limiter(clock, requests_per_day=2)
+        rl.acquire(DEV_MODEL, 1)
+        rl.acquire(DEV_MODEL, 1)
+
+        with pytest.raises(QuotaExhausted) as excinfo:
+            rl.acquire(DEV_MODEL, 1)
+
+        error = excinfo.value
+        assert error.limit == "requests_per_day"
+        assert (error.used, error.allowed) == (2, 2)
+        assert error.resets_at == pacific(2026, 12, 12, 0, 0, 0)
+        assert error.retryable is False and error.allows_fallback is False
+        assert isinstance(error, InfrastructureError)
+        assert rl.usage(DEV_MODEL)["requests"] == 2
+        assert clock.sleeps == []
+
+    def test_the_ledger_resets_at_pacific_midnight(self):
+        clock = FakeClock(pacific(2026, 12, 11, 23, 59, 0))
+        rl = limiter(clock, requests_per_day=2)
+        rl.acquire(DEV_MODEL, 1)
+        rl.acquire(DEV_MODEL, 1)
+        with pytest.raises(QuotaExhausted):
+            rl.acquire(DEV_MODEL, 1)
+
+        clock.advance(61)  # 00:00:01 Pacific on 12 Dec
+        rl.acquire(DEV_MODEL, 1)
+
+        assert rl.usage(DEV_MODEL, date(2026, 12, 11))["requests"] == 2
+        assert rl.usage(DEV_MODEL, date(2026, 12, 12))["requests"] == 1
+
+    def test_utc_midnight_does_not_reset_the_ledger(self):
+        # 15:59 PST is 23:59 UTC: crossing UTC midnight is not a new quota day.
+        clock = FakeClock(pacific(2026, 12, 11, 15, 59, 0))
+        rl = limiter(clock, requests_per_day=1)
+        rl.acquire(DEV_MODEL, 1)
+
+        clock.advance(120)
+
+        with pytest.raises(QuotaExhausted):
+            rl.acquire(DEV_MODEL, 1)
+
+    def test_the_ledger_persists_across_restarts(self, tmp_path):
+        path = tmp_path / "ratelimit" / "ledger.json"
+        clock = FakeClock(DAY)
+        limiter(clock, path, requests_per_day=2).acquire(DEV_MODEL, 7)
+        limiter(clock, path, requests_per_day=2).acquire(DEV_MODEL, 3)
+
+        with pytest.raises(QuotaExhausted):
+            limiter(clock, path, requests_per_day=2).acquire(DEV_MODEL, 1)
+
+        data = json.loads(path.read_text())
+        assert data["version"] == 1
+        assert data["timezone"] == "America/Los_Angeles"
+        assert data["models"][DEV_MODEL]["days"]["2026-12-11"] == {"requests": 2, "tokens": 10}
+
+    def test_two_limiters_sharing_a_ledger_never_lose_a_count(self, tmp_path):
+        path = tmp_path / "ledger.json"
+        clock = FakeClock(DAY)
+        a, b = limiter(clock, path), limiter(clock, path)
+
+        for _ in range(10):
+            a.acquire(DEV_MODEL, 1)
+            b.acquire(DEV_MODEL, 1)
+
+        assert a.usage(DEV_MODEL)["requests"] == 20
+
+    def test_concurrent_threads_are_counted_exactly(self, tmp_path):
+        rl = limiter(FakeClock(DAY), tmp_path / "ledger.json")
+
+        def worker():
+            for _ in range(25):
+                rl.acquire(DEV_MODEL, 2)
+
+        threads = [threading.Thread(target=worker) for _ in range(8)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+
+        assert rl.usage(DEV_MODEL) == {"requests": 200, "tokens": 400}
+
+    def test_an_unrecognised_ledger_is_refused_not_reset(self, tmp_path):
+        path = tmp_path / "ledger.json"
+        path.write_text(json.dumps({"version": 99, "models": {}}))
+
+        with pytest.raises(ValueError):
+            limiter(FakeClock(DAY), path).acquire(DEV_MODEL, 1)
+
+
+class TestBudgets:
+    BUDGET = RequestBudget("probe", 3, date(2026, 12, 11), date(2026, 12, 13))
+
+    def test_a_budget_spans_daily_resets(self):
+        clock = FakeClock(pacific(2026, 12, 11, 22, 0, 0))
+        rl = limiter(clock, budgets=[self.BUDGET])
+        rl.acquire(EVAL_MODEL, 1)
+        rl.acquire(EVAL_MODEL, 1)
+        clock.advance(3 * 3600)  # 01:00 on 12 Dec: a new quota day
+        rl.acquire(EVAL_MODEL, 1)
+
+        with pytest.raises(QuotaExhausted) as excinfo:
+            rl.acquire(EVAL_MODEL, 1)
+
+        assert excinfo.value.limit == "budget:probe"
+        assert (excinfo.value.used, excinfo.value.allowed) == (3, 3)
+        assert excinfo.value.resets_at == pacific(2026, 12, 14, 0, 0, 0)
+        assert rl.budget_used(EVAL_MODEL, self.BUDGET) == 3
+
+    def test_a_budget_still_holds_on_its_last_day(self):
+        clock = FakeClock(pacific(2026, 12, 11, 9, 0, 0))
+        rl = limiter(clock, budgets=[self.BUDGET])
+        for _ in range(3):
+            rl.acquire(EVAL_MODEL, 1)
+        clock.advance(2 * 86400)  # 13 Dec
+
+        with pytest.raises(QuotaExhausted):
+            rl.acquire(EVAL_MODEL, 1)
+
+    def test_a_budget_does_not_apply_outside_its_window(self):
+        clock = FakeClock(pacific(2026, 12, 11, 9, 0, 0))
+        rl = limiter(clock, budgets=[self.BUDGET])
+        for _ in range(3):
+            rl.acquire(EVAL_MODEL, 1)
+        clock.advance(3 * 86400)  # 14 Dec
+
+        rl.acquire(EVAL_MODEL, 1)
+
+    def test_requests_before_the_window_do_not_count_against_it(self):
+        clock = FakeClock(pacific(2026, 12, 10, 9, 0, 0))
+        rl = limiter(clock, budgets=[self.BUDGET])
+        for _ in range(5):
+            rl.acquire(EVAL_MODEL, 1)
+        clock.advance(86400)
+
+        for _ in range(3):
+            rl.acquire(EVAL_MODEL, 1)
+        with pytest.raises(QuotaExhausted):
+            rl.acquire(EVAL_MODEL, 1)
+
+    def test_a_spent_budget_survives_a_restart(self, tmp_path):
+        path = tmp_path / "ledger.json"
+        clock = FakeClock(DAY)
+        first = limiter(clock, path, budgets=[self.BUDGET])
+        for _ in range(3):
+            first.acquire(EVAL_MODEL, 1)
+
+        with pytest.raises(QuotaExhausted):
+            limiter(clock, path, budgets=[self.BUDGET]).acquire(EVAL_MODEL, 1)
+
+    @pytest.mark.parametrize(
+        ("max_requests", "start", "end"),
+        [(-1, date(2026, 12, 11), date(2026, 12, 12)), (1, date(2026, 12, 12), date(2026, 12, 11))],
+    )
+    def test_an_invalid_budget_is_refused(self, max_requests, start, end):
+        with pytest.raises(ValueError):
+            RequestBudget("b", max_requests, start, end)
+
+
+class TestRepositoryConfig:
+    """The committed config enforces this week's evaluation-model cap."""
+
+    CONFIG = RateLimitConfig.load(PROJECT_ROOT / "config" / "rate_limits.json")
+
+    def test_measured_limits_are_configured_for_both_models(self):
+        for model in (EVAL_MODEL, DEV_MODEL):
+            limits = self.CONFIG.for_model(model)
+            assert (
+                limits.requests_per_minute,
+                limits.tokens_per_minute,
+                limits.requests_per_day,
+            ) == (15, 250_000, 500)
+
+    def test_the_evaluation_model_is_capped_at_ten_requests_this_week(self):
+        (budget,) = self.CONFIG.for_model(EVAL_MODEL).budgets
+
+        assert budget.max_requests == 10
+        assert budget.start <= date(2026, 12, 11) and budget.end >= date(2026, 12, 18)
+
+    def test_the_eleventh_evaluation_model_request_is_refused(self):
+        clock = FakeClock(pacific(2026, 12, 12, 9, 0, 0))
+        rl = RateLimiter(self.CONFIG, clock=clock)
+        for _ in range(10):
+            rl.acquire(EVAL_MODEL, 1)
+            clock.advance(5)
+
+        with pytest.raises(QuotaExhausted):
+            rl.acquire(EVAL_MODEL, 1)
+        rl.acquire(DEV_MODEL, 1)  # the development model is unaffected
+
+    def test_the_development_model_has_no_budget(self):
+        assert self.CONFIG.for_model(DEV_MODEL).budgets == ()
+
+
+class TestConfigLoading:
+    def test_model_entries_inherit_the_default(self):
+        config = RateLimitConfig.from_dict(
+            {"default": {"requests_per_day": 50}, "models": {"m": {"requests_per_minute": 2}}}
+        )
+
+        limits = config.for_model("m")
+        assert (limits.requests_per_minute, limits.requests_per_day) == (2, 50)
+        assert config.for_model("unknown").requests_per_day == 50
+
+    def test_a_models_prefix_is_ignored(self):
+        config = RateLimitConfig.from_dict({"models": {"m": {"requests_per_minute": 2}}})
+
+        assert config.for_model("models/m").requests_per_minute == 2
+
+    def test_a_missing_file_means_the_measured_defaults(self, tmp_path):
+        limits = RateLimitConfig.load(tmp_path / "absent.json").for_model("x")
+
+        assert (
+            limits.requests_per_minute,
+            limits.tokens_per_minute,
+            limits.requests_per_day,
+        ) == (15, 250_000, 500)
+
+    def test_non_positive_limits_are_refused(self):
+        with pytest.raises(ValueError):
+            RateLimitConfig.from_dict({"default": {"requests_per_minute": 0}})
+
+
+def llm_request(**overrides) -> LLMRequest:
+    fields = {
+        "request_id": "r",
+        "run_id": "u",
+        "provider": "gemini",
+        "model_name": DEV_MODEL,
+        "model_snapshot": DEV_MODEL,
+        "prompt": "x" * 400,
+    }
+    fields.update(overrides)
+    return LLMRequest(**fields)
+
+
+class TestTokenHelpers:
+    def test_the_estimate_grows_with_tools_and_history(self):
+        plain = estimate_request_tokens(llm_request())
+        turn = ConversationTurn(role="model", raw_parts=[{"text": "y" * 400}])
+
+        assert plain == 100
+        assert estimate_request_tokens(llm_request(tools=[ToolSpec(name="t")])) > plain
+        assert estimate_request_tokens(llm_request(history=[turn])) > plain
+
+    def test_the_estimate_is_at_least_one(self):
+        assert estimate_request_tokens(llm_request(prompt="")) == 1
+
+    def test_reported_tokens_prefers_the_provider_total(self):
+        def response(**kw):
+            return LLMResponse(
+                request_id="r", run_id="u", provider="p", model_name="m", model_snapshot="m", **kw
+            )
+
+        assert reported_tokens(response(metadata={"provider_total_tokens": 9})) == 9
+        assert reported_tokens(response(usage=TokenUsage(input_tokens=3, output_tokens=4))) == 7
+        assert reported_tokens(response(usage=TokenUsage(input_tokens=3))) == 3
+        assert reported_tokens(response()) is None
+
+
+class TestGatewayIntegration:
+    def gateway(self, make_settings, provider, rate_limiter, **overrides):
+        settings = make_settings(**overrides)
+        return LLMGateway(
+            settings,
+            primary=provider,
+            fallback=None,
+            retry_policy=RetryPolicy.from_settings(settings, jitter=False, sleep=RecordingSleep()),
+            rate_limiter=rate_limiter,
+        )
+
+    def test_every_attempt_is_metered_including_retries(self, make_settings):
+        rl = limiter(FakeClock(DAY))
+        provider = FakeProvider(script=[RateLimitError("slow down"), RateLimitError("again")])
+        gateway = self.gateway(make_settings, provider, rl, DEVAGENT_MAX_RETRIES=3)
+
+        gateway.complete("x", use_cache=False)
+
+        assert provider.call_count == 3
+        assert rl.usage("gemini-3.8-flash")["requests"] == 3
+
+    def test_usage_is_settled_from_the_reported_tokens(self, make_settings):
+        rl = limiter(FakeClock(DAY))
+        provider = FakeProvider(usage=TokenUsage(input_tokens=11, output_tokens=7))
+        gateway = self.gateway(make_settings, provider, rl)
+
+        gateway.complete("x" * 4000, use_cache=False)  # estimated at ~1000 tokens
+
+        assert rl.usage("gemini-3.8-flash")["tokens"] == 18
+
+    def test_a_spent_quota_stops_the_call_before_it_is_sent(self, make_settings):
+        rl = limiter(FakeClock(DAY), requests_per_day=1)
+        provider = FakeProvider()
+        gateway = self.gateway(make_settings, provider, rl)
+        gateway.complete("first", use_cache=False)
+
+        with pytest.raises(QuotaExhausted) as excinfo:
+            gateway.complete("second", use_cache=False)
+
+        assert provider.call_count == 1
+        assert isinstance(excinfo.value, InfrastructureError)
+        record = gateway.last_record
+        assert record.success is False
+        assert record.error_type == "QuotaExhausted"
+        assert record.retry_count == 0
+
+    def test_a_cache_hit_spends_no_quota(self, make_settings):
+        rl = limiter(FakeClock(DAY))
+        gateway = self.gateway(make_settings, FakeProvider(), rl)
+
+        gateway.complete("same")
+        gateway.complete("same")
+
+        assert rl.usage("gemini-3.8-flash")["requests"] == 1
+
+    def test_a_gateway_that_builds_a_real_provider_is_metered(self, make_settings, tmp_path):
+        settings = make_settings(DEVAGENT_CACHE_DIR=str(tmp_path))
+
+        gateway = LLMGateway(settings)
+
+        assert isinstance(gateway.rate_limiter, RateLimiter)
+        assert gateway.rate_limiter.ledger_path == tmp_path / "ratelimit" / "ledger.json"
+
+    def test_rate_limiting_can_be_disabled(self, make_settings):
+        gateway = LLMGateway(make_settings(DEVAGENT_RATE_LIMIT_ENABLED="false"))
+
+        assert gateway.rate_limiter is None
+
+    def test_an_injected_test_double_is_not_metered_by_default(self, make_settings):
+        gateway = LLMGateway(make_settings(), primary=FakeProvider(), fallback=None)
+
+        assert gateway.rate_limiter is None

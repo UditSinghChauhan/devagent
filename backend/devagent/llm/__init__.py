@@ -19,6 +19,7 @@ from devagent.llm.cache import (
 from devagent.llm.errors import (
     AllProvidersFailedError,
     AuthenticationError,
+    InfrastructureError,
     InvalidRequestError,
     LLMError,
     ModelNotFoundError,
@@ -28,6 +29,7 @@ from devagent.llm.errors import (
     ProviderNotRegisteredError,
     ProviderOverloadedError,
     ProviderTimeoutError,
+    QuotaExhausted,
     RateLimitError,
     TransientProviderError,
 )
@@ -40,6 +42,7 @@ from devagent.llm.providers import (
     create_provider,
     register_provider,
 )
+from devagent.llm.ratelimit import ModelLimits, RateLimitConfig, RateLimiter, RequestBudget
 from devagent.llm.redaction import SecretRedactor, redact
 from devagent.llm.retry import RetryPolicy
 
@@ -70,8 +73,15 @@ __all__ = [
     # redaction
     "redact",
     "SecretRedactor",
+    # rate limiting
+    "RateLimiter",
+    "RateLimitConfig",
+    "ModelLimits",
+    "RequestBudget",
     # errors
     "LLMError",
+    "InfrastructureError",
+    "QuotaExhausted",
     "ProviderError",
     "TransientProviderError",
     "RateLimitError",
