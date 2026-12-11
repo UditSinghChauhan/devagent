@@ -1633,7 +1633,7 @@ conventions were read from source rather than guessed.
 | Concern | Official harness | Ours |
 |---|---|---|
 | Repository | `/testbed` (`env_name = "testbed"`, `repo_directory = "/testbed"`) | Same; `--workdir /testbed` |
-| Environment | `source /opt/miniconda3/bin/activate && conda activate testbed` | Same, prefixed to every `exec` unless `activate=False` |
+| Environment | `source /opt/miniconda3/bin/activate && conda activate testbed`, which **fails silently** on SWE-rebench images (they use `/opt/conda`), so the image `ENV` decides | Grading: the image `ENV`, unchanged (same effective behaviour). Agent `exec`: `source /opt/conda/bin/activate testbed`, failing fast (exit 97) if it cannot. See the correction below |
 | Candidate patch | `git apply --verbose`, then `--reject`, then `patch --batch --fuzz=5 -p1 -i` | Same order; the method that worked is recorded |
 | Test patch | `git checkout <base> <files it modifies>`, then `git apply -v` | Same |
 | Test command | `install_config.test_cmd` + the test patch's changed files, minus `NON_TEST_EXTS` | Same |
@@ -1662,5 +1662,60 @@ default** (`TestPlan.run_install`).
 T7 compares our gold/empty verdicts with the official grader on 10
 development tasks. If skipping the reinstall changes any verdict, the
 reinstall becomes the default, and the network question goes to the owner.
+
+**Correction (2026-12-12, found in T7):** the first T7 run reported
+`markers_found = false`. Inside a real image, `/opt/miniconda3/bin/activate`
+does not exist, and the original `exec` built `ACTIVATE && echo START; tests;
+echo END`. `&&` guarded only the first command, so the tests still ran,
+outside any activated env. The image `ENV` sets `CONDA_DEFAULT_ENV=testbed`
+and puts `envs/testbed/bin` on `PATH`, but behind `/opt/conda/bin`, so
+`pytest` is the repo's while a bare `python` is base conda and cannot import
+the repository. Fixed with a regression test that failed first:
+
+- activation is `source /opt/conda/bin/activate testbed` and guards the
+  *whole* command (`ACTIVATE || exit 97`, then the command);
+- `run_tests` uses the image `ENV` unchanged, which is what the official
+  harness effectively does, so verdicts stay comparable;
+- `@pytest.mark.docker` tests check that the activated `python` is
+  `/opt/conda/envs/testbed/bin/python` and the image-env one is base conda.
+
+For W2, agents must get the activated environment, or `python` will not see
+the repository's dependencies.
 The `@pytest.mark.docker` tests run against a locally present
 development-pool image and never pull.
+
+---
+
+## 2026-12-12 — Every task is validated before the manifest freezes; failures are excluded
+
+**Status:** Accepted
+**Milestone:** v1 W1 — T7 (applies to the W4 freeze)
+
+### Context
+
+A task whose gold patch does not resolve it, or whose `FAIL_TO_PASS` tests
+already pass without a fix, cannot be scored. Left in the evaluation set, it
+turns into a guaranteed failure or a guaranteed success for every condition,
+whatever the agent does.
+
+### Decision
+
+Before the manifest is frozen in W4, every candidate is run through
+`scripts/validate_harness.py`:
+
+- **gold:** apply `patch` and `test_patch`; every `FAIL_TO_PASS` and
+  `PASS_TO_PASS` test must pass under the official grading rules;
+- **empty:** apply `test_patch` only; every `FAIL_TO_PASS` test must fail
+  (FAILED, ERROR or absent).
+
+A task that fails either check, or whose image cannot be pulled or started,
+is **excluded** and listed with its error. It is not repaired or replaced by
+hand. The rule is applied to every pool the same way, before any model sees
+a task, so it cannot depend on agent results. Replacement tasks come only
+from the next positions of the seeded draw order.
+
+### Consequences
+
+The eligible count can only go down at validation. With 64 eligible before
+validation (one short of 65), every exclusion widens the shortfall recorded
+in the W1 report.
