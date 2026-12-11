@@ -109,9 +109,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     run_id = new_run_id(prefix="smoke")
-    context = configure_logging(
-        run_id=run_id, level=args.log_level, run_dir=settings.run_dir
-    )
+    context = configure_logging(run_id=run_id, level=args.log_level, run_dir=settings.run_dir)
     log = get_logger("devagent.smoke")
 
     task = TaskItem(
@@ -185,16 +183,22 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     print(f"agent          : {type(agent).__name__}")
-    print(f"prompt         : {response.prompt_id}@{response.prompt_version} "
-          f"(fingerprint {response.prompt_fingerprint})")
+    print(
+        f"prompt         : {response.prompt_id}@{response.prompt_version} "
+        f"(fingerprint {response.prompt_fingerprint})"
+    )
     print(f"succeeded      : {response.succeeded}")
-    print(f"extraction     : {response.metadata['extraction_strategy']} "
-          f"(contract_violation={response.metadata['contract_violation']})")
+    print(
+        f"extraction     : {response.metadata['extraction_strategy']} "
+        f"(contract_violation={response.metadata['contract_violation']})"
+    )
     print(f"reported_model : {response.reported_model}")
     print(f"stop_reason    : {response.stop_reason}")
     print(f"tokens         : in={response.prompt_tokens} out={response.completion_tokens}")
-    print(f"cost_usd       : "
-          f"{response.cost_usd if response.cost_usd is not None else '(pricing not configured)'}")
+    print(
+        f"cost_usd       : "
+        f"{response.cost_usd if response.cost_usd is not None else '(pricing not configured)'}"
+    )
     print(f"latency_ms     : {response.latency_ms:.1f}" if response.latency_ms else "")
     print(f"log file       : {context.log_path}")
 

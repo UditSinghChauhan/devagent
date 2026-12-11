@@ -117,9 +117,7 @@ class BaseAgent(ABC):
         entries = [entry.strip() for entry in context if entry and entry.strip()]
         if not entries:
             return ""
-        body = "\n\n".join(
-            f"[{index}] {entry}" for index, entry in enumerate(entries, start=1)
-        )
+        body = "\n\n".join(f"[{index}] {entry}" for index, entry in enumerate(entries, start=1))
         return f"{CONTEXT_HEADER}\n{body}\n{CONTEXT_FOOTER}"
 
     def compose_prompt(self, request: AgentRequest) -> str:
@@ -316,9 +314,7 @@ class BaseAgent(ABC):
             },
         )
 
-    def build_artifacts(
-        self, request: AgentRequest, extracted: ExtractedCode
-    ) -> dict[str, str]:
+    def build_artifacts(self, request: AgentRequest, extracted: ExtractedCode) -> dict[str, str]:
         """Name the extracted code as a file. Overridable per role."""
         if not extracted.code:
             return {}
@@ -357,12 +353,12 @@ class BaseAgent(ABC):
             ValueError: Both names were given different values, which would
                 leave it ambiguous what the agent actually saw.
         """
-        if context is not None and memory_context is not None and list(context) != list(
-            memory_context
+        if (
+            context is not None
+            and memory_context is not None
+            and list(context) != list(memory_context)
         ):
-            raise ValueError(
-                "context and memory_context are the same field; pass only one."
-            )
+            raise ValueError("context and memory_context are the same field; pass only one.")
         supplied = context if context is not None else memory_context
         return AgentRequest(
             request_id=request_id or new_run_id(prefix="areq"),

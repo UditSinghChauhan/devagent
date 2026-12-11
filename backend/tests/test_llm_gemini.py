@@ -327,9 +327,7 @@ class TestTokenUsageNormalisation:
         assert result.total_tokens is None
 
     def test_partial_usage_leaves_missing_fields_none(self):
-        adapter, _ = provider(
-            FakeInteraction(usage=FakeGeminiUsage(total_input_tokens=7))
-        )
+        adapter, _ = provider(FakeInteraction(usage=FakeGeminiUsage(total_input_tokens=7)))
 
         result = adapter.complete(request()).usage
         assert result.input_tokens == 7
@@ -337,16 +335,12 @@ class TestTokenUsageNormalisation:
         assert result.total_tokens is None
 
     def test_non_integer_counts_are_ignored_rather_than_coerced(self):
-        adapter, _ = provider(
-            FakeInteraction(usage=FakeGeminiUsage(total_input_tokens="lots"))
-        )
+        adapter, _ = provider(FakeInteraction(usage=FakeGeminiUsage(total_input_tokens="lots")))
 
         assert adapter.complete(request()).usage.input_tokens is None
 
     def test_cache_creation_is_none_gemini_does_not_report_it(self):
-        adapter, _ = provider(
-            FakeInteraction(usage=FakeGeminiUsage(total_cached_tokens=5))
-        )
+        adapter, _ = provider(FakeInteraction(usage=FakeGeminiUsage(total_cached_tokens=5)))
 
         assert adapter.complete(request()).usage.cache_creation_input_tokens is None
 
@@ -394,9 +388,7 @@ class TestErrorMapping:
             (422, "FAILED_PRECONDITION", InvalidRequestError, False, False),
         ],
     )
-    def test_api_errors_map_to_the_taxonomy(
-        self, code, status, expected, retryable, fallback
-    ):
+    def test_api_errors_map_to_the_taxonomy(self, code, status, expected, retryable, fallback):
         adapter, _ = provider(api_error(code, status))
 
         with pytest.raises(expected) as excinfo:
@@ -483,9 +475,7 @@ class TestRetryClassificationThroughTheGateway:
                 settings,
                 primary=adapter,
                 fallback=None,
-                retry_policy=RetryPolicy.from_settings(
-                    settings, jitter=False, sleep=sleeper
-                ),
+                retry_policy=RetryPolicy.from_settings(settings, jitter=False, sleep=sleeper),
             ),
             sleeper,
         )
@@ -546,9 +536,7 @@ class TestGatewayIntegration:
             settings,
             primary=adapter,
             fallback=None,
-            retry_policy=RetryPolicy.from_settings(
-                settings, jitter=False, sleep=RecordingSleep()
-            ),
+            retry_policy=RetryPolicy.from_settings(settings, jitter=False, sleep=RecordingSleep()),
         )
 
     def test_gemini_is_the_default_provider_for_the_gateway(self, make_settings):
@@ -602,11 +590,7 @@ class TestGatewayIntegration:
 
         gateway.complete("x", use_cache=False)
 
-        events = [
-            json.loads(line)
-            for line in stream.getvalue().splitlines()
-            if line.strip()
-        ]
+        events = [json.loads(line) for line in stream.getvalue().splitlines() if line.strip()]
         advisories = [e for e in events if e["event"] == "llm.provider.advisory"]
         assert len(advisories) == 1
         assert advisories[0]["provider"] == "gemini"
@@ -648,9 +632,7 @@ class TestSecretRedaction:
             settings,
             primary=adapter,
             fallback=None,
-            retry_policy=RetryPolicy.from_settings(
-                settings, jitter=False, sleep=RecordingSleep()
-            ),
+            retry_policy=RetryPolicy.from_settings(settings, jitter=False, sleep=RecordingSleep()),
         )
 
     def test_key_never_appears_in_logs_on_success(self, make_settings):
@@ -736,9 +718,7 @@ class TestAdapterConstruction:
             "_sdk",
             staticmethod(lambda: type("m", (), {"Client": StubGenaiClient})),
         )
-        GeminiProvider(
-            api_key="k", base_url="https://proxy.example", timeout_seconds=7.5
-        ).client
+        GeminiProvider(api_key="k", base_url="https://proxy.example", timeout_seconds=7.5).client
 
         assert captured["http_options"]["base_url"] == "https://proxy.example"
         assert captured["http_options"]["timeout"] == 7500

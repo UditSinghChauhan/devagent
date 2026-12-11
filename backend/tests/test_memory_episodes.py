@@ -126,12 +126,8 @@ class TestSchema:
 
 class TestDeterminism:
     def test_the_same_attempt_produces_the_same_hash(self, sample_task):
-        first = episode_from_generation(
-            sample_task, make_generation(), run_id="run-a"
-        )
-        second = episode_from_generation(
-            sample_task, make_generation(), run_id="run-b"
-        )
+        first = episode_from_generation(sample_task, make_generation(), run_id="run-a")
+        second = episode_from_generation(sample_task, make_generation(), run_id="run-b")
 
         assert first.episode_hash == second.episode_hash
 
@@ -187,9 +183,7 @@ class TestSummaries:
         assert "total = total + item" not in summary
 
     def test_action_summary_records_shape_not_source(self, correct_artifact):
-        summary = summarise_action(
-            role=AgentRole.CODE_GENERATOR, artifact=correct_artifact
-        )
+        summary = summarise_action(role=AgentRole.CODE_GENERATOR, artifact=correct_artifact)
 
         assert "solution.py" in summary
         assert "def total_above" not in summary
@@ -255,9 +249,7 @@ class TestErrorClassification:
                 exit_code=1,
             ),
             test_cases=[
-                TestCaseResult(
-                    name="test_x", outcome="failed", message="CustomProjectError: nope"
-                )
+                TestCaseResult(name="test_x", outcome="failed", message="CustomProjectError: nope")
             ],
         )
 
@@ -302,9 +294,7 @@ class TestBuildersRefuseEvaluatorMaterial:
             )
         )
 
-        episode = episode_from_generation(
-            sample_task, make_generation(test_run=noisy), run_id="r"
-        )
+        episode = episode_from_generation(sample_task, make_generation(test_run=noisy), run_id="r")
 
         assert episode.execution is not None
         assert episode.execution.stdout == ""

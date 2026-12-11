@@ -96,16 +96,12 @@ class MemoryCorpus:
                 every later retrieval.
         """
         offenders = {
-            episode.task_id
-            for episode in episodes
-            if episode.task_id in self.held_out_task_ids
+            episode.task_id for episode in episodes if episode.task_id in self.held_out_task_ids
         }
         if offenders:
             raise HoldoutViolationError(sorted(offenders))
         evaluation_split = [
-            episode.episode_id
-            for episode in episodes
-            if episode.split is not EpisodeSplit.WARMUP
+            episode.episode_id for episode in episodes if episode.split is not EpisodeSplit.WARMUP
         ]
         if evaluation_split:
             raise HoldoutViolationError(evaluation_split)

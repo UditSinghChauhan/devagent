@@ -218,9 +218,7 @@ class TestTheScreenedTaskSet:
     def test_no_identifier_collides_with_pilot_01(self):
         from devagent.experiment.pilot_tasks import PROBLEMS
 
-        assert {p.problem_id for p in PROBLEMS} & {
-            p.problem_id for p in PROBLEMS_V2
-        } == set()
+        assert {p.problem_id for p in PROBLEMS} & {p.problem_id for p in PROBLEMS_V2} == set()
 
     def test_families_are_shared_between_the_splits(self):
         evaluation = {p.family for p in problems_for_v2(split="evaluation")}

@@ -53,9 +53,7 @@ class TestSpecificationAssembly:
 
 class TestGenerationEvaluation:
     def test_a_correct_candidate_succeeds(self, harness, sample_task, correct_artifact):
-        result = harness.evaluate_generation(
-            sample_task, correct_artifact, run_id=RUN_ID
-        )
+        result = harness.evaluate_generation(sample_task, correct_artifact, run_id=RUN_ID)
 
         assert result.task_success is True
         assert result.test_passed == 3
@@ -64,9 +62,7 @@ class TestGenerationEvaluation:
         assert result.execution_failed is False
         assert result.timed_out is False
 
-    def test_a_wrong_candidate_fails_on_the_hidden_test(
-        self, harness, sample_task, wrong_artifact
-    ):
+    def test_a_wrong_candidate_fails_on_the_hidden_test(self, harness, sample_task, wrong_artifact):
         result = harness.evaluate_generation(sample_task, wrong_artifact, run_id=RUN_ID)
 
         assert result.task_success is False
@@ -87,9 +83,7 @@ class TestGenerationEvaluation:
         assert result.task_success is True
 
     def test_metrics_carry_their_provenance(self, harness, sample_task, correct_artifact):
-        result = harness.evaluate_generation(
-            sample_task, correct_artifact, run_id=RUN_ID
-        )
+        result = harness.evaluate_generation(sample_task, correct_artifact, run_id=RUN_ID)
 
         assert result.run_id == RUN_ID
         assert result.task_id == sample_task.task_id
@@ -99,12 +93,8 @@ class TestGenerationEvaluation:
         assert result.evaluation_id.startswith("eval_")
         assert result.role is AgentRole.CODE_GENERATOR
 
-    def test_the_full_run_is_attached_for_inspection(
-        self, harness, sample_task, correct_artifact
-    ):
-        result = harness.evaluate_generation(
-            sample_task, correct_artifact, run_id=RUN_ID
-        )
+    def test_the_full_run_is_attached_for_inspection(self, harness, sample_task, correct_artifact):
+        result = harness.evaluate_generation(sample_task, correct_artifact, run_id=RUN_ID)
 
         assert result.test_run is not None
         assert result.test_run.execution.sandbox is not None
@@ -126,9 +116,7 @@ class TestGenerationEvaluation:
         assert result.test_status is TestStatus.COLLECTION_ERROR
 
     def test_a_hanging_candidate_times_out(self, sample_task, runner):
-        harness = EvaluationHarness(
-            runner=runner, limits=ResourceLimits(timeout_seconds=1.0)
-        )
+        harness = EvaluationHarness(runner=runner, limits=ResourceLimits(timeout_seconds=1.0))
         hanging = GeneratedArtifact(
             artifact_id="hanging",
             task_id=sample_task.task_id,
@@ -176,13 +164,9 @@ class TestDebuggingEvaluation:
         assert result.task_success is True
 
     def test_a_failed_repair_is_not_a_fix(self, harness, sample_task, wrong_artifact):
-        still_wrong = wrong_artifact.model_copy(
-            update={"artifact_id": "still-wrong"}
-        )
+        still_wrong = wrong_artifact.model_copy(update={"artifact_id": "still-wrong"})
 
-        result = harness.evaluate_debugging(
-            sample_task, wrong_artifact, still_wrong, run_id=RUN_ID
-        )
+        result = harness.evaluate_debugging(sample_task, wrong_artifact, still_wrong, run_id=RUN_ID)
 
         assert result.before_fix_passed is False
         assert result.after_fix_passed is False
@@ -201,9 +185,7 @@ class TestDebuggingEvaluation:
         assert result.fixed_successfully is False
         assert result.reproduced_failure is False
 
-    def test_both_runs_are_retained(
-        self, harness, sample_task, correct_artifact, wrong_artifact
-    ):
+    def test_both_runs_are_retained(self, harness, sample_task, correct_artifact, wrong_artifact):
         result = harness.evaluate_debugging(
             sample_task, wrong_artifact, correct_artifact, run_id=RUN_ID
         )
@@ -228,9 +210,7 @@ class TestDebuggingEvaluation:
         assert result.before_run is before
         assert result.fixed_successfully is True
 
-    def test_a_mutant_repair_carries_the_mutation_id(
-        self, harness, sample_task, correct_artifact
-    ):
+    def test_a_mutant_repair_carries_the_mutation_id(self, harness, sample_task, correct_artifact):
         mutant = apply_mutation(correct_artifact, "comparison_operator_replacement", 0)
 
         result = harness.evaluate_debugging(
@@ -284,8 +264,7 @@ class TestMutantVerification:
         mutants = generate_mutants(correct_artifact, limit=3)
 
         results = [
-            harness.evaluate_mutant(sample_task, mutant, run_id=RUN_ID)
-            for mutant in mutants
+            harness.evaluate_mutant(sample_task, mutant, run_id=RUN_ID) for mutant in mutants
         ]
 
         assert len(results) == 3
@@ -294,9 +273,7 @@ class TestMutantVerification:
 
 
 class TestExecutionFailureHelper:
-    def test_a_test_failure_is_not_an_execution_failure(
-        self, harness, sample_task, wrong_artifact
-    ):
+    def test_a_test_failure_is_not_an_execution_failure(self, harness, sample_task, wrong_artifact):
         run = harness.run_tests(sample_task, wrong_artifact, run_id=RUN_ID)
 
         assert execution_failed(run) is False

@@ -51,8 +51,10 @@ REPORT_FILENAME = "_devagent_report.xml"
 #: no cache directory is written, no plugin is auto-loaded from the developer's
 #: environment, and the report goes to a known path.
 BASE_PYTEST_ARGS = (
-    "-p", "no:cacheprovider",
-    "--junit-xml", REPORT_FILENAME,
+    "-p",
+    "no:cacheprovider",
+    "--junit-xml",
+    REPORT_FILENAME,
     "-q",
     "--no-header",
 )
@@ -210,8 +212,7 @@ class PytestRunner:
             test_cases=cases,
             report_parsed=parsed,
             artifact_hash=execution.artifact_hash,
-            test_hash=execution.test_hash
-            or (specification.test_hash if specification else None),
+            test_hash=execution.test_hash or (specification.test_hash if specification else None),
             mutation_id=execution.mutation_id,
         )
 
@@ -270,9 +271,7 @@ def _parse_junit(
     return counts, cases, True
 
 
-def _classify(
-    execution: ExecutionResult, counts: Mapping[str, int], parsed: bool
-) -> TestStatus:
+def _classify(execution: ExecutionResult, counts: Mapping[str, int], parsed: bool) -> TestStatus:
     """Decide the suite-level verdict.
 
     Order matters: process-level outcomes (timeout, crash, collection failure)

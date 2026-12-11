@@ -69,9 +69,7 @@ TEMPERATURE_PINNED_PREFIXES: tuple[str, ...] = ("gemini-3",)
 _RETRYABLE_STATUSES = frozenset({408, 409, 429, 500, 502, 503, 504})
 
 #: Interaction statuses that are a completed call, not a failure.
-_TERMINAL_OK_STATUSES = frozenset(
-    {"completed", "incomplete", "budget_exceeded", "cancelled"}
-)
+_TERMINAL_OK_STATUSES = frozenset({"completed", "incomplete", "budget_exceeded", "cancelled"})
 
 #: ``"23s"`` / ``"1.5s"`` in a google.rpc.RetryInfo payload.
 _RETRY_DELAY_PATTERN = re.compile(r"^([0-9]+(?:\.[0-9]+)?)s$")
@@ -210,9 +208,7 @@ class GeminiProvider:
 
         started = time.perf_counter()
         try:
-            interaction = self.client.interactions.create(
-                timeout=self._timeout_seconds, **payload
-            )
+            interaction = self.client.interactions.create(timeout=self._timeout_seconds, **payload)
         except Exception as exc:
             raise self._translate_error(exc, request) from exc
         latency_ms = (time.perf_counter() - started) * 1000.0
@@ -265,9 +261,7 @@ class GeminiProvider:
         message = f"Gemini interaction ended with status={status!r}"
         if details:
             message = f"{message} ({details})"
-        return ProviderError(
-            message, provider=self.name, model_name=request.model_name
-        )
+        return ProviderError(message, provider=self.name, model_name=request.model_name)
 
     def _translate_error(self, exc: Exception, request: LLMRequest) -> LLMError:
         """Map an SDK exception onto the DevAgent error taxonomy."""

@@ -177,9 +177,7 @@ class MemoryRetriever:
                 ),
             )
 
-        where = scope_filter(
-            active_scope, role, split=split, exclude_task_ids=exclude_task_ids
-        )
+        where = scope_filter(active_scope, role, split=split, exclude_task_ids=exclude_task_ids)
         candidate_count = self.store.count(where)
         vector = self.embedder.embed_query(query)
         hits = self.store.query(vector, k=self.config.top_k, where=where)
@@ -208,9 +206,7 @@ class MemoryRetriever:
             metadata={
                 "embedding_backend": self.embedder.info.backend,
                 "embedding_version": self.embedder.info.version,
-                "eligible_roles": [
-                    member.value for member in eligible_roles(active_scope, role)
-                ],
+                "eligible_roles": [member.value for member in eligible_roles(active_scope, role)],
             },
         )
         self.log.info(

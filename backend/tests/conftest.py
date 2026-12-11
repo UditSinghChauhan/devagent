@@ -269,13 +269,49 @@ def wrong_artifact():
 
 WARMUP_EPISODES = (
     # (role, task_id, family, summary, success)
-    ("code_generator", "task-sum", "fam-threshold", "sum the values above a threshold in a loop", True),
+    (
+        "code_generator",
+        "task-sum",
+        "fam-threshold",
+        "sum the values above a threshold in a loop",
+        True,
+    ),
     ("code_generator", "task-sum-2", "fam-threshold", "add up numbers greater than a limit", True),
-    ("debugger", "task-sum-3", "fam-threshold", "fix a boundary comparison when summing values above a threshold", True),
-    ("test_generator", "task-sum-4", "fam-threshold", "write boundary tests for summing values above a threshold", False),
-    ("code_generator", "task-config", "fam-config", "parse a configuration file into a dictionary", True),
-    ("debugger", "task-config-2", "fam-config", "repair a crash when a configuration key is absent", False),
-    ("test_generator", "task-config-3", "fam-config", "write tests for configuration parsing defaults", True),
+    (
+        "debugger",
+        "task-sum-3",
+        "fam-threshold",
+        "fix a boundary comparison when summing values above a threshold",
+        True,
+    ),
+    (
+        "test_generator",
+        "task-sum-4",
+        "fam-threshold",
+        "write boundary tests for summing values above a threshold",
+        False,
+    ),
+    (
+        "code_generator",
+        "task-config",
+        "fam-config",
+        "parse a configuration file into a dictionary",
+        True,
+    ),
+    (
+        "debugger",
+        "task-config-2",
+        "fam-config",
+        "repair a crash when a configuration key is absent",
+        False,
+    ),
+    (
+        "test_generator",
+        "task-config-3",
+        "fam-config",
+        "write tests for configuration parsing defaults",
+        True,
+    ),
 )
 
 
@@ -395,9 +431,7 @@ def frozen_store(sample_episodes, memory_embedder, memory_config):
     store = InMemoryEpisodeStore(
         collection=memory_config.collection, store_version=memory_config.store_version
     )
-    corpus = MemoryCorpus(
-        store=store, embedder=memory_embedder, held_out_task_ids={"task-heldout"}
-    )
+    corpus = MemoryCorpus(store=store, embedder=memory_embedder, held_out_task_ids={"task-heldout"})
     corpus.add(sample_episodes)
     corpus.freeze()
     return store
@@ -529,9 +563,7 @@ def tiny_manifest(tiny_problems):
     from devagent.evaluation.harness import EvaluationHarness
     from devagent.experiment.manifest import build_manifest
 
-    return build_manifest(
-        split="evaluation", harness=EvaluationHarness(), problems=tiny_problems
-    )
+    return build_manifest(split="evaluation", harness=EvaluationHarness(), problems=tiny_problems)
 
 
 @pytest.fixture(scope="session")

@@ -220,9 +220,7 @@ class TestWorkspaceLifecycle:
         assert not Path(result.sandbox.workdir).exists()
 
     def test_files_written_by_the_child_do_not_survive(self, sandbox):
-        result = sandbox.run_source(
-            "open('side_effect.txt', 'w').write('data')\nprint('done')\n"
-        )
+        result = sandbox.run_source("open('side_effect.txt', 'w').write('data')\nprint('done')\n")
 
         assert "side_effect.txt" in result.workspace_listing
         assert not (Path(result.sandbox.workdir) / "side_effect.txt").exists()

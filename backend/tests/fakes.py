@@ -83,9 +83,7 @@ class FakeProvider:
             if isinstance(step, LLMResponse):
                 return step
             if isinstance(step, str):
-                return make_response(
-                    request, text=step, provider=self.name, usage=self._usage
-                )
+                return make_response(request, text=step, provider=self.name, usage=self._usage)
         return make_response(
             request, text=self._default_text, provider=self.name, usage=self._usage
         )

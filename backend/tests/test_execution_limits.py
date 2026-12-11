@@ -47,9 +47,7 @@ class TestLimitPlanning:
         assert unenforceable == []
 
     def test_an_unsupported_platform_reports_rather_than_assumes(self, monkeypatch):
-        monkeypatch.setattr(
-            "devagent.execution.limits.resource_limits_supported", lambda: False
-        )
+        monkeypatch.setattr("devagent.execution.limits.resource_limits_supported", lambda: False)
 
         enforceable, unenforceable = plan_limits(ResourceLimits(cpu_seconds=5))
 
@@ -71,14 +69,10 @@ class TestLimitPlanning:
 class TestEnforcement:
     @requires_rlimits
     def test_a_memory_hog_is_stopped(self, sandbox):
-        limits = ResourceLimits(
-            timeout_seconds=25.0, max_memory_bytes=256 * 1024 * 1024
-        )
+        limits = ResourceLimits(timeout_seconds=25.0, max_memory_bytes=256 * 1024 * 1024)
 
         result = sandbox.run_source(
-            "chunks = []\n"
-            "while True:\n"
-            "    chunks.append(bytearray(50 * 1024 * 1024))\n",
+            "chunks = []\nwhile True:\n    chunks.append(bytearray(50 * 1024 * 1024))\n",
             limits=limits,
         )
 
@@ -101,10 +95,7 @@ class TestEnforcement:
         limits = ResourceLimits(timeout_seconds=60.0, cpu_seconds=1)
 
         result = sandbox.run_source(
-            "import signal\n"
-            "signal.signal(signal.SIGXCPU, signal.SIG_DFL)\n"
-            "while True:\n"
-            "    pass\n",
+            "import signal\nsignal.signal(signal.SIGXCPU, signal.SIG_DFL)\nwhile True:\n    pass\n",
             limits=limits,
         )
 

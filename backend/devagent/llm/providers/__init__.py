@@ -71,9 +71,7 @@ def create_provider(
             f"Set $DEVAGENT_PROVIDER to one of them.",
             provider=name,
         )
-    return factory(
-        api_key=api_key, base_url=base_url, timeout_seconds=timeout_seconds
-    )
+    return factory(api_key=api_key, base_url=base_url, timeout_seconds=timeout_seconds)
 
 
 # Both adapters import their vendor SDK lazily, so registering them costs

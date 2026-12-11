@@ -219,8 +219,7 @@ class MiniLMEmbedder:
 
                 def encode(texts: Sequence[str]) -> list[list[float]]:
                     return [
-                        _normalise([float(value) for value in row])
-                        for row in function(list(texts))
+                        _normalise([float(value) for value in row]) for row in function(list(texts))
                     ]
 
                 import onnxruntime  # type: ignore
@@ -260,9 +259,7 @@ def resolve_embedder(backend: str, *, dimension: Optional[int] = None) -> Embedd
     so a fallback is visible in the data rather than assumed away.
     """
     if backend not in BACKENDS:
-        raise EmbeddingError(
-            "unknown embedding backend", detail=f"{backend!r} not in {BACKENDS}"
-        )
+        raise EmbeddingError("unknown embedding backend", detail=f"{backend!r} not in {BACKENDS}")
     if backend == "hashing":
         return HashingEmbedder(dimension or MINILM_DIMENSION)
     if backend == "minilm":

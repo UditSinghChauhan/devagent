@@ -20,9 +20,7 @@ class TestScopeVocabulary:
 
     def test_only_the_baseline_does_not_retrieve(self):
         assert RetrievalScope.NONE.retrieves is False
-        assert all(
-            scope.retrieves for scope in RetrievalScope if scope is not RetrievalScope.NONE
-        )
+        assert all(scope.retrieves for scope in RetrievalScope if scope is not RetrievalScope.NONE)
 
 
 class TestEligibility:
@@ -71,9 +69,7 @@ class TestScopeFilter:
 
     def test_exclusions_are_scope_independent(self):
         for scope in (RetrievalScope.OWN_ROLE, RetrievalScope.ALL_ROLES):
-            where = scope_filter(
-                scope, AgentRole.CODE_GENERATOR, exclude_task_ids=["task-heldout"]
-            )
+            where = scope_filter(scope, AgentRole.CODE_GENERATOR, exclude_task_ids=["task-heldout"])
 
             assert {"task_id": {"$nin": ["task-heldout"]}} in where["$and"]
 
@@ -88,9 +84,7 @@ class TestScopesAgainstACorpus:
         assert bundle.retrieval.returned_count == 0
         assert bundle.retrieval.metadata["retrieval_performed"] is False
 
-    def test_s0_does_not_touch_the_store(
-        self, pipeline, heldout_task, frozen_store, monkeypatch
-    ):
+    def test_s0_does_not_touch_the_store(self, pipeline, heldout_task, frozen_store, monkeypatch):
         def fail(*args, **kwargs):
             raise AssertionError("S0 must not query the store")
 
@@ -103,9 +97,7 @@ class TestScopesAgainstACorpus:
 
         assert bundle.context is None
 
-    def test_s0_does_not_embed_anything(
-        self, pipeline, heldout_task, memory_embedder, monkeypatch
-    ):
+    def test_s0_does_not_embed_anything(self, pipeline, heldout_task, memory_embedder, monkeypatch):
         def fail(*args, **kwargs):
             raise AssertionError("S0 must not compute an embedding")
 
@@ -122,9 +114,7 @@ class TestScopesAgainstACorpus:
 
     def test_s1_returns_only_own_role_episodes(self, pipeline, heldout_task):
         for role in ROLES:
-            bundle = pipeline.context_for(
-                heldout_task, role=role, scope=RetrievalScope.OWN_ROLE
-            )
+            bundle = pipeline.context_for(heldout_task, role=role, scope=RetrievalScope.OWN_ROLE)
 
             assert {match.role for match in bundle.retrieval.matches} <= {role}
 
@@ -150,9 +140,7 @@ class TestScopesAgainstACorpus:
             scope=RetrievalScope.OTHER_ROLES,
         )
 
-        assert AgentRole.CODE_GENERATOR not in {
-            match.role for match in bundle.retrieval.matches
-        }
+        assert AgentRole.CODE_GENERATOR not in {match.role for match in bundle.retrieval.matches}
         assert bundle.retrieval.returned_count > 0
 
     def test_s2_candidates_are_the_sum_of_s1_and_s3(self, pipeline, heldout_task):
@@ -167,9 +155,7 @@ class TestScopesAgainstACorpus:
 
     def test_every_scope_records_its_eligible_roles(self, pipeline, heldout_task):
         for scope in RetrievalScope:
-            bundle = pipeline.context_for(
-                heldout_task, role=AgentRole.DEBUGGER, scope=scope
-            )
+            bundle = pipeline.context_for(heldout_task, role=AgentRole.DEBUGGER, scope=scope)
 
             assert bundle.retrieval.metadata["eligible_roles"] == [
                 role.value for role in eligible_roles(scope, AgentRole.DEBUGGER)
@@ -180,27 +166,19 @@ class TestScopesAgainstACorpus:
             heldout_task, role=AgentRole.DEBUGGER, scope=RetrievalScope.ALL_ROLES
         )
 
-        assert all(
-            match.split is EpisodeSplit.WARMUP for match in bundle.retrieval.matches
-        )
+        assert all(match.split is EpisodeSplit.WARMUP for match in bundle.retrieval.matches)
 
-    def test_an_item_never_retrieves_an_episode_about_itself(
-        self, pipeline, heldout_task
-    ):
+    def test_an_item_never_retrieves_an_episode_about_itself(self, pipeline, heldout_task):
         bundle = pipeline.context_for(
             heldout_task, role=AgentRole.CODE_GENERATOR, scope=RetrievalScope.ALL_ROLES
         )
 
-        assert heldout_task.task_id not in {
-            match.task_id for match in bundle.retrieval.matches
-        }
+        assert heldout_task.task_id not in {match.task_id for match in bundle.retrieval.matches}
 
 
 class TestContextRendering:
     def test_s0_renders_no_context(self, memory_config, retriever, heldout_task):
-        result = retriever.retrieve(
-            "q", role=AgentRole.DEBUGGER, scope=RetrievalScope.NONE
-        )
+        result = retriever.retrieve("q", role=AgentRole.DEBUGGER, scope=RetrievalScope.NONE)
 
         assert build_memory_context(result, memory_config) is None
 
@@ -223,9 +201,7 @@ class TestContextRendering:
         # Same prompt as S0, different fact about the run.
         assert build_memory_context(result, memory_config) == []
 
-    def test_entries_are_capped_independently_of_k(
-        self, retriever, memory_config, heldout_task
-    ):
+    def test_entries_are_capped_independently_of_k(self, retriever, memory_config, heldout_task):
         result = retriever.retrieve(
             "sum the values above a threshold",
             role=AgentRole.CODE_GENERATOR,
@@ -263,9 +239,7 @@ class TestContextRendering:
 
         assert len(entry) <= 40
 
-    def test_the_rendering_is_identical_across_scopes(
-        self, pipeline, heldout_task, frozen_store
-    ):
+    def test_the_rendering_is_identical_across_scopes(self, pipeline, heldout_task, frozen_store):
         # The same episode, retrieved under two scopes, must render the same
         # way -- otherwise a measured difference could be the formatting.
         own = pipeline.context_for(

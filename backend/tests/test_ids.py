@@ -35,8 +35,10 @@ def test_ids_sort_chronologically():
 
 
 def test_lexicographic_order_matches_generation_order():
-    ids = [new_run_id(now=datetime(2026, 1, 1, tzinfo=timezone.utc) + timedelta(minutes=i))
-           for i in range(50)]
+    ids = [
+        new_run_id(now=datetime(2026, 1, 1, tzinfo=timezone.utc) + timedelta(minutes=i))
+        for i in range(50)
+    ]
 
     assert ids == sorted(ids)
 

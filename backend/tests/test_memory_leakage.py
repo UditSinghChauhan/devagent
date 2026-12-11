@@ -169,9 +169,7 @@ class TestSecrets:
             "success",
         }
 
-    def test_stored_metadata_exposes_no_free_text_beyond_identifiers(
-        self, sample_episodes
-    ):
+    def test_stored_metadata_exposes_no_free_text_beyond_identifiers(self, sample_episodes):
         metadata = episode_metadata(sample_episodes[0])
 
         assert "input_summary" not in metadata
@@ -180,9 +178,7 @@ class TestSecrets:
 
 
 class TestTheCorpusHoldout:
-    def test_an_episode_about_an_evaluation_item_is_refused(
-        self, sample_episodes, memory_embedder
-    ):
+    def test_an_episode_about_an_evaluation_item_is_refused(self, sample_episodes, memory_embedder):
         corpus = MemoryCorpus(
             store=InMemoryEpisodeStore(),
             embedder=memory_embedder,
@@ -192,20 +188,14 @@ class TestTheCorpusHoldout:
         with pytest.raises(HoldoutViolationError):
             corpus.add(sample_episodes)
 
-    def test_an_evaluation_split_episode_is_refused(
-        self, sample_episodes, memory_embedder
-    ):
+    def test_an_evaluation_split_episode_is_refused(self, sample_episodes, memory_embedder):
         corpus = MemoryCorpus(store=InMemoryEpisodeStore(), embedder=memory_embedder)
-        tainted = [
-            sample_episodes[0].model_copy(update={"split": EpisodeSplit.EVALUATION})
-        ]
+        tainted = [sample_episodes[0].model_copy(update={"split": EpisodeSplit.EVALUATION})]
 
         with pytest.raises(HoldoutViolationError):
             corpus.add(tainted)
 
-    def test_a_pre_populated_store_is_caught_by_the_check(
-        self, sample_episodes, memory_embedder
-    ):
+    def test_a_pre_populated_store_is_caught_by_the_check(self, sample_episodes, memory_embedder):
         store = InMemoryEpisodeStore()
         index_episodes(store, memory_embedder, sample_episodes)
         corpus = MemoryCorpus(
@@ -228,9 +218,7 @@ class TestTheCorpusHoldout:
 
 
 class TestInjection:
-    def test_retrieved_context_passes_through_the_leakage_choke_point(
-        self, pipeline, heldout_task
-    ):
+    def test_retrieved_context_passes_through_the_leakage_choke_point(self, pipeline, heldout_task):
         request, bundle = pipeline.build_request(
             heldout_task,
             role=AgentRole.CODE_GENERATOR,

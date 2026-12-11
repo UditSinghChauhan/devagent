@@ -21,7 +21,9 @@ class TestValidConfiguration:
     def test_loads_from_environment(self, valid_env):
         settings = load_settings()
 
-        assert settings.provider_api_key.get_secret_value() == valid_env["DEVAGENT_PROVIDER_API_KEY"]
+        assert (
+            settings.provider_api_key.get_secret_value() == valid_env["DEVAGENT_PROVIDER_API_KEY"]
+        )
         assert settings.provider == "anthropic"
         assert settings.model_name == "claude-opus-5"
         assert settings.model_snapshot == "claude-opus-5"
@@ -62,9 +64,7 @@ class TestValidConfiguration:
         assert settings.run_dir.name == "custom_runs"
         assert settings.cache_dir == tmp_path / "cache"
 
-    @pytest.mark.parametrize(
-        "variable", ["GEMINI_API_KEY", "GOOGLE_API_KEY", "ANTHROPIC_API_KEY"]
-    )
+    @pytest.mark.parametrize("variable", ["GEMINI_API_KEY", "GOOGLE_API_KEY", "ANTHROPIC_API_KEY"])
     def test_accepts_provider_native_key_names(self, monkeypatch, variable):
         monkeypatch.setenv(variable, "test-key-not-a-real-credential")
 
@@ -76,9 +76,7 @@ class TestValidConfiguration:
         monkeypatch.setenv("DEVAGENT_PROVIDER_API_KEY", "explicit-devagent-key")
         monkeypatch.setenv("GEMINI_API_KEY", "native-key")
 
-        assert load_settings().provider_api_key.get_secret_value() == (
-            "explicit-devagent-key"
-        )
+        assert load_settings().provider_api_key.get_secret_value() == ("explicit-devagent-key")
 
 
 class TestMissingConfiguration:
@@ -123,9 +121,7 @@ class TestInvalidConfiguration:
             ("DEVAGENT_LOG_LEVEL", "VERBOSE"),
         ],
     )
-    def test_out_of_range_values_raise_invalid_configuration(
-        self, monkeypatch, variable, value
-    ):
+    def test_out_of_range_values_raise_invalid_configuration(self, monkeypatch, variable, value):
         monkeypatch.setenv("DEVAGENT_PROVIDER_API_KEY", "test-key-not-a-real-credential")
         monkeypatch.setenv(variable, value)
 

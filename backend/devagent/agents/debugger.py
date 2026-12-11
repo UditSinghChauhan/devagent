@@ -41,8 +41,7 @@ class DebuggerAgent(BaseAgent):
 
         if request.source_code and request.source_code.strip():
             sections.append(
-                "Source code that fails:\n"
-                f"```{task.language}\n{request.source_code.strip()}\n```"
+                f"Source code that fails:\n```{task.language}\n{request.source_code.strip()}\n```"
             )
         else:
             sections.append(
@@ -57,9 +56,7 @@ class DebuggerAgent(BaseAgent):
             )
 
         if request.failure_output and request.failure_output.strip():
-            sections.append(
-                f"Observed failure:\n```text\n{request.failure_output.strip()}\n```"
-            )
+            sections.append(f"Observed failure:\n```text\n{request.failure_output.strip()}\n```")
         else:
             sections.append(
                 "Observed failure: (no failure output was captured -- diagnose "

@@ -110,13 +110,9 @@ class TestTaskConstruction:
         task = build_task(code_problem)
 
         assert all(
-            test.visibility is TestVisibility.HIDDEN
-            for test in task.evaluation.hidden_tests
+            test.visibility is TestVisibility.HIDDEN for test in task.evaluation.hidden_tests
         )
-        assert all(
-            test.visibility is TestVisibility.PUBLIC
-            for test in task.public.visible_tests
-        )
+        assert all(test.visibility is TestVisibility.PUBLIC for test in task.public.visible_tests)
 
     def test_the_entrypoint_is_fixed(self, code_problem):
         assert build_task(code_problem).public.entrypoint_filename == ENTRYPOINT
@@ -224,9 +220,7 @@ class TestScreenedMutants:
 
     def test_the_repair_target_is_recoverable(self, debug_item):
         # The seed passes the full suite, so the item is solvable.
-        problem = next(
-            p for p in PROBLEMS if p.problem_id == debug_item.problem_id
-        )
+        problem = next(p for p in PROBLEMS if p.problem_id == debug_item.problem_id)
         harness = EvaluationHarness()
         artifact = GeneratedArtifact(
             artifact_id="seed",
@@ -268,9 +262,7 @@ class TestNoLeakage:
     def test_hidden_cases_are_absent_from_public_material(self, tiny_manifest):
         for item in tiny_manifest.items:
             public = item.task.public.model_dump_json()
-            problem = next(
-                p for p in PROBLEMS if p.problem_id == item.problem_id
-            )
+            problem = next(p for p in PROBLEMS if p.problem_id == item.problem_id)
 
             for test in item.task.evaluation.hidden_tests:
                 assert test.source not in public

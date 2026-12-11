@@ -97,13 +97,10 @@ def check_preconditions(
         )
     if config.embedding_model != REQUIRED_EMBEDDING_MODEL:
         failures.append(
-            f"embedding_model is {config.embedding_model!r}, expected "
-            f"{REQUIRED_EMBEDDING_MODEL!r}"
+            f"embedding_model is {config.embedding_model!r}, expected {REQUIRED_EMBEDDING_MODEL!r}"
         )
     if config.embedding_dim != MINILM_DIMENSION:
-        failures.append(
-            f"embedding_dim is {config.embedding_dim}, expected {MINILM_DIMENSION}"
-        )
+        failures.append(f"embedding_dim is {config.embedding_dim}, expected {MINILM_DIMENSION}")
     if config.memory.embedding_backend != REQUIRED_EMBEDDING_BACKEND:
         failures.append(
             "the memory configuration does not pin the MiniLM backend "
@@ -118,9 +115,7 @@ def check_preconditions(
     if embedder is not None:
         info = embedder.info
         if info.backend not in ("sentence-transformers", "chroma-onnx"):
-            failures.append(
-                f"the live embedder is {info.backend!r}, not a local MiniLM build"
-            )
+            failures.append(f"the live embedder is {info.backend!r}, not a local MiniLM build")
         if info.model != REQUIRED_EMBEDDING_MODEL:
             failures.append(
                 f"the live embedder reports model {info.model!r}, expected "
@@ -142,8 +137,7 @@ def check_preconditions(
     if store is not None:
         if not store.is_frozen:
             failures.append(
-                f"the live store {store.collection!r} is not frozen; freeze it before "
-                "evaluating"
+                f"the live store {store.collection!r} is not frozen; freeze it before evaluating"
             )
         contaminating = [
             task_id for task_id in held_out_task_ids if store.count({"task_id": task_id})
@@ -154,9 +148,7 @@ def check_preconditions(
                 + ", ".join(sorted(contaminating)[:5])
             )
     elif held_out_task_ids:
-        failures.append(
-            "held-out separation could not be verified: no store was supplied"
-        )
+        failures.append("held-out separation could not be verified: no store was supplied")
 
     return failures
 

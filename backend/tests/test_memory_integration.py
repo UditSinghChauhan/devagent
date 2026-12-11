@@ -131,9 +131,7 @@ class TestTheSingleInjectionPoint:
         for entry in bundle.context:
             assert entry in prompt
 
-    def test_the_agent_does_not_rewrite_what_it_was_given(
-        self, agent, pipeline, heldout_task
-    ):
+    def test_the_agent_does_not_rewrite_what_it_was_given(self, agent, pipeline, heldout_task):
         request, bundle = pipeline.build_request(
             heldout_task,
             role=AgentRole.CODE_GENERATOR,
@@ -143,9 +141,7 @@ class TestTheSingleInjectionPoint:
 
         assert request.context == bundle.context
 
-    def test_the_baseline_prompt_is_the_pre_memory_prompt(
-        self, agent, pipeline, heldout_task
-    ):
+    def test_the_baseline_prompt_is_the_pre_memory_prompt(self, agent, pipeline, heldout_task):
         with_pipeline, _ = pipeline.build_request(
             heldout_task,
             role=AgentRole.CODE_GENERATOR,
@@ -156,9 +152,7 @@ class TestTheSingleInjectionPoint:
 
         # Byte-identical: S0 is the same pipeline with nothing to inject, not a
         # second agent and not a second prompt path.
-        assert agent.compose_prompt(with_pipeline) == agent.compose_prompt(
-            without_memory
-        )
+        assert agent.compose_prompt(with_pipeline) == agent.compose_prompt(without_memory)
 
     def test_both_agents_accept_memory_the_same_way(self, make_settings, heldout_task):
         gateway = LLMGateway(
@@ -211,9 +205,7 @@ class TestOutcomeRecords:
         assert outcome.retrieval is None
         assert outcome.used_memory is False
 
-    def test_used_memory_reflects_whether_anything_was_injected(
-        self, retriever, heldout_task
-    ):
+    def test_used_memory_reflects_whether_anything_was_injected(self, retriever, heldout_task):
         result = retriever.retrieve(
             "sum the values above a threshold",
             role=AgentRole.CODE_GENERATOR,
@@ -286,9 +278,7 @@ class TestOutcomeRecords:
         names = [name for name in dir(module) if not name.startswith("_")]
 
         # M5 prepares the rows; the experiment milestone aggregates them.
-        assert not [
-            name for name in names if name in ("rate", "summarise", "aggregate", "mean")
-        ]
+        assert not [name for name in names if name in ("rate", "summarise", "aggregate", "mean")]
 
     def test_an_outcome_serialises_for_a_results_file(self):
         outcome = self._outcome(RetrievalScope.ALL_ROLES, True)

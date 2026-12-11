@@ -333,9 +333,7 @@ class TestUnusableOutput:
 
     def test_provider_failure_raises_rather_than_returning_a_hollow_result(self, make_settings):
         """A failed call has no response; it must not look like one."""
-        agent = CodeGeneratorAgent(
-            gateway(make_settings, script=[AuthenticationError("401")])
-        )
+        agent = CodeGeneratorAgent(gateway(make_settings, script=[AuthenticationError("401")]))
 
         with pytest.raises(AuthenticationError):
             agent.run(agent.build_request(task(), run_id="r"))
@@ -353,9 +351,7 @@ class TestUnusableOutput:
 class TestRoleGuard:
     def test_an_agent_refuses_a_request_for_another_role(self, make_settings):
         agent = CodeGeneratorAgent(gateway(make_settings))
-        wrong = AgentRequest(
-            request_id="r", run_id="run", role=AgentRole.DEBUGGER, task=task()
-        )
+        wrong = AgentRequest(request_id="r", run_id="run", role=AgentRole.DEBUGGER, task=task())
 
         with pytest.raises(ValueError, match="code_generator"):
             agent.run(wrong)
@@ -526,9 +522,7 @@ class TestObservability:
         configure_logging(run_id="run_obs", stream=stream, write_run_file=False)
         agent = CodeGeneratorAgent(gateway(make_settings))
 
-        agent.run(
-            agent.build_request(task(), run_id="run_obs", context=["SENSITIVE MEMORY TEXT"])
-        )
+        agent.run(agent.build_request(task(), run_id="run_obs", context=["SENSITIVE MEMORY TEXT"]))
 
         output = stream.getvalue()
         assert "SENSITIVE MEMORY TEXT" not in output
@@ -685,9 +679,7 @@ class TestInvocationMetadata:
 
     def test_a_failed_invocation_is_logged_with_its_metadata(self, make_settings, stream):
         configure_logging(run_id="run_obs", stream=stream, write_run_file=False)
-        agent = CodeGeneratorAgent(
-            gateway(make_settings, script=[AuthenticationError("401")])
-        )
+        agent = CodeGeneratorAgent(gateway(make_settings, script=[AuthenticationError("401")]))
 
         with pytest.raises(AuthenticationError):
             agent.run(agent.build_request(task(), run_id="run_obs"))

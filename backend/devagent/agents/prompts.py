@@ -145,8 +145,7 @@ Repair rules:
 
 #: Every registered prompt, keyed by ``<prompt_id>@<version>``.
 PROMPT_REGISTRY: dict[str, PromptTemplate] = {
-    template.key: template
-    for template in (CODE_GENERATOR_SYSTEM_V1, DEBUGGER_SYSTEM_V1)
+    template.key: template for template in (CODE_GENERATOR_SYSTEM_V1, DEBUGGER_SYSTEM_V1)
 }
 
 #: The version each prompt id resolves to when no version is requested.

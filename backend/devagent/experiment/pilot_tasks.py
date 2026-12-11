@@ -197,8 +197,7 @@ PROBLEMS: tuple[Problem, ...] = (
         split="warmup",
         title="Least common multiple",
         statement=(
-            "Implement lcm_of(a, b) returning the least common multiple of two "
-            "positive integers."
+            "Implement lcm_of(a, b) returning the least common multiple of two positive integers."
         ),
         func="lcm_of",
         signature="lcm_of(a, b)",
@@ -247,10 +246,7 @@ PROBLEMS: tuple[Problem, ...] = (
         ),
         func="in_range",
         signature="in_range(value, low, high)",
-        reference=(
-            "def in_range(value, low, high):\n"
-            "    return low <= value and value <= high\n"
-        ),
+        reference=("def in_range(value, low, high):\n    return low <= value and value <= high\n"),
         visible_cases=[("in_range(5, 1, 10)", "True")],
         hidden_cases=[("in_range(1, 1, 10)", "True"), ("in_range(11, 1, 10)", "False")],
     ),
@@ -276,7 +272,6 @@ PROBLEMS: tuple[Problem, ...] = (
         visible_cases=[('split_items("a, b ,c")', '["a", "b", "c"]')],
         hidden_cases=[('split_items("")', "[]"), ('split_items(" x ")', '["x"]')],
     ),
-
     # ========================= WARM-UP: debugging ==========================
     _p(
         problem_id="db-warm-01",
@@ -322,7 +317,11 @@ PROBLEMS: tuple[Problem, ...] = (
             "    return best\n"
         ),
         visible_cases=[('longest_word("aa bb")', '"aa"')],
-        hidden_cases=[('longest_word("")', '""'), ('longest_word("a bb ccc")', '"ccc"'), ('longest_word("x")', '"x"')],
+        hidden_cases=[
+            ('longest_word("")', '""'),
+            ('longest_word("a bb ccc")', '"ccc"'),
+            ('longest_word("x")', '"x"'),
+        ],
     ),
     _p(
         problem_id="db-warm-03",
@@ -345,7 +344,7 @@ PROBLEMS: tuple[Problem, ...] = (
             "    return merged\n"
         ),
         visible_cases=[('merge_max({"a": 1}, {"a": 3, "b": 2})', '{"a": 3, "b": 2}')],
-        hidden_cases=[('merge_max({}, {})', "{}"), ('merge_max({"a": 5}, {"a": 2})', '{"a": 5}')],
+        hidden_cases=[("merge_max({}, {})", "{}"), ('merge_max({"a": 5}, {"a": 2})', '{"a": 5}')],
     ),
     _p(
         problem_id="db-warm-04",
@@ -459,9 +458,11 @@ PROBLEMS: tuple[Problem, ...] = (
             "    return difference <= tolerance\n"
         ),
         visible_cases=[("within_tolerance(10, 12, 3)", "True")],
-        hidden_cases=[("within_tolerance(10, 20, 3)", "False"), ("within_tolerance(5, 5, 0)", "True")],
+        hidden_cases=[
+            ("within_tolerance(10, 20, 3)", "False"),
+            ("within_tolerance(5, 5, 0)", "True"),
+        ],
     ),
-
     # ================== HELD OUT: code generation (15) =====================
     _p(
         problem_id="cg-eval-01",
@@ -529,7 +530,11 @@ PROBLEMS: tuple[Problem, ...] = (
             "    return totals\n"
         ),
         visible_cases=[("running_total([1, 2, 3])", "[1, 3, 6]")],
-        hidden_cases=[("running_total([])", "[]"), ("running_total([5])", "[5]"), ("running_total([1, -1])", "[1, 0]")],
+        hidden_cases=[
+            ("running_total([])", "[]"),
+            ("running_total([5])", "[5]"),
+            ("running_total([1, -1])", "[1, 0]"),
+        ],
     ),
     _p(
         problem_id="cg-eval-04",
@@ -543,12 +548,12 @@ PROBLEMS: tuple[Problem, ...] = (
         ),
         func="normalise_spaces",
         signature="normalise_spaces(text)",
-        reference=(
-            "def normalise_spaces(text):\n"
-            '    return " ".join(text.split())\n'
-        ),
+        reference=('def normalise_spaces(text):\n    return " ".join(text.split())\n'),
         visible_cases=[('normalise_spaces("  a   b ")', '"a b"')],
-        hidden_cases=[('normalise_spaces("")', '""'), ('normalise_spaces("\\n a \\t b \\n")', '"a b"')],
+        hidden_cases=[
+            ('normalise_spaces("")', '""'),
+            ('normalise_spaces("\\n a \\t b \\n")', '"a b"'),
+        ],
     ),
     _p(
         problem_id="cg-eval-05",
@@ -592,7 +597,11 @@ PROBLEMS: tuple[Problem, ...] = (
             "    return cleaned == cleaned[::-1]\n"
         ),
         visible_cases=[('is_palindrome("A man, a plan, a canal: Panama")', "True")],
-        hidden_cases=[('is_palindrome("")', "True"), ('is_palindrome("ab")', "False"), ('is_palindrome("Aa")', "True")],
+        hidden_cases=[
+            ('is_palindrome("")', "True"),
+            ('is_palindrome("ab")', "False"),
+            ('is_palindrome("Aa")', "True"),
+        ],
     ),
     _p(
         problem_id="cg-eval-07",
@@ -689,7 +698,11 @@ PROBLEMS: tuple[Problem, ...] = (
             "    return -1\n"
         ),
         visible_cases=[("binary_search([1, 3, 5, 7], 5)", "2")],
-        hidden_cases=[("binary_search([], 1)", "-1"), ("binary_search([2], 2)", "0"), ("binary_search([1, 3], 2)", "-1")],
+        hidden_cases=[
+            ("binary_search([], 1)", "-1"),
+            ("binary_search([2], 2)", "0"),
+            ("binary_search([1, 3], 2)", "-1"),
+        ],
     ),
     _p(
         problem_id="cg-eval-11",
@@ -703,12 +716,7 @@ PROBLEMS: tuple[Problem, ...] = (
         ),
         func="gcd_of",
         signature="gcd_of(a, b)",
-        reference=(
-            "def gcd_of(a, b):\n"
-            "    while b:\n"
-            "        a, b = b, a % b\n"
-            "    return a\n"
-        ),
+        reference=("def gcd_of(a, b):\n    while b:\n        a, b = b, a % b\n    return a\n"),
         visible_cases=[("gcd_of(12, 18)", "6")],
         hidden_cases=[("gcd_of(0, 5)", "5"), ("gcd_of(7, 13)", "1")],
     ),
@@ -779,7 +787,11 @@ PROBLEMS: tuple[Problem, ...] = (
             '    return all(c.isalnum() or c == "_" for c in text)\n'
         ),
         visible_cases=[('valid_identifier("total_1")', "True")],
-        hidden_cases=[('valid_identifier("")', "False"), ('valid_identifier("1abc")', "False"), ('valid_identifier("_x")', "True")],
+        hidden_cases=[
+            ('valid_identifier("")', "False"),
+            ('valid_identifier("1abc")', "False"),
+            ('valid_identifier("_x")', "True"),
+        ],
     ),
     _p(
         problem_id="cg-eval-15",
@@ -808,7 +820,6 @@ PROBLEMS: tuple[Problem, ...] = (
         visible_cases=[('parse_settings("a=1;b=2")', '{"a": "1", "b": "2"}')],
         hidden_cases=[('parse_settings("")', "{}"), ('parse_settings(" a = 1 ")', '{"a": "1"}')],
     ),
-
     # ===================== HELD OUT: debugging (15) ========================
     _p(
         problem_id="db-eval-01",
@@ -832,7 +843,11 @@ PROBLEMS: tuple[Problem, ...] = (
             "    return total\n"
         ),
         visible_cases=[("total_below([1, 5, 20], 10)", "6")],
-        hidden_cases=[("total_below([], 3)", "0"), ("total_below([10, 10], 10)", "0"), ("total_below([-4, 2], 0)", "-4")],
+        hidden_cases=[
+            ("total_below([], 3)", "0"),
+            ("total_below([10, 10], 10)", "0"),
+            ("total_below([-4, 2], 0)", "-4"),
+        ],
     ),
     _p(
         problem_id="db-eval-02",
@@ -855,7 +870,11 @@ PROBLEMS: tuple[Problem, ...] = (
             "    return count\n"
         ),
         visible_cases=[("count_positive([-1, 0, 2, 3])", "2")],
-        hidden_cases=[("count_positive([])", "0"), ("count_positive([0])", "0"), ("count_positive([1, 1])", "2")],
+        hidden_cases=[
+            ("count_positive([])", "0"),
+            ("count_positive([0])", "0"),
+            ("count_positive([1, 1])", "2"),
+        ],
     ),
     _p(
         problem_id="db-eval-03",
@@ -905,7 +924,7 @@ PROBLEMS: tuple[Problem, ...] = (
             '    return " ".join(parts)\n'
         ),
         visible_cases=[('repeat_join(["a", "b"], 2)', '"a a b b"')],
-        hidden_cases=[('repeat_join([], 3)', '""'), ('repeat_join(["x"], 1)', '"x"')],
+        hidden_cases=[("repeat_join([], 3)", '""'), ('repeat_join(["x"], 1)', '"x"')],
     ),
     _p(
         problem_id="db-eval-05",
@@ -915,7 +934,7 @@ PROBLEMS: tuple[Problem, ...] = (
         title="Truncate a string with an ellipsis",
         statement=(
             "truncate(text, limit) should return text unchanged when it is at "
-            'most limit characters, and otherwise the first limit-1 characters '
+            "most limit characters, and otherwise the first limit-1 characters "
             'followed by "…". Repair the implementation.'
         ),
         func="truncate",
@@ -976,7 +995,11 @@ PROBLEMS: tuple[Problem, ...] = (
             "    return count\n"
         ),
         visible_cases=[("count_in_range([1, 5, 9], 2, 9)", "2")],
-        hidden_cases=[("count_in_range([], 0, 1)", "0"), ("count_in_range([5], 5, 5)", "1"), ("count_in_range([0, 10], 1, 9)", "0")],
+        hidden_cases=[
+            ("count_in_range([], 0, 1)", "0"),
+            ("count_in_range([5], 5, 5)", "1"),
+            ("count_in_range([0, 10], 1, 9)", "0"),
+        ],
     ),
     _p(
         problem_id="db-eval-08",
@@ -998,7 +1021,11 @@ PROBLEMS: tuple[Problem, ...] = (
             "    return result\n"
         ),
         visible_cases=[("factorial_of(5)", "120")],
-        hidden_cases=[("factorial_of(0)", "1"), ("factorial_of(1)", "1"), ("factorial_of(6)", "720")],
+        hidden_cases=[
+            ("factorial_of(0)", "1"),
+            ("factorial_of(1)", "1"),
+            ("factorial_of(6)", "720"),
+        ],
     ),
     _p(
         problem_id="db-eval-09",
@@ -1043,7 +1070,11 @@ PROBLEMS: tuple[Problem, ...] = (
             "    return values[-offset:] + values[:-offset] if offset else list(values)\n"
         ),
         visible_cases=[("rotate([1, 2, 3, 4], 1)", "[4, 1, 2, 3]")],
-        hidden_cases=[("rotate([], 2)", "[]"), ("rotate([1, 2], 2)", "[1, 2]"), ("rotate([1, 2, 3], 2)", "[2, 3, 1]")],
+        hidden_cases=[
+            ("rotate([], 2)", "[]"),
+            ("rotate([1, 2], 2)", "[1, 2]"),
+            ("rotate([1, 2, 3], 2)", "[2, 3, 1]"),
+        ],
     ),
     _p(
         problem_id="db-eval-11",
@@ -1089,7 +1120,11 @@ PROBLEMS: tuple[Problem, ...] = (
             "    return True\n"
         ),
         visible_cases=[("in_bounds(1, 1, 10)", "True")],
-        hidden_cases=[("in_bounds(5, 1, 10)", "True"), ("in_bounds(0, 1, 10)", "False"), ("in_bounds(10, 1, 10)", "True")],
+        hidden_cases=[
+            ("in_bounds(5, 1, 10)", "True"),
+            ("in_bounds(0, 1, 10)", "False"),
+            ("in_bounds(10, 1, 10)", "True"),
+        ],
     ),
     _p(
         problem_id="db-eval-13",
@@ -1140,7 +1175,11 @@ PROBLEMS: tuple[Problem, ...] = (
             "    return total\n"
         ),
         visible_cases=[("weighted_sum([1, 2, 3], [2, 2, 2])", "12")],
-        hidden_cases=[("weighted_sum([], [])", "0"), ("weighted_sum([5], [0])", "0"), ("weighted_sum([2, 3], [1, 2])", "8")],
+        hidden_cases=[
+            ("weighted_sum([], [])", "0"),
+            ("weighted_sum([5], [0])", "0"),
+            ("weighted_sum([2, 3], [1, 2])", "8"),
+        ],
     ),
     _p(
         problem_id="db-eval-15",
@@ -1165,6 +1204,10 @@ PROBLEMS: tuple[Problem, ...] = (
             "    return value\n"
         ),
         visible_cases=[("clamp(1, 2, 10)", "2")],
-        hidden_cases=[("clamp(15, 0, 10)", "10"), ("clamp(-3, 0, 10)", "0"), ("clamp(5, 0, 10)", "5")],
+        hidden_cases=[
+            ("clamp(15, 0, 10)", "10"),
+            ("clamp(-3, 0, 10)", "0"),
+            ("clamp(5, 0, 10)", "5"),
+        ],
     ),
 )

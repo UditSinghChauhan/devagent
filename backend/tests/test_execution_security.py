@@ -101,8 +101,7 @@ class TestNoShell:
                     if keyword.arg != "shell":
                         continue
                     if not (
-                        isinstance(keyword.value, ast.Constant)
-                        and keyword.value.value is False
+                        isinstance(keyword.value, ast.Constant) and keyword.value.value is False
                     ):
                         offenders.append(f"{path.name}:{node.lineno}")
 
@@ -147,9 +146,7 @@ class TestShellMetacharacters:
         marker = tmp_path / "injected.txt"
         payload = f"; touch {marker}"
 
-        result = sandbox.run_source(
-            "import sys; print(repr(sys.argv[1]))\n", args=[payload]
-        )
+        result = sandbox.run_source("import sys; print(repr(sys.argv[1]))\n", args=[payload])
 
         assert payload in result.stdout
         assert not marker.exists()
@@ -166,9 +163,7 @@ class TestShellMetacharacters:
         ],
     )
     def test_metacharacters_are_inert_in_arguments(self, sandbox, payload):
-        result = sandbox.run_source(
-            "import sys; sys.stdout.write(sys.argv[1])\n", args=[payload]
-        )
+        result = sandbox.run_source("import sys; sys.stdout.write(sys.argv[1])\n", args=[payload])
 
         assert result.stdout == payload
         assert "pwned" not in result.stderr
@@ -183,9 +178,7 @@ class TestShellMetacharacters:
 
     def test_a_file_name_cannot_smuggle_an_argument(self, sandbox):
         """A name with a space is one file name, not a name plus a flag."""
-        result = sandbox.run_source(
-            "print('ok')\n", filename="weird name; echo pwned.py"
-        )
+        result = sandbox.run_source("print('ok')\n", filename="weird name; echo pwned.py")
 
         assert result.stdout.strip() == "ok"
 
@@ -203,9 +196,7 @@ class TestEnvironmentIsolation:
         for value in exported_secrets.values():
             assert value not in result.stdout
 
-    def test_devagent_configuration_does_not_reach_the_child(
-        self, sandbox, monkeypatch
-    ):
+    def test_devagent_configuration_does_not_reach_the_child(self, sandbox, monkeypatch):
         monkeypatch.setenv("DEVAGENT_MODEL_NAME", "gemini-3.8-flash")
         monkeypatch.setenv("DEVAGENT_LOG_LEVEL", "DEBUG")
 
@@ -272,9 +263,7 @@ class TestEnvironmentIsolation:
 
 class TestDotEnvIsNotExposed:
     def test_no_dotenv_file_appears_in_the_workspace(self, sandbox):
-        result = sandbox.run_source(
-            "import os; print(sorted(os.listdir('.')))\n"
-        )
+        result = sandbox.run_source("import os; print(sorted(os.listdir('.')))\n")
 
         assert ".env" not in result.stdout
         assert result.workspace_listing == ["main.py"]
@@ -308,9 +297,7 @@ class TestWorkingDirectoryContainment:
         assert Path(result.stdout.strip()) != repo_root
 
     def test_relative_writes_land_inside_the_workspace(self, sandbox):
-        result = sandbox.run_source(
-            "open('artifact.txt', 'w').write('x')\nprint('written')\n"
-        )
+        result = sandbox.run_source("open('artifact.txt', 'w').write('x')\nprint('written')\n")
 
         assert result.workspace_listing == ["artifact.txt", "main.py"]
 
@@ -354,7 +341,7 @@ class TestTimeoutHandling:
         source = (
             "import subprocess, sys, time\n"
             "subprocess.Popen([sys.executable, '-c', "
-            f"\"import time, pathlib; time.sleep(1.0); \"\n"
+            f'"import time, pathlib; time.sleep(1.0); "\n'
             f"    \"pathlib.Path({str(marker)!r}).write_text('alive')\"])\n"
             "time.sleep(30)\n"
         )
@@ -370,9 +357,7 @@ class TestBoundedCapture:
     def test_stdout_is_truncated_at_the_limit(self, sandbox):
         limits = ResourceLimits(timeout_seconds=20.0, max_stdout_bytes=1_000)
 
-        result = sandbox.run_source(
-            "import sys; sys.stdout.write('A' * 200_000)\n", limits=limits
-        )
+        result = sandbox.run_source("import sys; sys.stdout.write('A' * 200_000)\n", limits=limits)
 
         assert len(result.stdout) == 1_000
         assert result.stdout_truncated is True
@@ -381,9 +366,7 @@ class TestBoundedCapture:
     def test_stderr_is_truncated_independently(self, sandbox):
         limits = ResourceLimits(timeout_seconds=20.0, max_stderr_bytes=500)
 
-        result = sandbox.run_source(
-            "import sys; sys.stderr.write('B' * 100_000)\n", limits=limits
-        )
+        result = sandbox.run_source("import sys; sys.stderr.write('B' * 100_000)\n", limits=limits)
 
         assert len(result.stderr) == 500
         assert result.stderr_truncated is True
@@ -423,20 +406,14 @@ class TestIsolationClaimsAreHonest:
 
     def test_the_documented_filesystem_limitation_is_real(self, sandbox):
         """Demonstrates the gap rather than pretending it is closed."""
-        result = sandbox.run_source(
-            "import pathlib; print(pathlib.Path(__file__).exists())\n"
-        )
+        result = sandbox.run_source("import pathlib; print(pathlib.Path(__file__).exists())\n")
 
         assert result.success is True
-        readable = sandbox.run_source(
-            "import os; print(os.path.isdir('/'))\n"
-        )
+        readable = sandbox.run_source("import os; print(os.path.isdir('/'))\n")
         assert readable.stdout.strip() == "True"
 
     def test_unenforceable_limits_are_reported_not_assumed(self, sandbox, monkeypatch):
-        monkeypatch.setattr(
-            "devagent.execution.limits.resource_limits_supported", lambda: False
-        )
+        monkeypatch.setattr("devagent.execution.limits.resource_limits_supported", lambda: False)
         monkeypatch.setattr("devagent.execution.sandbox.build_limit_applier", lambda _: None)
 
         info = sandbox.run_source("pass\n").sandbox

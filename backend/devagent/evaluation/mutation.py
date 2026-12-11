@@ -150,8 +150,10 @@ class ArithmeticOperatorReplacement(MutationOperator):
         assert isinstance(node, ast.BinOp)
         before = type(node.op)
         node.op = self._REPLACEMENTS[before]()
-        return f"{_OP_SYMBOLS.get(before, before.__name__)} -> " \
-               f"{_OP_SYMBOLS.get(type(node.op), type(node.op).__name__)}"
+        return (
+            f"{_OP_SYMBOLS.get(before, before.__name__)} -> "
+            f"{_OP_SYMBOLS.get(type(node.op), type(node.op).__name__)}"
+        )
 
 
 class ComparisonOperatorReplacement(MutationOperator):
@@ -187,8 +189,10 @@ class ComparisonOperatorReplacement(MutationOperator):
         assert isinstance(node, ast.Compare)
         before = type(node.ops[key])
         node.ops[key] = self._REPLACEMENTS[before]()
-        return f"{_OP_SYMBOLS.get(before, before.__name__)} -> " \
-               f"{_OP_SYMBOLS.get(type(node.ops[key]), type(node.ops[key]).__name__)}"
+        return (
+            f"{_OP_SYMBOLS.get(before, before.__name__)} -> "
+            f"{_OP_SYMBOLS.get(type(node.ops[key]), type(node.ops[key]).__name__)}"
+        )
 
 
 class BooleanOperatorReplacement(MutationOperator):
@@ -241,10 +245,23 @@ class ConstantPerturbation(MutationOperator):
 
 #: Rendered forms for the operator classes, for readable mutation descriptions.
 _OP_SYMBOLS: dict[type, str] = {
-    ast.Add: "+", ast.Sub: "-", ast.Mult: "*", ast.Div: "/", ast.FloorDiv: "//",
-    ast.Mod: "%", ast.Pow: "**", ast.Lt: "<", ast.LtE: "<=", ast.Gt: ">",
-    ast.GtE: ">=", ast.Eq: "==", ast.NotEq: "!=", ast.Is: "is",
-    ast.IsNot: "is not", ast.In: "in", ast.NotIn: "not in",
+    ast.Add: "+",
+    ast.Sub: "-",
+    ast.Mult: "*",
+    ast.Div: "/",
+    ast.FloorDiv: "//",
+    ast.Mod: "%",
+    ast.Pow: "**",
+    ast.Lt: "<",
+    ast.LtE: "<=",
+    ast.Gt: ">",
+    ast.GtE: ">=",
+    ast.Eq: "==",
+    ast.NotEq: "!=",
+    ast.Is: "is",
+    ast.IsNot: "is not",
+    ast.In: "in",
+    ast.NotIn: "not in",
 }
 
 #: The complete operator set, in a fixed order. Site indices are assigned
@@ -322,9 +339,7 @@ def mutation_sites(
     return sites
 
 
-def apply_mutation(
-    artifact: GeneratedArtifact, operator_id: str, site_index: int
-) -> Mutant:
+def apply_mutation(artifact: GeneratedArtifact, operator_id: str, site_index: int) -> Mutant:
     """Produce the single mutant identified by ``(operator_id, site_index)``.
 
     Raises:

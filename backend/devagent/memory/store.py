@@ -106,9 +106,7 @@ def episode_metadata(episode: Episode) -> dict[str, Any]:
 def cosine_similarity(left: Sequence[float], right: Sequence[float]) -> float:
     """Cosine similarity, computed without assuming either side is normalised."""
     if len(left) != len(right):
-        raise StoreError(
-            "vector dimensions differ", detail=f"{len(left)} vs {len(right)}"
-        )
+        raise StoreError("vector dimensions differ", detail=f"{len(left)} vs {len(right)}")
     dot = sum(a * b for a, b in zip(left, right))
     left_norm = math.sqrt(sum(a * a for a in left))
     right_norm = math.sqrt(sum(b * b for b in right))
@@ -287,9 +285,7 @@ class InMemoryEpisodeStore(_BaseStore):
         return hits[:k]
 
     def count(self, where: Optional[Mapping[str, Any]] = None) -> int:
-        return sum(
-            1 for metadata in self._metadata.values() if _matches(metadata, where)
-        )
+        return sum(1 for metadata in self._metadata.values() if _matches(metadata, where))
 
     def get(self, episode_id: str) -> Optional[Episode]:
         entry = self._entries.get(episode_id)

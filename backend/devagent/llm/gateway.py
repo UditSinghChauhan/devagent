@@ -86,9 +86,7 @@ class LLMGateway:
 
         self.cache = cache if cache is not None else self._build_cache()
         self.primary = primary if primary is not None else self._build_primary()
-        self.fallback = (
-            self._build_fallback() if fallback is _UNSET else fallback
-        )
+        self.fallback = self._build_fallback() if fallback is _UNSET else fallback
 
     # ---- construction ----------------------------------------------------
     @classmethod
@@ -190,9 +188,7 @@ class LLMGateway:
         use_cache = kwargs.pop("use_cache", True)
         return self.complete_request(self.build_request(prompt, **kwargs), use_cache=use_cache)
 
-    def complete_request(
-        self, request: LLMRequest, *, use_cache: bool = True
-    ) -> LLMResponse:
+    def complete_request(self, request: LLMRequest, *, use_cache: bool = True) -> LLMResponse:
         """Execute ``request`` with cache, retry, fallback and logging.
 
         Returns:

@@ -108,8 +108,7 @@ def screen_extra_env(extra: Mapping[str, str]) -> dict[str, str]:
             raise UnsafeEnvironmentError(f"invalid environment variable name: {name!r}")
         if is_credential_like(name):
             raise UnsafeEnvironmentError(
-                f"refusing to pass credential-shaped variable {name!r} into a "
-                "sandboxed process"
+                f"refusing to pass credential-shaped variable {name!r} into a sandboxed process"
             )
         if name in BASE_ENV_VARS or name in ("HOME", "TMPDIR", "PWD", "PYTHONPATH"):
             raise UnsafeEnvironmentError(
@@ -119,9 +118,7 @@ def screen_extra_env(extra: Mapping[str, str]) -> dict[str, str]:
     return screened
 
 
-def build_child_env(
-    workdir: Path, *, extra: Optional[Mapping[str, str]] = None
-) -> dict[str, str]:
+def build_child_env(workdir: Path, *, extra: Optional[Mapping[str, str]] = None) -> dict[str, str]:
     """Build the complete environment for a sandboxed child process.
 
     Args:
@@ -149,6 +146,4 @@ def leaked_names(env: Mapping[str, str], candidates: Iterable[str]) -> list[str]
 
 def parent_environment_is_excluded(env: Mapping[str, str]) -> bool:
     """True when no credential-shaped variable from this process reached ``env``."""
-    return not any(
-        name in env for name in os.environ if is_credential_like(name)
-    )
+    return not any(name in env for name in os.environ if is_credential_like(name))

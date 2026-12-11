@@ -116,9 +116,7 @@ def build_limit_applier(limits: ResourceLimits) -> Optional[Callable[[], None]]:
     if not enforceable or _resource is None:
         return None
 
-    plan = [
-        (getattr(_resource, name), value, name) for name, value in enforceable.items()
-    ]
+    plan = [(getattr(_resource, name), value, name) for name, value in enforceable.items()]
 
     def _apply() -> None:  # pragma: no cover - executed in the forked child
         for rlimit, value, name in plan:

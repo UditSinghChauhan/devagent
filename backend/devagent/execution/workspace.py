@@ -151,6 +151,4 @@ class SandboxWorkspace:
     def listing(self) -> list[str]:
         """Every file currently in the workspace, as relative paths, sorted."""
         root = self.path
-        return sorted(
-            str(item.relative_to(root)) for item in root.rglob("*") if item.is_file()
-        )
+        return sorted(str(item.relative_to(root)) for item in root.rglob("*") if item.is_file())

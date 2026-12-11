@@ -73,9 +73,7 @@ class TestDeterminism:
     def test_documents_and_queries_agree(self, memory_embedder):
         text = "write boundary tests"
 
-        assert memory_embedder.embed_documents([text])[0] == memory_embedder.embed_query(
-            text
-        )
+        assert memory_embedder.embed_documents([text])[0] == memory_embedder.embed_query(text)
 
     def test_vectors_are_unit_length(self, memory_embedder):
         vector = memory_embedder.embed_query("parse a configuration file")

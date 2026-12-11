@@ -100,9 +100,7 @@ class TestGeneratedArtifact:
 
         assert artifact.source == "\n  x = 1\n\n"
 
-    @pytest.mark.parametrize(
-        "name", ["/etc/passwd", "../escape.py", "a/../../b.py", "~/x.py", ""]
-    )
+    @pytest.mark.parametrize("name", ["/etc/passwd", "../escape.py", "a/../../b.py", "~/x.py", ""])
     def test_unsafe_filenames_are_rejected(self, name):
         with pytest.raises(ValidationError):
             make_artifact(filename=name)
@@ -129,9 +127,7 @@ class TestTestArtifact:
 class TestTestSpecification:
     def test_hash_covers_names_and_bodies(self):
         one = TestSpecification(spec_id="s", tests=[make_test()])
-        renamed = TestSpecification(
-            spec_id="s", tests=[make_test(filename="test_other.py")]
-        )
+        renamed = TestSpecification(spec_id="s", tests=[make_test(filename="test_other.py")])
 
         assert one.test_hash != renamed.test_hash
 
@@ -157,9 +153,7 @@ class TestTestSpecification:
             )
 
     def test_hidden_membership_is_reported(self):
-        spec = TestSpecification(
-            spec_id="s", tests=[make_test(visibility=TestVisibility.HIDDEN)]
-        )
+        spec = TestSpecification(spec_id="s", tests=[make_test(visibility=TestVisibility.HIDDEN)])
 
         assert spec.contains_hidden_tests is True
 
@@ -193,9 +187,7 @@ class TestExecutionRequest:
 
     def test_test_suite_requires_a_test_path(self):
         with pytest.raises(ValidationError, match="test path"):
-            ExecutionRequest(
-                request_id="r", kind=ExecutionKind.TEST_SUITE, files={"t.py": ""}
-            )
+            ExecutionRequest(request_id="r", kind=ExecutionKind.TEST_SUITE, files={"t.py": ""})
 
     @pytest.mark.parametrize("name", ["../x.py", "/tmp/x.py", "a/../../x.py"])
     def test_escaping_file_names_are_rejected(self, name):
@@ -230,9 +222,7 @@ class TestExecutionResult:
         assert (bad.success, bad.succeeded) == (False, False)
 
     def test_a_success_flag_cannot_contradict_the_status(self):
-        result = ExecutionResult(
-            execution_id="e", status=ExecutionStatus.FAILURE, success=True
-        )
+        result = ExecutionResult(execution_id="e", status=ExecutionStatus.FAILURE, success=True)
 
         assert result.success is False
 
@@ -245,9 +235,7 @@ class TestExecutionResult:
         assert result.collected_files == {}
 
     def test_output_is_not_whitespace_stripped(self):
-        result = ExecutionResult(
-            execution_id="e", status=ExecutionStatus.SUCCESS, stdout="  hi\n"
-        )
+        result = ExecutionResult(execution_id="e", status=ExecutionStatus.SUCCESS, stdout="  hi\n")
 
         assert result.stdout == "  hi\n"
 

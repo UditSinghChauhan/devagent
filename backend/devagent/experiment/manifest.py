@@ -170,9 +170,7 @@ class PilotManifest:
         return {
             "manifest_version": self.version,
             "difficulty_screened": self.screened,
-            "difficulty_protocol": (
-                DIFFICULTY_PROTOCOL_VERSION if self.screened else None
-            ),
+            "difficulty_protocol": (DIFFICULTY_PROTOCOL_VERSION if self.screened else None),
             "manifest_hash": self.manifest_hash,
             "split": self.split,
             "item_count": len(self.items),
@@ -216,9 +214,7 @@ def build_task(problem: Problem) -> EvaluationTask:
         # See the module docstring: a debugging item's seed is one operator
         # away from its public buggy source, so it is recorded by hash, never
         # attached as scannable reference material.
-        reference_solution=(
-            problem.reference if problem.kind == "code_generation" else None
-        ),
+        reference_solution=(problem.reference if problem.kind == "code_generation" else None),
         hidden_tests=[hidden],
     )
     return EvaluationTask(
@@ -261,9 +257,7 @@ def _screen_mutant(
 
     fallback = None
     for mutant in generate_mutants(seed):
-        visible_run = harness.run_tests(
-            task, mutant.artifact, specification=visible_only
-        )
+        visible_run = harness.run_tests(task, mutant.artifact, specification=visible_only)
         if visible_run.all_passed or _crashed(visible_run):
             continue
         full_run = harness.run_tests(task, mutant.artifact, specification=full)
@@ -405,6 +399,4 @@ def build_manifest(
             )
         )
 
-    return PilotManifest(
-        version=version or MANIFEST_VERSION, items=tuple(items), split=split
-    )
+    return PilotManifest(version=version or MANIFEST_VERSION, items=tuple(items), split=split)

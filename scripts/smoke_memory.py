@@ -53,13 +53,55 @@ from devagent.schemas import (  # noqa: E402
 
 #: (role, task id, family, what the episode is about, did it succeed)
 WARMUP = (
-    ("code_generator", "warm-sum-1", "fam-threshold", "sum the values above a threshold with a loop and an accumulator", True),
-    ("code_generator", "warm-sum-2", "fam-threshold", "add up the numbers greater than a given limit", True),
-    ("debugger", "warm-sum-3", "fam-threshold", "fix an off-by-one in a boundary comparison while summing values above a threshold", True),
-    ("test_generator", "warm-sum-4", "fam-threshold", "write boundary tests for summing values above a threshold", False),
-    ("code_generator", "warm-cfg-1", "fam-config", "parse a configuration file into a dictionary", True),
-    ("debugger", "warm-cfg-2", "fam-config", "repair a crash when a configuration key is missing", False),
-    ("test_generator", "warm-cfg-3", "fam-config", "write tests for configuration parsing defaults", True),
+    (
+        "code_generator",
+        "warm-sum-1",
+        "fam-threshold",
+        "sum the values above a threshold with a loop and an accumulator",
+        True,
+    ),
+    (
+        "code_generator",
+        "warm-sum-2",
+        "fam-threshold",
+        "add up the numbers greater than a given limit",
+        True,
+    ),
+    (
+        "debugger",
+        "warm-sum-3",
+        "fam-threshold",
+        "fix an off-by-one in a boundary comparison while summing values above a threshold",
+        True,
+    ),
+    (
+        "test_generator",
+        "warm-sum-4",
+        "fam-threshold",
+        "write boundary tests for summing values above a threshold",
+        False,
+    ),
+    (
+        "code_generator",
+        "warm-cfg-1",
+        "fam-config",
+        "parse a configuration file into a dictionary",
+        True,
+    ),
+    (
+        "debugger",
+        "warm-cfg-2",
+        "fam-config",
+        "repair a crash when a configuration key is missing",
+        False,
+    ),
+    (
+        "test_generator",
+        "warm-cfg-3",
+        "fam-config",
+        "write tests for configuration parsing defaults",
+        True,
+    ),
 )
 
 
@@ -139,9 +181,7 @@ def run(args: argparse.Namespace) -> int:
             persist_directory=workdir, collection="smoke_episodes", store_version="smoke-v1"
         )
     else:
-        store = InMemoryEpisodeStore(
-            collection="smoke_episodes", store_version="smoke-v1"
-        )
+        store = InMemoryEpisodeStore(collection="smoke_episodes", store_version="smoke-v1")
 
     embedder = MiniLMEmbedder() if args.minilm else HashingEmbedder()
     config = MemoryConfig(
@@ -165,9 +205,7 @@ def run(args: argparse.Namespace) -> int:
     )
 
     # --- the frozen-store protocol: build, index, freeze -------------------
-    corpus = MemoryCorpus(
-        store=store, embedder=embedder, held_out_task_ids={held_out.task_id}
-    )
+    corpus = MemoryCorpus(store=store, embedder=embedder, held_out_task_ids={held_out.task_id})
     corpus.add(build_warmup_episodes())
     corpus.assert_holdout_clean()
     snapshot = corpus.freeze()
@@ -189,9 +227,7 @@ def run(args: argparse.Namespace) -> int:
     }
 
     for scope in RetrievalScope:
-        bundle = pipeline.context_for(
-            held_out, role=AgentRole.CODE_GENERATOR, scope=scope
-        )
+        bundle = pipeline.context_for(held_out, role=AgentRole.CODE_GENERATOR, scope=scope)
         result = bundle.retrieval
         report["conditions"].append(
             {
@@ -293,9 +329,7 @@ def render(report: dict, pipeline: MemoryPipeline, task: EvaluationTask) -> None
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--json", action="store_true", help="Print the raw record.")
-    parser.add_argument(
-        "--chroma", action="store_true", help="Use a persistent ChromaDB store."
-    )
+    parser.add_argument("--chroma", action="store_true", help="Use a persistent ChromaDB store.")
     parser.add_argument(
         "--minilm",
         action="store_true",
@@ -303,9 +337,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--top-k", type=int, default=3)
     parser.add_argument("--threshold", type=float, default=0.1)
-    parser.add_argument(
-        "--keep", action="store_true", help="Keep the Chroma directory afterwards."
-    )
+    parser.add_argument("--keep", action="store_true", help="Keep the Chroma directory afterwards.")
     return run(parser.parse_args(argv))
 
 

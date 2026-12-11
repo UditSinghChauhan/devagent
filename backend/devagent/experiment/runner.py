@@ -79,9 +79,7 @@ def infrastructure_failed(run: Optional[TestRunResult]) -> bool:
 
 #: Instruction added for a repair, so the debugger returns a whole module
 #: rather than a diff. Identical under every condition.
-REPAIR_INSTRUCTION = (
-    "Return the complete corrected module, not a patch or an explanation."
-)
+REPAIR_INSTRUCTION = "Return the complete corrected module, not a patch or an explanation."
 
 
 @dataclass
@@ -167,9 +165,7 @@ class ExperimentRunner:
         half-filled.
         """
         selected = [
-            item
-            for item in manifest.items
-            if not task_types or item.task_type in task_types
+            item for item in manifest.items if not task_types or item.task_type in task_types
         ]
         outcome = RunOutcome(started_at=time.time())
         first = True
@@ -221,9 +217,7 @@ class ExperimentRunner:
         try:
             request, bundle = self._build_request(item, scope)
         except Exception as exc:  # retrieval or leakage refused
-            return self._failure_row(
-                base, ItemStatus.INFRASTRUCTURE_FAILURE, exc, started
-            )
+            return self._failure_row(base, ItemStatus.INFRASTRUCTURE_FAILURE, exc, started)
 
         agent = self.agents.get(item.role)
         if agent is None:
@@ -238,9 +232,7 @@ class ExperimentRunner:
         try:
             response = agent.run(request)
         except LLMError as exc:
-            return self._failure_row(
-                base, ItemStatus.PROVIDER_FAILURE, exc, started, bundle=bundle
-            )
+            return self._failure_row(base, ItemStatus.PROVIDER_FAILURE, exc, started, bundle=bundle)
         except Exception as exc:  # pragma: no cover - defensive
             return self._failure_row(
                 base, ItemStatus.INFRASTRUCTURE_FAILURE, exc, started, bundle=bundle
@@ -341,9 +333,7 @@ class ExperimentRunner:
             evaluation = self.harness.evaluate_generation(
                 item.task, artifact, run_id=self.run_id, role=item.role
             )
-            row = self._generation_row(
-                base, evaluation, response, bundle, started, artifact
-            )
+            row = self._generation_row(base, evaluation, response, bundle, started, artifact)
             self._publish(item, response, evaluation, row, artifact)
             return row
 
@@ -379,11 +369,7 @@ class ExperimentRunner:
         infrastructure = infrastructure_failed(evaluation.test_run)
         return self._row(
             base,
-            status=(
-                ItemStatus.INFRASTRUCTURE_FAILURE
-                if infrastructure
-                else ItemStatus.COMPLETED
-            ),
+            status=(ItemStatus.INFRASTRUCTURE_FAILURE if infrastructure else ItemStatus.COMPLETED),
             success=evaluation.task_success and not infrastructure,
             response=response,
             bundle=bundle,
@@ -421,11 +407,7 @@ class ExperimentRunner:
         )
         return self._row(
             base,
-            status=(
-                ItemStatus.INFRASTRUCTURE_FAILURE
-                if infrastructure
-                else ItemStatus.COMPLETED
-            ),
+            status=(ItemStatus.INFRASTRUCTURE_FAILURE if infrastructure else ItemStatus.COMPLETED),
             success=evaluation.fixed_successfully and not infrastructure,
             response=response,
             bundle=bundle,
@@ -469,9 +451,7 @@ class ExperimentRunner:
         )
         total_tokens = None
         if response is not None and response.prompt_tokens is not None:
-            total_tokens = (response.prompt_tokens or 0) + (
-                response.completion_tokens or 0
-            )
+            total_tokens = (response.prompt_tokens or 0) + (response.completion_tokens or 0)
         return ItemResult(
             **base,
             status=status,

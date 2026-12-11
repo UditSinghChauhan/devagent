@@ -59,9 +59,7 @@ def format_match(match: RetrievalMatch, *, max_chars: int) -> str:
     return entry
 
 
-def build_memory_context(
-    result: RetrievalResult, config: MemoryConfig
-) -> Optional[list[str]]:
+def build_memory_context(result: RetrievalResult, config: MemoryConfig) -> Optional[list[str]]:
     """The ``memory_context`` for one retrieval, or ``None`` under S0.
 
     Returns ``None`` only when no retrieval was performed. An empty list means
@@ -72,6 +70,5 @@ def build_memory_context(
         return None
     limit = config.max_context_entries or len(result.matches)
     return [
-        format_match(match, max_chars=config.max_episode_chars)
-        for match in result.matches[:limit]
+        format_match(match, max_chars=config.max_episode_chars) for match in result.matches[:limit]
     ]

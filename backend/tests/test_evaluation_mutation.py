@@ -122,9 +122,7 @@ class TestDeterminism:
         assert [m.artifact.source for m in first] == [m.artifact.source for m in second]
 
     def test_ids_are_derived_from_content_not_from_time(self, artifact):
-        expected = build_mutation_id(
-            artifact.source_hash, "constant_perturbation", 2
-        )
+        expected = build_mutation_id(artifact.source_hash, "constant_perturbation", 2)
         mutant = apply_mutation(artifact, "constant_perturbation", 2)
 
         assert mutant.mutation_id == expected
@@ -154,9 +152,7 @@ class TestDeterminism:
         everything = generate_mutants(artifact)
         limited = generate_mutants(artifact, limit=3)
 
-        assert [m.mutation_id for m in limited] == [
-            m.mutation_id for m in everything[:3]
-        ]
+        assert [m.mutation_id for m in limited] == [m.mutation_id for m in everything[:3]]
 
 
 class TestMutantArtifacts:

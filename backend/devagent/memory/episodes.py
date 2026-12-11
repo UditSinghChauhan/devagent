@@ -138,9 +138,7 @@ def summarise_action(
     parts = [f"{role.value} produced"]
     if artifact is not None:
         lines = artifact.source.count("\n") + 1 if artifact.source else 0
-        parts.append(
-            f"{artifact.filename} ({lines} lines, {short_hash(artifact.source_hash, 8)})"
-        )
+        parts.append(f"{artifact.filename} ({lines} lines, {short_hash(artifact.source_hash, 8)})")
     else:
         parts.append("no artifact")
     if note:
@@ -160,8 +158,7 @@ def summarise_outcome(run: Optional[TestRunResult], *, max_chars: int = 300) -> 
     return _clip(
         f"tests {status}: {run.passed} passed, {run.failed} failed, "
         f"{run.errors} errors of {run.collected} collected "
-        f"in {run.duration_ms:.0f} ms"
-        + (" (timed out)" if run.timed_out else ""),
+        f"in {run.duration_ms:.0f} ms" + (" (timed out)" if run.timed_out else ""),
         max_chars,
     )
 
@@ -258,7 +255,11 @@ def episode_from_debugging(
     injected defect an episode is about without re-reading the artifact.
     """
     run = evaluation.after_run
-    note = "repair fixed the failure" if evaluation.fixed_successfully else "repair did not fix the failure"
+    note = (
+        "repair fixed the failure"
+        if evaluation.fixed_successfully
+        else "repair did not fix the failure"
+    )
     all_tags = list(tags)
     if evaluation.mutation_id:
         all_tags.append(f"mutation:{evaluation.mutation_id}")
@@ -288,6 +289,4 @@ def episode_from_debugging(
 
 def _with_derived_id(episode: Episode) -> Episode:
     """Replace the generated id with one derived from the episode's content."""
-    return episode.model_copy(
-        update={"episode_id": f"ep_{short_hash(episode.episode_hash, 16)}"}
-    )
+    return episode.model_copy(update={"episode_id": f"ep_{short_hash(episode.episode_hash, 16)}"})

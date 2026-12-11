@@ -56,9 +56,7 @@ def eq(expr: str, expected: str, *, setup: Sequence[str] = (), boundary: bool = 
     return Case(kind="eq", setup=tuple(setup), expr=expr, expected=expected, boundary=boundary)
 
 
-def raises(
-    exception: str, expr: str, *, setup: Sequence[str] = (), boundary: bool = False
-) -> Case:
+def raises(exception: str, expr: str, *, setup: Sequence[str] = (), boundary: bool = False) -> Case:
     return Case(
         kind="raises", setup=tuple(setup), expr=expr, exception=exception, boundary=boundary
     )
@@ -101,9 +99,7 @@ class ProblemV2:
         return render_test_v2(self.imports, self.hidden_cases, prefix="hidden")
 
 
-def render_test_v2(
-    imports: Sequence[str], cases: Sequence[Case], *, prefix: str
-) -> str:
+def render_test_v2(imports: Sequence[str], cases: Sequence[Case], *, prefix: str) -> str:
     """Render cases into a pytest module.
 
     One assertion per test function, so a failure names the case that broke
@@ -165,10 +161,7 @@ PROBLEMS_V2: tuple[ProblemV2, ...] = (
             "when a removal would take a level below zero."
         ),
         imports=["Ledger", "normalise_sku"],
-        starter=(
-            "def normalise_sku(sku):\n    ...\n\n\n"
-            "class Ledger:\n    ...\n"
-        ),
+        starter=("def normalise_sku(sku):\n    ...\n\n\nclass Ledger:\n    ...\n"),
         reference=(
             "def normalise_sku(sku):\n"
             "    return sku.strip().upper()\n"
@@ -602,7 +595,6 @@ PROBLEMS_V2: tuple[ProblemV2, ...] = (
             raises("ValueError", "schedule(3, 5, 4)"),
         ],
     ),
-
     # ======================= WARM-UP: debugging (6) ========================
     _p(
         problem_id="db2-warm-01",
@@ -992,7 +984,6 @@ PROBLEMS_V2: tuple[ProblemV2, ...] = (
             raises("ValueError", "TokenBucket(3, 1).allow(4)"),
         ],
     ),
-
     # =================== HELD OUT: code generation (12) ====================
     _p(
         problem_id="cg2-eval-01",
@@ -1064,7 +1055,11 @@ PROBLEMS_V2: tuple[ProblemV2, ...] = (
             eq(
                 "warehouse.level('a1')",
                 "4",
-                setup=["warehouse = Warehouse(10)", "warehouse.store('A1', 7)", "warehouse.take('a1', 3)"],
+                setup=[
+                    "warehouse = Warehouse(10)",
+                    "warehouse.store('A1', 7)",
+                    "warehouse.take('a1', 3)",
+                ],
             )
         ],
         hidden_cases=[
@@ -1079,7 +1074,11 @@ PROBLEMS_V2: tuple[ProblemV2, ...] = (
             eq(
                 "warehouse.spare_capacity()",
                 "{'A': 2, 'B': 6}",
-                setup=["warehouse = Warehouse(8)", "warehouse.store('a', 6)", "warehouse.store('b', 2)"],
+                setup=[
+                    "warehouse = Warehouse(8)",
+                    "warehouse.store('a', 6)",
+                    "warehouse.store('b', 2)",
+                ],
             ),
             raises("ValueError", "Warehouse(4).store('a', 5)"),
             raises("ValueError", "Warehouse(4).take('a', 1)"),
@@ -1194,7 +1193,7 @@ PROBLEMS_V2: tuple[ProblemV2, ...] = (
         starter="def coerce(value):\n    ...\n\n\ndef parse_query(text):\n    ...\n",
         reference=(
             "def coerce(value):\n"
-            '    lowered = value.lower()\n'
+            "    lowered = value.lower()\n"
             '    if lowered == "true":\n'
             "        return True\n"
             '    if lowered == "false":\n'
@@ -1419,7 +1418,11 @@ PROBLEMS_V2: tuple[ProblemV2, ...] = (
             eq(
                 "calendar.free_between(0, 5)",
                 "['a']",
-                setup=["calendar = Calendar()", "calendar.book('a', 1, 4)", "calendar.book('b', 6, 9)"],
+                setup=[
+                    "calendar = Calendar()",
+                    "calendar.book('a', 1, 4)",
+                    "calendar.book('b', 6, 9)",
+                ],
             ),
             eq(
                 "calendar.book('b', 4, 6)",
@@ -1604,8 +1607,7 @@ PROBLEMS_V2: tuple[ProblemV2, ...] = (
         ),
         imports=["neighbours_of", "hops"],
         starter=(
-            "def neighbours_of(graph, node):\n    ...\n\n\n"
-            "def hops(graph, start, goal):\n    ...\n"
+            "def neighbours_of(graph, node):\n    ...\n\n\ndef hops(graph, start, goal):\n    ...\n"
         ),
         reference=(
             "def neighbours_of(graph, node):\n"
@@ -1743,8 +1745,7 @@ PROBLEMS_V2: tuple[ProblemV2, ...] = (
         ),
         imports=["parse_line", "summarise"],
         starter=(
-            "def parse_line(line):\n    ...\n\n\n"
-            "def summarise(lines, minimum_level):\n    ...\n"
+            "def parse_line(line):\n    ...\n\n\ndef summarise(lines, minimum_level):\n    ...\n"
         ),
         reference=(
             'LEVELS = ["DEBUG", "INFO", "WARNING", "ERROR"]\n'
@@ -1979,7 +1980,6 @@ PROBLEMS_V2: tuple[ProblemV2, ...] = (
             raises("ValueError", "load_balance({})"),
         ],
     ),
-
     # ====================== HELD OUT: debugging (12) =======================
     _p(
         problem_id="db2-eval-01",

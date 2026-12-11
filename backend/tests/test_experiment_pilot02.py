@@ -55,9 +55,7 @@ def row(item_id, scope, *, ids=(), success=True, status=ItemStatus.COMPLETED, **
 
 class TestQuotaPreflight:
     def test_it_counts_one_call_per_item_per_condition(self):
-        estimate = estimate_calls(
-            evaluation_items=24, conditions=CONDITIONS, warmup_items=12
-        )
+        estimate = estimate_calls(evaluation_items=24, conditions=CONDITIONS, warmup_items=12)
 
         assert estimate.evaluation_calls == 24 * 3 * CALLS_PER_ITEM
         assert estimate.warmup_calls == 12
@@ -70,9 +68,7 @@ class TestQuotaPreflight:
 
     def test_a_plan_over_budget_is_refused_before_any_call(self):
         with pytest.raises(QuotaExceededError) as excinfo:
-            estimate_calls(
-                evaluation_items=24, conditions=CONDITIONS, warmup_items=12, budget=50
-            )
+            estimate_calls(evaluation_items=24, conditions=CONDITIONS, warmup_items=12, budget=50)
 
         assert excinfo.value.estimate.total == 84
         assert excinfo.value.budget == 50
