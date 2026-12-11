@@ -145,7 +145,16 @@ class AnthropicProvider:
 
         Split out from :meth:`complete` so the offline suite can assert on the
         exact wire payload without touching the network.
+
+        Tools and multi-turn history are not implemented for this adapter, so
+        such a request is refused rather than silently sent as a plain prompt.
         """
+        if request.tools or request.history:
+            raise InvalidRequestError(
+                "the Anthropic adapter does not support tools or conversation history",
+                provider=PROVIDER_NAME,
+                model_name=request.model_name,
+            )
         payload: dict[str, Any] = {
             "model": request.model_name,
             "max_tokens": request.max_tokens,

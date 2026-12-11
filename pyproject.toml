@@ -13,10 +13,10 @@ dependencies = [
     "pydantic>=2.6,<3",
     "pydantic-settings>=2.2,<3",
     "python-dotenv>=1.0",
-    # Official SDK for the PRIMARY provider (Gemini). Imported lazily and only
-    # inside devagent/llm/providers/gemini.py, so the package still imports
-    # (and the offline suite still runs) if it is absent.
-    "google-genai>=1.0",
+    # HTTP client for the PRIMARY provider (Gemini), which is called through
+    # its generateContent REST endpoint so response parts -- thought signatures
+    # included -- are kept byte-for-byte (see docs/DECISIONS.md, 2026-12-11).
+    "httpx>=0.27,<1",
 ]
 
 [project.optional-dependencies]

@@ -1,8 +1,9 @@
-"""Gemini adapter -- DevAgent's primary provider.
+"""Gemini adapter -- DevAgent's primary provider (generateContent REST).
 
-Every test injects a stand-in client, so no request leaves the process. The
-autouse fixtures in ``conftest.py`` additionally raise on socket creation and
-strip ``GEMINI_API_KEY`` / ``GOOGLE_API_KEY`` from the environment.
+Every test serves responses through ``httpx.MockTransport`` (see
+``fakes.GeminiTransport``), so no request leaves the process. The autouse
+fixtures in ``conftest.py`` additionally raise on socket creation and strip
+``GEMINI_API_KEY`` / ``GOOGLE_API_KEY`` from the environment.
 """
 
 from __future__ import annotations
@@ -10,11 +11,13 @@ from __future__ import annotations
 import io
 import json
 
+import httpx
 import pytest
-from fakes import FakeGeminiError, FakeGeminiUsage, FakeInteraction, RecordingSleep
+from fakes import GeminiTransport, RecordingSleep, gemini_body, gemini_error
 
 from devagent.llm.errors import (
     AuthenticationError,
+    InfrastructureError,
     InvalidRequestError,
     ModelNotFoundError,
     ProviderConnectionError,
@@ -28,33 +31,15 @@ from devagent.llm.errors import (
 from devagent.llm.gateway import LLMGateway
 from devagent.llm.providers import available_providers, create_provider
 from devagent.llm.providers.gemini import (
+    DEFAULT_BASE_URL,
     RECOMMENDED_TEMPERATURE,
     GeminiProvider,
 )
 from devagent.llm.retry import RetryPolicy
 from devagent.logging_setup import configure_logging
-from devagent.schemas import LLMRequest
+from devagent.schemas import ConversationTurn, LLMRequest, ToolResult, ToolSpec
 
 SECRET = "AIzaSy-fake-gemini-key-not-a-real-credential-000"
-
-
-class StubInteractions:
-    """Stands in for ``client.interactions``; records the payload it received."""
-
-    def __init__(self, result=None):
-        self.result = result if result is not None else FakeInteraction()
-        self.payloads: list[dict] = []
-
-    def create(self, **payload):
-        self.payloads.append(payload)
-        if isinstance(self.result, BaseException):
-            raise self.result
-        return self.result
-
-
-class StubClient:
-    def __init__(self, result=None):
-        self.interactions = StubInteractions(result)
 
 
 def request(**overrides) -> LLMRequest:
@@ -73,28 +58,9 @@ def request(**overrides) -> LLMRequest:
     return LLMRequest(**fields)
 
 
-def provider(result=None, **kwargs) -> tuple[GeminiProvider, StubClient]:
-    client = StubClient(result)
-    return GeminiProvider(api_key="test-key", client=client, **kwargs), client
-
-
-def api_error(code: int, status: str, *, retry_delay: str | None = None):
-    """Build a real ``google.genai`` API error, offline."""
-    from google.genai import errors
-
-    details: list[dict] = []
-    if retry_delay is not None:
-        details.append(
-            {
-                "@type": "type.googleapis.com/google.rpc.RetryInfo",
-                "retryDelay": retry_delay,
-            }
-        )
-    payload = {"error": {"message": f"{status} happened", "status": status}}
-    if details:
-        payload["error"]["details"] = details
-    cls = errors.ClientError if code < 500 else errors.ServerError
-    return cls(code, payload)
+def provider(*steps, api_key: str = "test-key", **kwargs) -> tuple[GeminiProvider, GeminiTransport]:
+    transport = GeminiTransport(*steps)
+    return GeminiProvider(api_key=api_key, client=transport.client(), **kwargs), transport
 
 
 # ---------------------------------------------------------------------------
@@ -102,77 +68,102 @@ def api_error(code: int, status: str, *, retry_delay: str | None = None):
 
 class TestRequestConstruction:
     def test_core_fields_are_sent(self):
-        adapter, client = provider()
+        adapter, transport = provider()
 
         adapter.complete(request())
 
-        payload = client.interactions.payloads[0]
-        assert payload["model"] == "gemini-3.8-flash"
-        assert payload["input"] == "hello"
-        assert payload["generation_config"]["max_output_tokens"] == 512
+        sent = transport.requests[0]
+        payload = transport.payloads[0]
+        assert sent.method == "POST"
+        assert sent.url.path == "/v1beta/models/gemini-3.8-flash:generateContent"
+        assert payload["contents"] == [{"role": "user", "parts": [{"text": "hello"}]}]
+        assert payload["generationConfig"]["maxOutputTokens"] == 512
+
+    def test_a_models_prefix_is_not_doubled(self):
+        adapter, transport = provider()
+
+        adapter.complete(request(model_name="models/gemini-3.8-flash"))
+
+        assert transport.requests[0].url.path == "/v1beta/models/gemini-3.8-flash:generateContent"
 
     def test_system_instruction_is_omitted_when_empty(self):
-        adapter, client = provider()
+        adapter, transport = provider()
 
         adapter.complete(request(system=""))
 
-        assert "system_instruction" not in client.interactions.payloads[0]
+        assert "systemInstruction" not in transport.payloads[0]
 
     def test_system_instruction_is_sent_when_present(self):
-        adapter, client = provider()
+        adapter, transport = provider()
 
         adapter.complete(request(system="be terse"))
 
-        assert client.interactions.payloads[0]["system_instruction"] == "be terse"
+        assert transport.payloads[0]["systemInstruction"] == {"parts": [{"text": "be terse"}]}
 
     def test_stop_sequences_are_forwarded(self):
-        adapter, client = provider()
+        adapter, transport = provider()
 
         adapter.complete(request(stop_sequences=["END"]))
 
-        assert client.interactions.payloads[0]["generation_config"]["stop_sequences"] == ["END"]
+        assert transport.payloads[0]["generationConfig"]["stopSequences"] == ["END"]
 
     def test_prompt_is_sent_verbatim(self):
-        adapter, client = provider()
+        adapter, transport = provider()
         prompt = "def f():\n    return 1\n"
 
         adapter.complete(request(prompt=prompt))
 
-        assert client.interactions.payloads[0]["input"] == prompt
+        assert transport.payloads[0]["contents"][0]["parts"][0]["text"] == prompt
 
     def test_timeout_is_passed_in_seconds(self):
-        """The per-request argument is seconds; HttpOptions.timeout is millis."""
-        adapter, client = provider(timeout_seconds=7.5)
+        adapter, transport = provider(timeout_seconds=7.5)
 
         adapter.complete(request())
 
-        assert client.interactions.payloads[0]["timeout"] == 7.5
+        timeouts = transport.requests[0].extensions["timeout"]
+        assert set(timeouts.values()) == {7.5}
+
+    def test_key_travels_in_a_header_never_in_the_url(self):
+        adapter, transport = provider(api_key=SECRET)
+
+        adapter.complete(request())
+
+        sent = transport.requests[0]
+        assert sent.headers["x-goog-api-key"] == SECRET
+        assert SECRET not in str(sent.url)
+
+    def test_no_tools_key_for_a_plain_request(self):
+        adapter, transport = provider()
+
+        adapter.complete(request())
+
+        assert "tools" not in transport.payloads[0]
 
 
 class TestTemperature:
     def test_requested_temperature_is_sent_unchanged(self):
-        adapter, client = provider()
+        adapter, transport = provider()
 
         adapter.complete(request(temperature=0.2))
 
-        assert client.interactions.payloads[0]["generation_config"]["temperature"] == 0.2
+        assert transport.payloads[0]["generationConfig"]["temperature"] == 0.2
 
     def test_temperature_is_never_clamped_to_the_recommendation(self):
         """An experiment parameter must not be silently mutated."""
-        adapter, client = provider()
+        adapter, transport = provider()
 
         response = adapter.complete(request(temperature=0.0))
 
-        assert client.interactions.payloads[0]["generation_config"]["temperature"] == 0.0
+        assert transport.payloads[0]["generationConfig"]["temperature"] == 0.0
         assert response.metadata["temperature_requested"] == 0.0
         assert response.metadata["temperature_applied"] is True
 
     def test_omitted_temperature_is_not_sent(self):
-        adapter, client = provider()
+        adapter, transport = provider()
 
         response = adapter.complete(request(temperature=None))
 
-        assert "temperature" not in client.interactions.payloads[0]["generation_config"]
+        assert "temperature" not in transport.payloads[0]["generationConfig"]
         assert response.metadata["temperature_applied"] is False
 
     def test_advisory_when_below_the_gemini_3_recommendation(self):
@@ -198,10 +189,12 @@ class TestTemperature:
 
         assert "provider_advisory" not in response.metadata
 
-    def test_capabilities_report_temperature_support(self):
+    def test_capabilities_report_temperature_and_tool_support(self):
         adapter, _ = provider()
 
-        assert adapter.capabilities("gemini-3.8-flash").supports_temperature is True
+        capabilities = adapter.capabilities("gemini-3.8-flash")
+        assert capabilities.supports_temperature is True
+        assert capabilities.supports_tools is True
 
     def test_advisory_helper_returns_none_when_nothing_to_say(self):
         adapter, _ = provider()
@@ -211,41 +204,62 @@ class TestTemperature:
 
 
 class TestResponseNormalisation:
-    def test_output_text_becomes_the_response_text(self):
-        adapter, _ = provider(FakeInteraction(output_text="the answer"))
+    def test_part_text_becomes_the_response_text(self):
+        adapter, _ = provider(gemini_body(text="the answer"))
 
         assert adapter.complete(request()).text == "the answer"
 
-    def test_absent_output_text_becomes_an_empty_string(self):
-        adapter, _ = provider(FakeInteraction(output_text=None))
+    def test_text_parts_are_concatenated_in_order(self):
+        adapter, _ = provider(gemini_body(parts=[{"text": "a"}, {"text": "b"}]))
+
+        assert adapter.complete(request()).text == "ab"
+
+    def test_thought_summaries_are_not_answer_text(self):
+        parts = [{"text": "thinking...", "thought": True}, {"text": "answer"}]
+        adapter, _ = provider(gemini_body(parts=parts))
+
+        assert adapter.complete(request()).text == "answer"
+
+    def test_absent_parts_become_an_empty_string(self):
+        adapter, _ = provider(gemini_body(text=None))
 
         assert adapter.complete(request()).text == ""
 
-    def test_status_becomes_the_stop_reason(self):
-        adapter, _ = provider(FakeInteraction(status="incomplete"))
+    def test_finish_reason_becomes_the_stop_reason(self):
+        adapter, _ = provider(gemini_body(finish_reason="MAX_TOKENS"))
 
-        assert adapter.complete(request()).stop_reason == "incomplete"
+        response = adapter.complete(request())
+        assert response.stop_reason == "max_tokens"
+        assert response.metadata["provider_finish_reason"] == "MAX_TOKENS"
 
-    @pytest.mark.parametrize("status", ["completed", "incomplete", "budget_exceeded", "cancelled"])
-    def test_terminal_statuses_are_returned_not_raised(self, status):
-        adapter, _ = provider(FakeInteraction(status=status))
+    @pytest.mark.parametrize("reason", ["SAFETY", "RECITATION", "PROHIBITED_CONTENT"])
+    def test_safety_finishes_are_refusals(self, reason):
+        adapter, _ = provider(gemini_body(text=None, finish_reason=reason))
 
-        assert adapter.complete(request()).stop_reason == status
+        assert adapter.complete(request()).is_refusal is True
 
-    def test_failed_status_raises_rather_than_returning_empty_text(self):
-        """HTTP 200 with status='failed' is a provider fault, not a completion."""
-        adapter, _ = provider(
-            FakeInteraction(status="failed", errors=[FakeGeminiError("500", "upstream died")])
-        )
+    def test_a_blocked_prompt_is_returned_as_a_refusal(self):
+        body = {"promptFeedback": {"blockReason": "SAFETY"}, "modelVersion": "m-1"}
+        adapter, _ = provider(body)
+
+        response = adapter.complete(request())
+
+        assert response.is_refusal is True
+        assert response.text == ""
+        assert response.metadata["provider_block_reason"] == "SAFETY"
+        assert response.reported_model == "m-1"
+
+    def test_no_candidates_and_no_block_reason_raises(self):
+        """An empty success body is a provider fault, not a completion."""
+        adapter, _ = provider({"modelVersion": "m-1"})
 
         with pytest.raises(ProviderError) as excinfo:
             adapter.complete(request())
 
-        assert "failed" in str(excinfo.value)
-        assert "upstream died" in str(excinfo.value)
+        assert excinfo.value.retryable is True
 
-    def test_in_progress_status_raises(self):
-        adapter, _ = provider(FakeInteraction(status="in_progress"))
+    def test_non_json_success_body_raises(self):
+        adapter, _ = provider(httpx.Response(200, text="<html>proxy</html>"))
 
         with pytest.raises(ProviderError):
             adapter.complete(request())
@@ -259,56 +273,60 @@ class TestResponseNormalisation:
         assert response.model_name == "gemini-3.8-flash"
         assert response.model_snapshot == "gemini-3.8-flash"
 
-    def test_interaction_id_is_recorded(self):
-        adapter, _ = provider(FakeInteraction(interaction_id="int_abc"))
+    def test_response_id_is_recorded(self):
+        adapter, _ = provider(gemini_body(response_id="resp_abc"))
 
-        assert adapter.complete(request()).metadata["provider_interaction_id"] == "int_abc"
+        assert adapter.complete(request()).metadata["provider_response_id"] == "resp_abc"
 
     def test_latency_is_measured(self):
         adapter, _ = provider()
 
         assert adapter.complete(request()).latency_ms >= 0.0
 
+    def test_a_plain_response_carries_its_parts(self):
+        adapter, _ = provider(gemini_body(text="x"))
+
+        response = adapter.complete(request())
+
+        assert response.parts == [{"text": "x"}]
+        assert response.tool_calls == []
+
 
 class TestReportedModel:
-    def test_reported_model_is_preserved(self):
-        adapter, _ = provider(FakeInteraction(model="gemini-3.8-flash"))
+    def test_model_version_is_preserved(self):
+        adapter, _ = provider(gemini_body(model_version="gemini-3.8-flash"))
 
         assert adapter.complete(request()).reported_model == "gemini-3.8-flash"
 
-    def test_reported_model_may_differ_from_the_requested_alias(self):
+    def test_model_version_may_differ_from_the_requested_alias(self):
         """Reproducibility: record what actually served the request."""
-        adapter, _ = provider(FakeInteraction(model="gemini-3.8-flash-001"))
+        adapter, _ = provider(gemini_body(model_version="gemini-3.8-flash-001"))
 
         response = adapter.complete(request(model_name="gemini-3.8-flash"))
 
         assert response.model_name == "gemini-3.8-flash"
         assert response.reported_model == "gemini-3.8-flash-001"
 
-    def test_absent_reported_model_is_none(self):
-        adapter, _ = provider(FakeInteraction(model=None))
+    def test_absent_model_version_is_none(self):
+        adapter, _ = provider(gemini_body(model_version=None))
 
         assert adapter.complete(request()).reported_model is None
 
-    def test_non_string_reported_model_is_coerced(self):
-        class ModelEnum:
-            def __str__(self):
-                return "gemini-3.8-flash"
+    def test_non_string_model_version_is_coerced(self):
+        adapter, _ = provider(gemini_body(model_version=3))
 
-        adapter, _ = provider(FakeInteraction(model=ModelEnum()))
-
-        assert adapter.complete(request()).reported_model == "gemini-3.8-flash"
+        assert adapter.complete(request()).reported_model == "3"
 
 
 class TestTokenUsageNormalisation:
     def test_reported_usage_is_normalised(self):
-        usage = FakeGeminiUsage(
-            total_input_tokens=120,
-            total_output_tokens=45,
-            total_cached_tokens=10,
-            total_tokens=175,
-        )
-        adapter, _ = provider(FakeInteraction(usage=usage))
+        usage = {
+            "promptTokenCount": 120,
+            "candidatesTokenCount": 45,
+            "cachedContentTokenCount": 10,
+            "totalTokenCount": 175,
+        }
+        adapter, _ = provider(gemini_body(usage=usage))
 
         result = adapter.complete(request()).usage
         assert result.input_tokens == 120
@@ -317,7 +335,7 @@ class TestTokenUsageNormalisation:
         assert result.total_tokens == 165  # input + output, per the shared contract
 
     def test_absent_usage_is_not_invented(self):
-        adapter, _ = provider(FakeInteraction(usage=None))
+        adapter, _ = provider(gemini_body(usage=None))
 
         result = adapter.complete(request()).usage
         assert result.is_reported is False
@@ -326,32 +344,33 @@ class TestTokenUsageNormalisation:
         assert result.total_tokens is None
 
     def test_partial_usage_leaves_missing_fields_none(self):
-        adapter, _ = provider(FakeInteraction(usage=FakeGeminiUsage(total_input_tokens=7)))
+        adapter, _ = provider(gemini_body(usage={"promptTokenCount": 7}))
 
         result = adapter.complete(request()).usage
         assert result.input_tokens == 7
         assert result.output_tokens is None
         assert result.total_tokens is None
 
-    def test_non_integer_counts_are_ignored_rather_than_coerced(self):
-        adapter, _ = provider(FakeInteraction(usage=FakeGeminiUsage(total_input_tokens="lots")))
+    @pytest.mark.parametrize("bad", ["lots", 1.5, True])
+    def test_non_integer_counts_are_ignored_rather_than_coerced(self, bad):
+        adapter, _ = provider(gemini_body(usage={"promptTokenCount": bad}))
 
         assert adapter.complete(request()).usage.input_tokens is None
 
     def test_cache_creation_is_none_gemini_does_not_report_it(self):
-        adapter, _ = provider(FakeInteraction(usage=FakeGeminiUsage(total_cached_tokens=5)))
+        adapter, _ = provider(gemini_body(usage={"cachedContentTokenCount": 5}))
 
         assert adapter.complete(request()).usage.cache_creation_input_tokens is None
 
     def test_gemini_only_counts_go_to_metadata_not_into_shared_fields(self):
-        usage = FakeGeminiUsage(
-            total_input_tokens=100,
-            total_output_tokens=20,
-            total_thought_tokens=300,
-            total_tool_use_tokens=5,
-            total_tokens=425,
-        )
-        adapter, _ = provider(FakeInteraction(usage=usage))
+        usage = {
+            "promptTokenCount": 100,
+            "candidatesTokenCount": 20,
+            "thoughtsTokenCount": 300,
+            "toolUsePromptTokenCount": 5,
+            "totalTokenCount": 425,
+        }
+        adapter, _ = provider(gemini_body(usage=usage))
 
         response = adapter.complete(request())
 
@@ -362,9 +381,8 @@ class TestTokenUsageNormalisation:
         assert response.metadata["provider_total_tokens"] == 425
 
     def test_no_metadata_keys_when_gemini_reports_no_extras(self):
-        adapter, _ = provider(
-            FakeInteraction(usage=FakeGeminiUsage(total_input_tokens=1, total_output_tokens=1))
-        )
+        usage = {"promptTokenCount": 1, "candidatesTokenCount": 1}
+        adapter, _ = provider(gemini_body(usage=usage))
 
         response = adapter.complete(request())
 
@@ -388,7 +406,7 @@ class TestErrorMapping:
         ],
     )
     def test_api_errors_map_to_the_taxonomy(self, code, status, expected, retryable, fallback):
-        adapter, _ = provider(api_error(code, status))
+        adapter, _ = provider(gemini_error(code, status))
 
         with pytest.raises(expected) as excinfo:
             adapter.complete(request())
@@ -399,8 +417,15 @@ class TestErrorMapping:
         assert excinfo.value.model_name == "gemini-3.8-flash"
         assert excinfo.value.status_code == code
 
+    @pytest.mark.parametrize("code", [429, 500, 503, 504])
+    def test_transient_errors_are_infrastructure(self, code):
+        adapter, _ = provider(gemini_error(code, "X"))
+
+        with pytest.raises(InfrastructureError):
+            adapter.complete(request())
+
     def test_retry_after_is_read_from_google_rpc_retryinfo(self):
-        adapter, _ = provider(api_error(429, "RESOURCE_EXHAUSTED", retry_delay="23s"))
+        adapter, _ = provider(gemini_error(429, "RESOURCE_EXHAUSTED", retry_delay="23s"))
 
         with pytest.raises(RateLimitError) as excinfo:
             adapter.complete(request())
@@ -408,7 +433,7 @@ class TestErrorMapping:
         assert excinfo.value.retry_after_seconds == 23.0
 
     def test_fractional_retry_delay_is_parsed(self):
-        adapter, _ = provider(api_error(429, "RESOURCE_EXHAUSTED", retry_delay="1.5s"))
+        adapter, _ = provider(gemini_error(429, "RESOURCE_EXHAUSTED", retry_delay="1.5s"))
 
         with pytest.raises(RateLimitError) as excinfo:
             adapter.complete(request())
@@ -416,12 +441,37 @@ class TestErrorMapping:
         assert excinfo.value.retry_after_seconds == 1.5
 
     def test_missing_retry_info_leaves_retry_after_unset(self):
-        adapter, _ = provider(api_error(429, "RESOURCE_EXHAUSTED"))
+        adapter, _ = provider(gemini_error(429, "RESOURCE_EXHAUSTED"))
 
         with pytest.raises(RateLimitError) as excinfo:
             adapter.complete(request())
 
         assert excinfo.value.retry_after_seconds is None
+
+    def test_non_json_error_body_still_maps_by_status(self):
+        adapter, _ = provider(httpx.Response(502, text="<html>bad gateway</html>"))
+
+        with pytest.raises(TransientProviderError) as excinfo:
+            adapter.complete(request())
+
+        assert excinfo.value.status_code == 502
+
+    @pytest.mark.parametrize(
+        ("exc", "expected"),
+        [
+            (httpx.ConnectTimeout("t"), ProviderTimeoutError),
+            (httpx.ReadTimeout("t"), ProviderTimeoutError),
+            (httpx.ConnectError("c"), ProviderConnectionError),
+            (httpx.RemoteProtocolError("p"), ProviderConnectionError),
+        ],
+    )
+    def test_httpx_transport_failures_map_to_the_taxonomy(self, exc, expected):
+        adapter, _ = provider(exc)
+
+        with pytest.raises(expected) as excinfo:
+            adapter.complete(request())
+
+        assert excinfo.value.retryable is True
 
     @pytest.mark.parametrize(
         ("exc_name", "expected"),
@@ -433,7 +483,7 @@ class TestErrorMapping:
         ],
     )
     def test_transport_failures_map_by_exception_name(self, exc_name, expected):
-        """The SDK vendors more than one httpx distribution, so match by name."""
+        """A wrapped or vendored transport exception is still classified."""
         exc = type(exc_name, (Exception,), {})("transport failed")
         adapter, _ = provider(exc)
 
@@ -457,12 +507,150 @@ class TestErrorMapping:
         assert excinfo.value.retryable is True
 
     def test_error_carries_a_stable_type_name(self):
-        adapter, _ = provider(api_error(401, "UNAUTHENTICATED"))
+        adapter, _ = provider(gemini_error(401, "UNAUTHENTICATED"))
 
         with pytest.raises(AuthenticationError) as excinfo:
             adapter.complete(request())
 
         assert excinfo.value.error_type == "AuthenticationError"
+
+
+class TestToolCalling:
+    ADD = ToolSpec(
+        name="add",
+        description="Add two integers.",
+        parameters={
+            "type": "object",
+            "properties": {"a": {"type": "integer"}, "b": {"type": "integer"}},
+            "required": ["a", "b"],
+        },
+    )
+    #: Shaped like a real Gemini 3 function-call turn: the signature rides on
+    #: the functionCall part, and a thought part precedes it.
+    CALL_PARTS = [
+        {"text": "Let me add.", "thought": True, "thoughtSignature": "c2lnLXRob3VnaHQ="},
+        {
+            "functionCall": {"name": "add", "args": {"a": 2, "b": 3}, "id": "call_1"},
+            "thoughtSignature": "c2lnLWNhbGwtMDAx/+==",
+        },
+    ]
+
+    def test_tools_are_sent_as_function_declarations(self):
+        adapter, transport = provider()
+
+        adapter.complete(request(tools=[self.ADD, ToolSpec(name="noop")]))
+
+        assert transport.payloads[0]["tools"] == [
+            {
+                "functionDeclarations": [
+                    {
+                        "name": "add",
+                        "description": "Add two integers.",
+                        "parameters": self.ADD.parameters,
+                    },
+                    {"name": "noop"},
+                ]
+            }
+        ]
+
+    def test_function_calls_are_returned_as_tool_calls(self):
+        adapter, _ = provider(gemini_body(parts=self.CALL_PARTS))
+
+        response = adapter.complete(request(tools=[self.ADD]))
+
+        assert [(c.name, c.arguments, c.call_id) for c in response.tool_calls] == [
+            ("add", {"a": 2, "b": 3}, "call_1")
+        ]
+        assert response.metadata["provider_thought_signatures"] == 2
+        assert response.text == ""  # the thought part is not answer text
+
+    def test_response_parts_are_kept_exactly_as_returned(self):
+        adapter, _ = provider(gemini_body(parts=self.CALL_PARTS))
+
+        response = adapter.complete(request(tools=[self.ADD]))
+
+        # Order-, key-order- and value-exact: a dropped, reordered or
+        # rewritten part (or signature) fails this comparison.
+        assert json.dumps(response.parts) == json.dumps(self.CALL_PARTS)
+
+    def test_model_turn_parts_are_sent_back_unchanged(self):
+        """Regression lock: fails if any part is dropped, reordered or altered."""
+        first, _ = provider(gemini_body(parts=self.CALL_PARTS))
+        turn_one = first.complete(request(tools=[self.ADD]))
+        adapter, transport = provider()
+        history = [
+            turn_one.as_turn(),
+            ConversationTurn(
+                role="tool",
+                tool_results=[ToolResult(name="add", response={"result": 5}, call_id="call_1")],
+            ),
+        ]
+
+        adapter.complete(request(tools=[self.ADD], history=history))
+
+        contents = transport.payloads[0]["contents"]
+        assert [c["role"] for c in contents] == ["user", "model", "user"]
+        assert json.dumps(contents[1]["parts"]) == json.dumps(self.CALL_PARTS)
+        assert contents[2]["parts"] == [
+            {"functionResponse": {"name": "add", "response": {"result": 5}, "id": "call_1"}}
+        ]
+
+    def test_a_tool_result_without_an_id_omits_it(self):
+        adapter, transport = provider()
+        turn = ConversationTurn(role="tool", tool_results=[ToolResult(name="add", response={})])
+
+        adapter.complete(request(history=[turn]))
+
+        assert transport.payloads[0]["contents"][1]["parts"] == [
+            {"functionResponse": {"name": "add", "response": {}}}
+        ]
+
+    def test_a_user_turn_in_history_is_sent_as_text(self):
+        adapter, transport = provider()
+
+        adapter.complete(request(history=[ConversationTurn(role="user", text="and then?")]))
+
+        assert transport.payloads[0]["contents"][1] == {
+            "role": "user",
+            "parts": [{"text": "and then?"}],
+        }
+
+    def test_another_providers_model_turn_is_refused(self):
+        adapter, transport = provider()
+        foreign = ConversationTurn(role="model", raw_parts=[{"text": "x"}], provider="anthropic")
+
+        with pytest.raises(InvalidRequestError):
+            adapter.complete(request(history=[foreign]))
+
+        assert transport.requests == []
+
+    def test_malformed_function_calls_are_skipped(self):
+        parts = [{"functionCall": {"args": {}}}, {"functionCall": {"name": "f", "args": "x"}}]
+        adapter, _ = provider(gemini_body(parts=parts))
+
+        calls = adapter.complete(request()).tool_calls
+
+        assert [(c.name, c.arguments, c.call_id) for c in calls] == [("f", {}, None)]
+
+
+class TestListModels:
+    def test_pages_are_followed(self):
+        adapter, transport = provider(
+            {"models": [{"name": "models/a"}], "nextPageToken": "p2"},
+            {"models": [{"name": "models/b"}]},
+        )
+
+        models = adapter.list_models()
+
+        assert [m["name"] for m in models] == ["models/a", "models/b"]
+        assert transport.requests[0].method == "GET"
+        assert transport.requests[1].url.params["pageToken"] == "p2"
+
+    def test_errors_map_to_the_taxonomy(self):
+        adapter, _ = provider(gemini_error(403, "PERMISSION_DENIED"))
+
+        with pytest.raises(AuthenticationError):
+            adapter.list_models()
 
 
 class TestRetryClassificationThroughTheGateway:
@@ -480,40 +668,51 @@ class TestRetryClassificationThroughTheGateway:
         )
 
     def test_rate_limit_is_retried(self, make_settings):
-        client = StubClient(api_error(429, "RESOURCE_EXHAUSTED"))
-        adapter = GeminiProvider(api_key="k", client=client)
+        adapter, transport = provider(gemini_error(429, "RESOURCE_EXHAUSTED"))
         gateway, sleeper = self.gateway(make_settings, adapter, DEVAGENT_MAX_RETRIES=2)
 
-        with pytest.raises(RateLimitError):
+        with pytest.raises(RateLimitError) as excinfo:
             gateway.complete("x", use_cache=False)
 
-        assert len(client.interactions.payloads) == 3
+        assert len(transport.requests) == 3
         assert len(sleeper.delays) == 2
+        assert excinfo.value.retries_exhausted is True
+        assert isinstance(excinfo.value, InfrastructureError)
+
+    def test_overload_that_outlives_retries_is_infrastructure(self, make_settings):
+        adapter, transport = provider(gemini_error(503, "UNAVAILABLE"))
+        gateway, _ = self.gateway(make_settings, adapter, DEVAGENT_MAX_RETRIES=1)
+
+        with pytest.raises(InfrastructureError) as excinfo:
+            gateway.complete("x", use_cache=False)
+
+        assert isinstance(excinfo.value, ProviderOverloadedError)
+        assert excinfo.value.retries_exhausted is True
+        assert len(transport.requests) == 2
 
     def test_invalid_argument_is_not_retried(self, make_settings):
-        client = StubClient(api_error(400, "INVALID_ARGUMENT"))
-        adapter = GeminiProvider(api_key="k", client=client)
+        adapter, transport = provider(gemini_error(400, "INVALID_ARGUMENT"))
         gateway, sleeper = self.gateway(make_settings, adapter, DEVAGENT_MAX_RETRIES=3)
 
-        with pytest.raises(InvalidRequestError):
+        with pytest.raises(InvalidRequestError) as excinfo:
             gateway.complete("x", use_cache=False)
 
-        assert len(client.interactions.payloads) == 1
+        assert len(transport.requests) == 1
         assert sleeper.delays == []
+        assert excinfo.value.retries_exhausted is False
+        assert not isinstance(excinfo.value, InfrastructureError)
 
     def test_authentication_failure_is_not_retried(self, make_settings):
-        client = StubClient(api_error(403, "PERMISSION_DENIED"))
-        adapter = GeminiProvider(api_key="k", client=client)
+        adapter, transport = provider(gemini_error(403, "PERMISSION_DENIED"))
         gateway, _ = self.gateway(make_settings, adapter)
 
         with pytest.raises(AuthenticationError):
             gateway.complete("x", use_cache=False)
 
-        assert len(client.interactions.payloads) == 1
+        assert len(transport.requests) == 1
 
     def test_retry_after_drives_the_backoff(self, make_settings):
-        client = StubClient(api_error(429, "RESOURCE_EXHAUSTED", retry_delay="3s"))
-        adapter = GeminiProvider(api_key="k", client=client)
+        adapter, _ = provider(gemini_error(429, "RESOURCE_EXHAUSTED", retry_delay="3s"))
         gateway, sleeper = self.gateway(
             make_settings,
             adapter,
@@ -526,28 +725,39 @@ class TestRetryClassificationThroughTheGateway:
 
         assert sleeper.delays == [3.0]
 
+    def test_a_503_then_success_recovers(self, make_settings):
+        adapter, transport = provider(gemini_error(503, "UNAVAILABLE"), gemini_body(text="ok"))
+        gateway, _ = self.gateway(make_settings, adapter, DEVAGENT_MAX_RETRIES=2)
+
+        response = gateway.complete("x", use_cache=False)
+
+        assert response.text == "ok"
+        assert len(transport.requests) == 2
+        assert gateway.last_record.retry_count == 1
+
 
 class TestGatewayIntegration:
-    def build(self, make_settings, result=None, **overrides):
+    def build(self, make_settings, *steps, **overrides):
         settings = make_settings(**overrides)
-        adapter = GeminiProvider(api_key="k", client=StubClient(result))
-        return LLMGateway(
+        adapter, transport = provider(*steps)
+        gateway = LLMGateway(
             settings,
             primary=adapter,
             fallback=None,
             retry_policy=RetryPolicy.from_settings(settings, jitter=False, sleep=RecordingSleep()),
         )
+        return gateway, transport
 
     def test_gemini_is_the_default_provider_for_the_gateway(self, make_settings):
-        gateway = self.build(make_settings)
+        gateway, _ = self.build(make_settings)
 
         assert gateway.build_request("x").provider == "gemini"
 
     def test_response_flows_through_the_generic_gateway(self, make_settings):
-        usage = FakeGeminiUsage(total_input_tokens=100, total_output_tokens=20)
-        gateway = self.build(
+        usage = {"promptTokenCount": 100, "candidatesTokenCount": 20}
+        gateway, _ = self.build(
             make_settings,
-            FakeInteraction(output_text="normalised", usage=usage),
+            gemini_body(text="normalised", usage=usage),
             DEVAGENT_INPUT_TOKEN_COST_PER_MILLION="1.0",
             DEVAGENT_OUTPUT_TOKEN_COST_PER_MILLION="10.0",
         )
@@ -559,7 +769,7 @@ class TestGatewayIntegration:
         assert response.cost_usd == pytest.approx(100 / 1e6 + 20 * 10 / 1e6)
 
     def test_call_record_pins_the_full_model_identity(self, make_settings):
-        gateway = self.build(make_settings, FakeInteraction(model="gemini-3.8-flash-001"))
+        gateway, _ = self.build(make_settings, gemini_body(model_version="gemini-3.8-flash-001"))
 
         gateway.complete("x", use_cache=False)
 
@@ -573,10 +783,8 @@ class TestGatewayIntegration:
         assert record.max_tokens == 1024
 
     def test_provider_extras_reach_the_call_record(self, make_settings):
-        usage = FakeGeminiUsage(
-            total_input_tokens=1, total_output_tokens=1, total_thought_tokens=500
-        )
-        gateway = self.build(make_settings, FakeInteraction(usage=usage))
+        usage = {"promptTokenCount": 1, "candidatesTokenCount": 1, "thoughtsTokenCount": 500}
+        gateway, _ = self.build(make_settings, gemini_body(usage=usage))
 
         gateway.complete("x", use_cache=False)
 
@@ -585,7 +793,7 @@ class TestGatewayIntegration:
     def test_temperature_advisory_is_logged_by_the_gateway(self, make_settings):
         stream = io.StringIO()
         configure_logging(run_id="run_g", level="DEBUG", stream=stream, write_run_file=False)
-        gateway = self.build(make_settings, DEVAGENT_TEMPERATURE="0.2")
+        gateway, _ = self.build(make_settings, DEVAGENT_TEMPERATURE="0.2")
 
         gateway.complete("x", use_cache=False)
 
@@ -598,35 +806,35 @@ class TestGatewayIntegration:
     def test_no_advisory_logged_at_the_recommended_temperature(self, make_settings):
         stream = io.StringIO()
         configure_logging(run_id="run_g", level="DEBUG", stream=stream, write_run_file=False)
-        gateway = self.build(make_settings, DEVAGENT_TEMPERATURE="1.0")
+        gateway, _ = self.build(make_settings, DEVAGENT_TEMPERATURE="1.0")
 
         gateway.complete("x", use_cache=False)
 
         assert "llm.provider.advisory" not in stream.getvalue()
 
     def test_caching_is_deterministic_for_gemini(self, make_settings):
-        gateway = self.build(make_settings)
+        gateway, transport = self.build(make_settings)
 
         first = gateway.complete("same prompt")
         second = gateway.complete("same prompt")
 
         assert first.cached is False
         assert second.cached is True
-        assert len(gateway.primary._client.interactions.payloads) == 1
+        assert len(transport.requests) == 1
 
     def test_changing_the_gemini_model_is_a_cache_miss(self, make_settings):
-        gateway = self.build(make_settings)
+        gateway, transport = self.build(make_settings)
 
         gateway.complete("p")
         gateway.complete("p", model_name="gemini-3.5-flash")
 
-        assert len(gateway.primary._client.interactions.payloads) == 2
+        assert len(transport.requests) == 2
 
 
 class TestSecretRedaction:
-    def build(self, make_settings, result=None, **overrides):
+    def build(self, make_settings, *steps, **overrides):
         settings = make_settings(DEVAGENT_PROVIDER_API_KEY=SECRET, **overrides)
-        adapter = GeminiProvider(api_key=SECRET, client=StubClient(result))
+        adapter, _ = provider(*steps, api_key=SECRET)
         return LLMGateway(
             settings,
             primary=adapter,
@@ -646,7 +854,7 @@ class TestSecretRedaction:
     def test_key_echoed_in_a_provider_error_is_scrubbed(self, make_settings):
         stream = io.StringIO()
         configure_logging(run_id="run_r", stream=stream, write_run_file=False)
-        leaky = api_error(403, f"PERMISSION_DENIED for key {SECRET}")
+        leaky = gemini_error(403, f"PERMISSION_DENIED for key {SECRET}")
         gateway = self.build(make_settings, leaky, DEVAGENT_MAX_RETRIES=0)
 
         with pytest.raises(AuthenticationError):
@@ -658,7 +866,9 @@ class TestSecretRedaction:
 
     def test_error_message_on_the_record_is_scrubbed(self, make_settings):
         gateway = self.build(
-            make_settings, api_error(401, f"UNAUTHENTICATED key={SECRET}"), DEVAGENT_MAX_RETRIES=0
+            make_settings,
+            gemini_error(401, f"UNAUTHENTICATED key={SECRET}"),
+            DEVAGENT_MAX_RETRIES=0,
         )
 
         with pytest.raises(AuthenticationError):
@@ -667,7 +877,7 @@ class TestSecretRedaction:
         assert SECRET not in gateway.last_record.error_message
 
     def test_adapter_does_not_expose_the_key(self):
-        adapter, _ = provider()
+        adapter, _ = provider(api_key=SECRET)
 
         assert SECRET not in repr(adapter)
 
@@ -684,45 +894,17 @@ class TestAdapterConstruction:
 
         assert adapter._client is None
 
-    def test_client_is_built_with_the_api_key(self, monkeypatch):
-        captured = {}
+    def test_client_targets_the_public_endpoint_by_default(self):
+        client = GeminiProvider(api_key="test-key", timeout_seconds=7.5).client
 
-        class StubGenaiClient:
-            def __init__(self, **kwargs):
-                captured.update(kwargs)
+        assert str(client.base_url).rstrip("/") == DEFAULT_BASE_URL
+        assert client.timeout.read == 7.5
+        assert "x-goog-api-key" not in client.headers  # sent per request only
 
-        import devagent.llm.providers.gemini as module
+    def test_base_url_override_is_honoured(self):
+        client = GeminiProvider(api_key="k", base_url="https://proxy.example/").client
 
-        monkeypatch.setattr(
-            module.GeminiProvider,
-            "_sdk",
-            staticmethod(lambda: type("m", (), {"Client": StubGenaiClient})),
-        )
-        _ = GeminiProvider(api_key="test-key").client
-
-        assert captured == {"api_key": "test-key"}
-
-    def test_base_url_override_sends_millisecond_timeout(self, monkeypatch):
-        """HttpOptions.timeout is documented in milliseconds."""
-        captured = {}
-
-        class StubGenaiClient:
-            def __init__(self, **kwargs):
-                captured.update(kwargs)
-
-        import devagent.llm.providers.gemini as module
-
-        monkeypatch.setattr(
-            module.GeminiProvider,
-            "_sdk",
-            staticmethod(lambda: type("m", (), {"Client": StubGenaiClient})),
-        )
-        _ = GeminiProvider(
-            api_key="k", base_url="https://proxy.example", timeout_seconds=7.5
-        ).client
-
-        assert captured["http_options"]["base_url"] == "https://proxy.example"
-        assert captured["http_options"]["timeout"] == 7500
+        assert str(client.base_url).rstrip("/") == "https://proxy.example"
 
 
 class TestRegistry:

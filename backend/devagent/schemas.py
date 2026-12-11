@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from enum import Enum
-from typing import Any, ClassVar, Optional
+from typing import Any, ClassVar, Literal, Optional
 
 from pydantic import (
     AliasChoices,
@@ -48,6 +48,10 @@ __all__ = [
     "RetrievalResult",
     "RunConfig",
     "TokenUsage",
+    "ToolSpec",
+    "ToolCall",
+    "ToolResult",
+    "ConversationTurn",
     "LLMRequest",
     "LLMResponse",
     "LLMCallRecord",
@@ -1168,11 +1172,73 @@ class TokenUsage(_LLMBase):
         )
 
 
+class ToolSpec(_LLMBase):
+    """A function the model may call, described provider-neutrally.
+
+    ``parameters`` is a JSON-Schema object. Adapters translate it into their
+    own wire shape; the spec itself never names a vendor.
+    """
+
+    name: str = Field(min_length=1)
+    description: str = ""
+    parameters: dict[str, Any] = Field(default_factory=dict)
+
+
+class ToolCall(_LLMBase):
+    """One function call the model asked for."""
+
+    name: str
+    arguments: dict[str, Any] = Field(default_factory=dict)
+    call_id: Optional[str] = Field(
+        default=None, description="Provider-issued id, echoed back on the result when present."
+    )
+
+
+class ToolResult(_LLMBase):
+    """The caller's answer to one :class:`ToolCall`."""
+
+    name: str
+    response: dict[str, Any] = Field(default_factory=dict)
+    call_id: Optional[str] = None
+
+
+class ConversationTurn(_LLMBase):
+    """One turn after the opening prompt in a multi-turn conversation.
+
+    A ``model`` turn carries ``raw_parts``: the provider's own response parts,
+    stored exactly as returned and sent back exactly as stored. They are opaque
+    -- they may hold signatures the provider validates on the next turn -- so
+    nothing may rewrite, reorder or drop them. ``provider`` names who produced
+    them, so an adapter never replays another vendor's parts.
+    """
+
+    role: Literal["user", "model", "tool"]
+    text: str = ""
+    tool_results: list[ToolResult] = Field(default_factory=list)
+    raw_parts: Optional[list[dict[str, Any]]] = None
+    provider: Optional[str] = None
+
+    @model_validator(mode="after")
+    def _check_shape(self) -> "ConversationTurn":
+        if self.role == "model" and self.raw_parts is None:
+            raise ValueError("a model turn must carry the provider's raw_parts")
+        if self.role == "tool" and not self.tool_results:
+            raise ValueError("a tool turn must carry at least one tool result")
+        if self.role != "model" and self.raw_parts is not None:
+            raise ValueError("only a model turn carries raw_parts")
+        return self
+
+
 class LLMRequest(_LLMBase):
     """A provider-agnostic model call.
 
     Carries everything that can change the output, which is exactly the set of
     fields the cache key is derived from.
+
+    ``prompt`` is always the opening user turn. A multi-turn call repeats it and
+    appends the turns that followed in ``history`` (model turn, tool results,
+    ...), so the conversation is fully described by the request itself and a
+    cached conversation replays without any server-held state.
     """
 
     request_id: str
@@ -1185,6 +1251,8 @@ class LLMRequest(_LLMBase):
     temperature: Optional[float] = Field(default=None, ge=0.0, le=2.0)
     max_tokens: PositiveInt = 4096
     stop_sequences: list[str] = Field(default_factory=list)
+    tools: list[ToolSpec] = Field(default_factory=list)
+    history: list[ConversationTurn] = Field(default_factory=list)
     created_at: datetime = Field(default_factory=_utcnow)
     metadata: dict[str, Any] = Field(default_factory=dict)
 
@@ -1216,6 +1284,14 @@ class LLMResponse(_LLMBase):
     cached: bool = False
     used_fallback: bool = False
     attempts: PositiveInt = 1
+    tool_calls: list[ToolCall] = Field(default_factory=list)
+    parts: Optional[list[dict[str, Any]]] = Field(
+        default=None,
+        description=(
+            "The provider's response parts exactly as returned (signatures "
+            "included). Send them back unchanged via as_turn()."
+        ),
+    )
     created_at: datetime = Field(default_factory=_utcnow)
     metadata: dict[str, Any] = Field(default_factory=dict)
 
@@ -1223,6 +1299,12 @@ class LLMResponse(_LLMBase):
     def is_refusal(self) -> bool:
         """True when the model declined the request (an HTTP 200 outcome)."""
         return self.stop_reason == "refusal"
+
+    def as_turn(self) -> ConversationTurn:
+        """This response as the model turn of the next request's history."""
+        if self.parts is None:
+            raise ValueError("this response carries no provider parts to replay")
+        return ConversationTurn(role="model", raw_parts=self.parts, provider=self.provider)
 
 
 class LLMCallRecord(_LLMBase):
