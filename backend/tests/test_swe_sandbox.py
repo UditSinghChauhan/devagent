@@ -156,9 +156,29 @@ class TestExec:
         argv = runner.argvs("docker exec")[0]
         assert argv[:5] == ["docker", "exec", "--workdir", "/testbed", "cid"]
         assert argv[5:9] == ["timeout", "--kill-after=10s", "42s", "bash"]
-        assert argv[-1] == f"{ACTIVATE} && echo hi"
+        assert argv[-1].startswith(f"{ACTIVATE} || {{")
+        assert argv[-1].endswith("exit 97; }\necho hi")
         assert runner.calls[-1]["timeout"] == 42 + 30
         assert result.ok and result.stdout == "hi\n" and not result.truncated
+
+    def test_a_failed_activation_stops_the_whole_command(self, monkeypatch):
+        # Regression: `ACTIVATE && a; b` ran `b` outside the env when activation
+        # failed, which is what happened on every SWE-rebench image in T7.
+        monkeypatch.setattr(sb, "ACTIVATE", "false")
+        runner = FakeRunner(("docker run", ok("c")))
+        started(runner).exec("echo ran; echo again")
+        script = runner.argvs("docker exec")[0][-1]
+        done = subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=False)
+        assert done.stdout == ""
+        assert done.returncode == 97 and "activation failed" in done.stderr
+
+    def test_a_successful_activation_runs_every_part_of_the_command(self, monkeypatch):
+        monkeypatch.setattr(sb, "ACTIVATE", "true")
+        runner = FakeRunner(("docker run", ok("c")))
+        started(runner).exec("echo ran; echo again")
+        script = runner.argvs("docker exec")[0][-1]
+        done = subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=False)
+        assert done.stdout == "ran\nagain\n" and done.returncode == 0
 
     def test_exec_without_activation_runs_the_command_bare(self):
         runner = FakeRunner(("docker run", ok("cid")))
@@ -310,8 +330,14 @@ class TestRunTests:
         runner = FakeRunner(("docker run", ok("c")))
         started(runner).run_tests(TestPlan.from_task(task), [])
         script = runner.argvs("docker exec")[0][-1]
-        assert f"echo '{START_MARKER}'; pytest" in script
+        assert script.startswith(f"echo '{START_MARKER}'; pytest")
         assert script.endswith(f"; echo '{END_MARKER}'")
+
+    def test_tests_run_in_the_images_own_environment(self, task):
+        # As the official harness effectively does: its activation is a no-op.
+        runner = FakeRunner(("docker run", ok("c")))
+        started(runner).run_tests(TestPlan.from_task(task), [])
+        assert "activate" not in runner.argvs("docker exec")[0][-1]
 
     def test_install_is_off_by_default_and_runs_when_asked(self, task):
         runner = FakeRunner(("docker run", ok("c")))
