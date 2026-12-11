@@ -66,7 +66,9 @@ line-length = 100
 target-version = "py310"
 # paper/ and experiments/ hold hashed research artifacts (their provenance
 # scripts record their own SHA-256), so tooling must never rewrite them.
-extend-exclude = ["paper", "experiments", "runs", "data"]
+extend-exclude = ["paper", "experiments", "runs", "data", "*.md"]
+# Apply the excludes even to paths passed explicitly (as pre-commit does).
+force-exclude = true
 
 [tool.ruff.lint]
 # An explicit, conservative rule set so a ruff upgrade cannot silently widen
