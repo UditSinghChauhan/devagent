@@ -1465,3 +1465,37 @@ because the attempt limit was reached. Existing classes keep their names,
 
 The W2 runner catches `InfrastructureError` to pause and resume from a
 checkpoint, and reports those events as reliability, never as task outcomes.
+
+---
+
+## 2026-12-11 — Running `verify_pilot02.py` rewrites a hashed artifact; restore it after every run
+
+**Status:** Accepted (procedure; no code change)
+**Milestone:** v1 W1 — provenance check before Stage 2
+
+### Context
+
+`paper/evidence/provenance/verify_pilot02.py` (line 330) regenerates
+`paper/evidence/provenance/reconciliation_report.md` each time it runs. The
+only change is the `Generated <timestamp>` line, but that is enough to break
+the file's SHA-256 in `paper/evidence/provenance/artifact_hashes.json`
+(`b2f782ac…`). Observed on 2026-12-11: the verifier passed (152 passed, 0
+failed), and the recomputed hash then showed one mismatch until the file was
+restored.
+
+### Decision
+
+Code under `paper/` is not changed: it is part of the hashed evidence package.
+Instead, after **every** run of `verify_pilot02.py`:
+
+```bash
+git checkout -- paper/evidence/provenance/reconciliation_report.md
+sha256sum paper/evidence/provenance/reconciliation_report.md   # expect b2f782ac…
+```
+
+and never commit the regenerated report.
+
+### Consequences
+
+A hash check must be run on a clean tree (or after the restore), otherwise it
+reports a false mismatch. All 52 recorded hashes matched after the restore.
