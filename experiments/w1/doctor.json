@@ -1,0 +1,47 @@
+{
+  "cpu_count": 16,
+  "docker": {
+    "client_version": "29.9.2",
+    "daemon_cpus": 16,
+    "daemon_memory_bytes": 6211403776,
+    "data_root": "/var/lib/docker",
+    "hello_world": true,
+    "operating_system": "Docker Desktop",
+    "server_version": "29.9.2",
+    "storage_driver": "overlayfs"
+  },
+  "docker_disk": {
+    "free_bytes": 1016514916352,
+    "method": "container",
+    "total_bytes": 1081101176832
+  },
+  "failures": [],
+  "generated_at": "2026-12-11T16:45:22+00:00",
+  "memory": {
+    "available_bytes": 4637425664,
+    "total_bytes": 6211403776
+  },
+  "ok": true,
+  "platform": {
+    "machine": "x86_64",
+    "release": "6.18.33.2-microsoft-standard-WSL2",
+    "system": "Linux"
+  },
+  "provider_api_key": {
+    "in_dotenv": true,
+    "in_environment": false,
+    "name": "DEVAGENT_PROVIDER_API_KEY",
+    "set": true
+  },
+  "python": {
+    "implementation": "CPython",
+    "ok": true,
+    "version": "3.10.12"
+  },
+  "warnings": [],
+  "wsl": {
+    "distro": "Ubuntu",
+    "is_wsl": true,
+    "wsl2": true
+  }
+}
