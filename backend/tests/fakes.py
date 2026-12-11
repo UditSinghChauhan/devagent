@@ -11,7 +11,16 @@ from typing import Any, Optional, Sequence
 from devagent.llm.base import ProviderCapabilities
 from devagent.schemas import LLMRequest, LLMResponse, TokenUsage
 
-__all__ = ["FakeProvider", "RecordingSleep", "make_response", "FakeMessage", "FakeUsage"]
+__all__ = [
+    "FakeProvider",
+    "RecordingSleep",
+    "make_response",
+    "FakeMessage",
+    "FakeUsage",
+    "GeminiTransport",
+    "gemini_body",
+    "gemini_error",
+]
 
 
 def make_response(
@@ -144,40 +153,78 @@ class FakeMessage:
 
 
 # ---------------------------------------------------------------------------
-# Minimal stand-ins for the Gemini Interactions API response objects
+# Gemini generateContent REST stand-ins (served through httpx.MockTransport,
+# which never opens a socket)
 # ---------------------------------------------------------------------------
 
 
-class FakeGeminiUsage:
-    """Shaped like ``google.genai`` interaction ``Usage``."""
+def gemini_body(
+    *,
+    text: Optional[str] = "hello",
+    parts: Optional[list[dict[str, Any]]] = None,
+    finish_reason: Optional[str] = "STOP",
+    usage: Optional[dict[str, Any]] = None,
+    model_version: Any = "gemini-3.8-flash",
+    response_id: str = "resp_test",
+) -> dict[str, Any]:
+    """A generateContent success body. ``parts`` overrides ``text``."""
+    if parts is None:
+        parts = [] if text is None else [{"text": text}]
+    candidate: dict[str, Any] = {"content": {"role": "model", "parts": parts}}
+    if finish_reason is not None:
+        candidate["finishReason"] = finish_reason
+    body: dict[str, Any] = {"candidates": [candidate], "responseId": response_id}
+    if model_version is not None:
+        body["modelVersion"] = model_version
+    if usage is not None:
+        body["usageMetadata"] = usage
+    return body
 
-    def __init__(self, **fields: Any) -> None:
-        for key, value in fields.items():
-            setattr(self, key, value)
+
+def gemini_error(code: int, status: str, *, retry_delay: Optional[str] = None) -> Any:
+    """A Google-style error response, as the REST endpoint returns it."""
+    import httpx
+
+    error: dict[str, Any] = {"code": code, "message": f"{status} happened", "status": status}
+    if retry_delay is not None:
+        error["details"] = [
+            {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": retry_delay}
+        ]
+    return httpx.Response(code, json={"error": error})
 
 
-class FakeGeminiError:
-    def __init__(self, code: str = "500", message: str = "boom") -> None:
-        self.code = code
-        self.message = message
+class GeminiTransport:
+    """A recording ``httpx.MockTransport`` handler.
 
+    Each queued step is served once, in order; the last one repeats. A step is
+    a body dict (served as 200 JSON), an ``httpx.Response``, an exception
+    (raised as a transport failure), or a callable taking the request.
+    """
 
-class FakeInteraction:
-    """Shaped like a Gemini ``Interaction`` for adapter tests."""
+    def __init__(self, *steps: Any) -> None:
+        self.steps = list(steps) or [gemini_body()]
+        self.requests: list[Any] = []
 
-    def __init__(
-        self,
-        *,
-        output_text: Optional[str] = "hello",
-        status: Optional[str] = "completed",
-        model: Any = "gemini-3.8-flash",
-        usage: Any = None,
-        interaction_id: str = "int_test",
-        errors: Optional[list] = None,
-    ) -> None:
-        self.output_text = output_text
-        self.status = status
-        self.model = model
-        self.usage = usage
-        self.id = interaction_id
-        self.errors = errors
+    def __call__(self, request: Any) -> Any:
+        import httpx
+
+        self.requests.append(request)
+        step = self.steps.pop(0) if len(self.steps) > 1 else self.steps[0]
+        if isinstance(step, BaseException):
+            raise step
+        if callable(step) and not isinstance(step, httpx.Response):
+            step = step(request)
+        if isinstance(step, httpx.Response):
+            return step
+        return httpx.Response(200, json=step)
+
+    @property
+    def payloads(self) -> list[dict[str, Any]]:
+        import json
+
+        return [json.loads(request.content) for request in self.requests]
+
+    def client(self, base_url: str = "https://generativelanguage.googleapis.com") -> Any:
+        import httpx
+
+        return httpx.Client(base_url=base_url, transport=httpx.MockTransport(self))

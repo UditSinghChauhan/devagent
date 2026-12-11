@@ -34,6 +34,8 @@ class ProviderCapabilities:
     supports_system_prompt: bool = True
     supports_stop_sequences: bool = True
     reports_token_usage: bool = True
+    #: Function calling and multi-turn ``history`` with replayed model turns.
+    supports_tools: bool = False
 
 
 @runtime_checkable

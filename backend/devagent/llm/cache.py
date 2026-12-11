@@ -29,6 +29,7 @@ from devagent.schemas import LLMRequest, LLMResponse
 
 __all__ = [
     "CACHE_KEY_FIELDS",
+    "CONVERSATION_KEY_FIELDS",
     "CACHE_SCHEMA_VERSION",
     "cache_key_payload",
     "compute_cache_key",
@@ -54,17 +55,33 @@ CACHE_KEY_FIELDS: tuple[str, ...] = (
     "stop_sequences",
 )
 
+#: Output-affecting fields of a tool-using or multi-turn request. Added to the
+#: key only when non-empty, so every key for a plain single-turn request is
+#: byte-identical to the one an older version computed and the existing cache
+#: stays valid. A prior model turn enters the key with its raw provider parts,
+#: signatures included, so a conversation that diverged anywhere misses.
+CONVERSATION_KEY_FIELDS: tuple[str, ...] = ("tools", "history")
+
 
 def cache_key_payload(request: LLMRequest) -> dict[str, Any]:
     """The exact dictionary the cache key is derived from.
 
     Exposed so tests (and a curious researcher) can see what is and is not
     considered output-affecting, instead of inferring it from a hash.
+
+    The model identity (``provider``, ``model_name``, ``model_snapshot``) is
+    always part of the key, so a result from one model can never be served for
+    another -- in particular, never across the evaluation and development
+    models.
     """
     payload: dict[str, Any] = {"_v": CACHE_SCHEMA_VERSION}
     for field in CACHE_KEY_FIELDS:
         value = getattr(request, field)
         payload[field] = list(value) if isinstance(value, (list, tuple)) else value
+    for field in CONVERSATION_KEY_FIELDS:
+        items = getattr(request, field)
+        if items:
+            payload[field] = [item.model_dump(mode="json") for item in items]
     return payload
 
 

@@ -1,37 +1,46 @@
 """Google Gemini provider adapter -- DevAgent's primary provider.
 
-Like every adapter, this is one of only two modules permitted to import a
-vendor SDK. Everything above it speaks :class:`~devagent.schemas.LLMRequest` /
-``LLMResponse`` and the :mod:`devagent.llm.errors` taxonomy, so switching the
-primary provider was a configuration change plus this file -- the gateway,
-cache, retry, fallback and logging code was not touched.
+Like every adapter, this is the only kind of module that knows a vendor's wire
+format. Everything above it speaks :class:`~devagent.schemas.LLMRequest` /
+``LLMResponse`` and the :mod:`devagent.llm.errors` taxonomy.
 
-It uses the **Interactions API** (``client.interactions.create``), which is the
-surface Google's current text-generation documentation targets for the Gemini 3
-family.
+It calls the **generateContent REST endpoint** directly over ``httpx``
+(``POST /v1beta/models/{model}:generateContent``). An earlier version used the
+SDK's Interactions API; see ``docs/DECISIONS.md`` (2026-12-11) for why it was
+replaced. In short: a multi-turn function-calling conversation must send the
+model's previous response parts back *unchanged* -- including the opaque
+``thoughtSignature`` values Gemini 3 validates on the next turn -- and must be
+replayable from DevAgent's own cache. Raw JSON parts, stored as received and
+resent as stored, are the only representation that guarantees both. A typed
+SDK object re-serialises parts and drops any field it does not model.
 
-Three provider-specific facts are handled here and nowhere else:
+Provider-specific facts handled here and nowhere else:
 
 1. **Temperature guidance.** Google states that for *all* Gemini 3 models the
    temperature should stay at its default of 1.0, and that lowering it "may
    lead to unexpected behavior, such as looping or degraded performance,
    particularly in complex mathematical or reasoning tasks". This adapter
-   therefore **sends whatever temperature the caller asked for** -- silently
-   clamping an experiment parameter would invalidate the run -- but warns when
-   the value departs from Google's recommendation and records both the request
-   and what was applied.
-2. **Timeout units.** ``HttpOptions.timeout`` is milliseconds, while the
-   per-request ``timeout`` argument is seconds. DevAgent configures seconds;
-   the conversion happens here.
-3. **Usage shape.** Gemini reports ``total_input_tokens`` / ``total_output_tokens``
-   and a separate thought-token count, rather than Anthropic's field names.
+   **sends whatever temperature the caller asked for** -- silently clamping an
+   experiment parameter would invalidate the run -- but warns when the value
+   departs from the recommendation and records both request and application.
+2. **Thought signatures.** Response parts are kept verbatim on
+   ``LLMResponse.parts`` and replayed verbatim from ``ConversationTurn.raw_parts``.
+3. **Model version.** ``modelVersion`` from every response is recorded as
+   ``reported_model``, so a result is attributed to what actually served it.
+4. **Usage shape.** ``usageMetadata`` counts map onto the shared contract;
+   thought, tool-prompt and total counts go to metadata, never invented.
+5. **Credentials** travel in the ``x-goog-api-key`` header, never in the URL,
+   so a logged URL or transport error cannot carry the key.
 """
 
 from __future__ import annotations
 
+import json
 import re
 import time
 from typing import Any, Optional
+
+import httpx
 
 from devagent.llm.base import ProviderCapabilities
 from devagent.llm.errors import (
@@ -47,9 +56,18 @@ from devagent.llm.errors import (
     RateLimitError,
     TransientProviderError,
 )
-from devagent.schemas import LLMRequest, LLMResponse, TokenUsage
+from devagent.schemas import (
+    ConversationTurn,
+    LLMRequest,
+    LLMResponse,
+    TokenUsage,
+    ToolCall,
+    ToolSpec,
+)
 
 __all__ = [
+    "API_VERSION",
+    "DEFAULT_BASE_URL",
     "GeminiProvider",
     "PROVIDER_NAME",
     "RECOMMENDED_TEMPERATURE",
@@ -57,6 +75,8 @@ __all__ = [
 ]
 
 PROVIDER_NAME = "gemini"
+DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com"
+API_VERSION = "v1beta"
 
 #: Google's documented default and recommendation for the Gemini 3 family.
 RECOMMENDED_TEMPERATURE = 1.0
@@ -68,8 +88,10 @@ TEMPERATURE_PINNED_PREFIXES: tuple[str, ...] = ("gemini-3",)
 #: HTTP statuses that justify repeating the identical request.
 _RETRYABLE_STATUSES = frozenset({408, 409, 429, 500, 502, 503, 504})
 
-#: Interaction statuses that are a completed call, not a failure.
-_TERMINAL_OK_STATUSES = frozenset({"completed", "incomplete", "budget_exceeded", "cancelled"})
+#: finishReason values meaning the model declined, reported as "refusal".
+_REFUSAL_FINISH_REASONS = frozenset(
+    {"SAFETY", "RECITATION", "PROHIBITED_CONTENT", "BLOCKLIST", "SPII", "IMAGE_SAFETY"}
+)
 
 #: ``"23s"`` / ``"1.5s"`` in a google.rpc.RetryInfo payload.
 _RETRY_DELAY_PATTERN = re.compile(r"^([0-9]+(?:\.[0-9]+)?)s$")
@@ -80,16 +102,21 @@ def _temperature_is_pinned(model_name: str) -> bool:
     return (model_name or "").strip().lower().startswith(TEMPERATURE_PINNED_PREFIXES)
 
 
+def _model_path(model_name: str) -> str:
+    name = model_name.strip()
+    return name if name.startswith("models/") else f"models/{name}"
+
+
 class GeminiProvider:
-    """Calls the Gemini Interactions API for one configured credential.
+    """Calls the Gemini generateContent REST endpoint for one credential.
 
     Args:
         api_key: Provider credential, supplied by configuration. Never read
             from source and never defaulted.
         base_url: Optional endpoint override (proxy or gateway).
         timeout_seconds: Per-attempt request timeout, in seconds.
-        client: Pre-built SDK client. Injected by tests so request
-            construction can be verified without a network call.
+        client: Pre-built ``httpx.Client``. Injected by tests (usually around
+            an ``httpx.MockTransport``) so requests never leave the process.
     """
 
     name = PROVIDER_NAME
@@ -100,7 +127,7 @@ class GeminiProvider:
         api_key: str,
         base_url: Optional[str] = None,
         timeout_seconds: float = 120.0,
-        client: Any = None,
+        client: Optional[httpx.Client] = None,
     ) -> None:
         if not api_key:
             raise ProviderNotAvailableError(
@@ -109,43 +136,23 @@ class GeminiProvider:
                 provider=PROVIDER_NAME,
             )
         self._api_key = api_key
-        self._base_url = base_url
+        self._base_url = (base_url or DEFAULT_BASE_URL).rstrip("/")
         self._timeout_seconds = timeout_seconds
         self._client = client
 
-    # ---- SDK plumbing ----------------------------------------------------
-    @staticmethod
-    def _sdk():
-        """Import the vendor SDK lazily.
+    def __repr__(self) -> str:
+        return f"GeminiProvider(base_url={self._base_url!r})"
 
-        Keeps ``import devagent`` working (and the offline suite runnable) on a
-        machine where the provider SDK is not installed.
-        """
-        try:
-            from google import genai
-        except ImportError as exc:  # pragma: no cover - depends on environment
-            raise ProviderNotAvailableError(
-                "The 'google-genai' package is not installed. "
-                'Install it with: pip install -e ".[dev]"',
-                provider=PROVIDER_NAME,
-            ) from exc
-        return genai
-
+    # ---- transport -------------------------------------------------------
     @property
-    def client(self) -> Any:
-        """The SDK client, built on first use."""
+    def client(self) -> httpx.Client:
+        """The HTTP client, built on first use."""
         if self._client is None:
-            genai = self._sdk()
-            kwargs: dict[str, Any] = {"api_key": self._api_key}
-            if self._base_url:
-                # HttpOptions.timeout is documented in MILLISECONDS, unlike the
-                # per-request `timeout` argument, which is seconds.
-                kwargs["http_options"] = {
-                    "base_url": self._base_url,
-                    "timeout": int(self._timeout_seconds * 1000),
-                }
-            self._client = genai.Client(**kwargs)
+            self._client = httpx.Client(base_url=self._base_url, timeout=self._timeout_seconds)
         return self._client
+
+    def _headers(self) -> dict[str, str]:
+        return {"x-goog-api-key": self._api_key, "Content-Type": "application/json"}
 
     # ---- capabilities ----------------------------------------------------
     def capabilities(self, model_name: str) -> ProviderCapabilities:
@@ -157,29 +164,62 @@ class GeminiProvider:
             supports_system_prompt=True,
             supports_stop_sequences=True,
             reports_token_usage=True,
+            supports_tools=True,
         )
 
     # ---- request construction -------------------------------------------
+    def endpoint(self, request: LLMRequest) -> str:
+        return f"/{API_VERSION}/{_model_path(request.model_name)}:generateContent"
+
     def build_payload(self, request: LLMRequest) -> dict[str, Any]:
-        """Translate an :class:`LLMRequest` into Interactions API arguments.
+        """Translate an :class:`LLMRequest` into a generateContent body.
 
         Split out from :meth:`complete` so the offline suite can assert on the
-        exact wire payload without touching the network.
+        exact wire payload. Model turns are inserted as the very list objects
+        the caller stored, so their parts reach the wire unchanged.
         """
-        generation_config: dict[str, Any] = {"max_output_tokens": request.max_tokens}
+        generation_config: dict[str, Any] = {"maxOutputTokens": request.max_tokens}
         if request.temperature is not None:
             generation_config["temperature"] = request.temperature
         if request.stop_sequences:
-            generation_config["stop_sequences"] = list(request.stop_sequences)
+            generation_config["stopSequences"] = list(request.stop_sequences)
 
-        payload: dict[str, Any] = {
-            "model": request.model_name,
-            "input": request.prompt,
-            "generation_config": generation_config,
-        }
+        contents: list[dict[str, Any]] = [{"role": "user", "parts": [{"text": request.prompt}]}]
+        contents.extend(self._turn_content(turn) for turn in request.history)
+
+        payload: dict[str, Any] = {"contents": contents, "generationConfig": generation_config}
         if request.system:
-            payload["system_instruction"] = request.system
+            payload["systemInstruction"] = {"parts": [{"text": request.system}]}
+        if request.tools:
+            payload["tools"] = [
+                {"functionDeclarations": [_function_declaration(tool) for tool in request.tools]}
+            ]
         return payload
+
+    def _turn_content(self, turn: ConversationTurn) -> dict[str, Any]:
+        if turn.role == "model":
+            if turn.provider not in (None, PROVIDER_NAME):
+                raise InvalidRequestError(
+                    f"cannot replay a {turn.provider!r} model turn to Gemini: "
+                    "provider parts are not portable",
+                    provider=PROVIDER_NAME,
+                )
+            return {"role": "model", "parts": turn.raw_parts}
+        if turn.role == "tool":
+            return {
+                "role": "user",
+                "parts": [
+                    {
+                        "functionResponse": {
+                            "name": result.name,
+                            "response": result.response,
+                            **({"id": result.call_id} if result.call_id else {}),
+                        }
+                    }
+                    for result in turn.tool_results
+                ],
+            }
+        return {"role": "user", "parts": [{"text": turn.text}]}
 
     def temperature_advisory(self, request: LLMRequest) -> Optional[str]:
         """Return a warning when the temperature departs from Google's guidance.
@@ -202,143 +242,264 @@ class GeminiProvider:
 
     # ---- the call --------------------------------------------------------
     def complete(self, request: LLMRequest) -> LLMResponse:
-        """Perform exactly one Interactions API call."""
+        """Perform exactly one generateContent call."""
         payload = self.build_payload(request)
         advisory = self.temperature_advisory(request)
+        common = {"provider": self.name, "model_name": request.model_name}
 
         started = time.perf_counter()
-        try:
-            interaction = self.client.interactions.create(timeout=self._timeout_seconds, **payload)
-        except Exception as exc:
-            raise self._translate_error(exc, request) from exc
+        body = self._post(self.endpoint(request), payload, common)
         latency_ms = (time.perf_counter() - started) * 1000.0
 
-        status = getattr(interaction, "status", None)
-        if status is not None and status not in _TERMINAL_OK_STATUSES:
-            raise self._failed_interaction_error(interaction, request, status)
+        usage, usage_extra = _extract_usage(body.get("usageMetadata"))
+        candidates = body.get("candidates") or []
+        if not candidates:
+            return self._blocked_response(request, body, usage, usage_extra, latency_ms, advisory)
 
-        usage, usage_extra = _extract_usage(interaction)
+        candidate = candidates[0]
+        content = candidate.get("content") or {}
+        parts = content.get("parts")
+        if not isinstance(parts, list):
+            parts = []
+        finish_reason = candidate.get("finishReason")
+
         return LLMResponse(
             request_id=request.request_id,
             run_id=request.run_id,
             provider=self.name,
             model_name=request.model_name,
             model_snapshot=request.model_snapshot,
-            text=getattr(interaction, "output_text", None) or "",
-            stop_reason=status,
+            text=_visible_text(parts),
+            stop_reason=_stop_reason(finish_reason),
             usage=usage,
             latency_ms=latency_ms,
-            reported_model=_reported_model(interaction),
+            reported_model=_as_str(body.get("modelVersion")),
+            tool_calls=_tool_calls(parts),
+            parts=parts,
             metadata={
                 # `temperature_applied` is what the gateway records. It is True
                 # whenever the value actually reached the wire, regardless of
                 # the advisory -- the advisory is guidance, not a mutation.
-                "temperature_applied": "temperature" in payload["generation_config"],
+                "temperature_applied": "temperature" in payload["generationConfig"],
                 "temperature_requested": request.temperature,
-                # `provider_advisory` is the generic channel any adapter may
-                # use to surface a non-fatal note; the gateway logs it and
-                # stores it on the call record.
                 **({"provider_advisory": advisory} if advisory else {}),
-                "provider_interaction_id": getattr(interaction, "id", None),
+                "provider_response_id": body.get("responseId"),
+                "provider_finish_reason": finish_reason,
+                "provider_thought_signatures": sum(
+                    1 for part in parts if isinstance(part, dict) and "thoughtSignature" in part
+                ),
                 **usage_extra,
             },
         )
 
-    # ---- error translation ----------------------------------------------
-    def _failed_interaction_error(
-        self, interaction: Any, request: LLMRequest, status: str
-    ) -> LLMError:
-        """Turn a non-terminal interaction status into a typed error.
+    def list_models(self) -> list[dict[str, Any]]:
+        """Every model the credential can see, as the API describes them."""
+        common: dict[str, Any] = {"provider": self.name, "model_name": None}
+        models: list[dict[str, Any]] = []
+        page_token: Optional[str] = None
+        while True:
+            params = {"pageSize": "1000", **({"pageToken": page_token} if page_token else {})}
+            body = self._send("GET", f"/{API_VERSION}/models", common, params=params)
+            models.extend(body.get("models") or [])
+            page_token = body.get("nextPageToken")
+            if not page_token:
+                return models
 
-        The Interactions API can return HTTP 200 with ``status='failed'``. That
-        is a provider-side fault, so it is treated as retryable rather than
-        being handed back as an empty completion.
+    # ---- HTTP -------------------------------------------------------------
+    def _post(self, path: str, payload: dict[str, Any], common: dict[str, Any]) -> dict[str, Any]:
+        return self._send("POST", path, common, json_body=payload)
+
+    def _send(
+        self,
+        method: str,
+        path: str,
+        common: dict[str, Any],
+        *,
+        json_body: Optional[dict[str, Any]] = None,
+        params: Optional[dict[str, str]] = None,
+    ) -> dict[str, Any]:
+        try:
+            response = self.client.request(
+                method,
+                path,
+                json=json_body,
+                params=params,
+                headers=self._headers(),
+                timeout=self._timeout_seconds,
+            )
+        except Exception as exc:
+            raise _translate_transport_error(exc, common) from exc
+
+        body = _json_or_none(response)
+        if response.status_code != 200:
+            raise _translate_http_error(response.status_code, body, common)
+        if not isinstance(body, dict):
+            raise ProviderError("Gemini returned a non-JSON success body", **common)
+        return body
+
+    def _blocked_response(
+        self,
+        request: LLMRequest,
+        body: dict[str, Any],
+        usage: TokenUsage,
+        usage_extra: dict[str, Any],
+        latency_ms: float,
+        advisory: Optional[str],
+    ) -> LLMResponse:
+        """No candidates: a refusal if the prompt was blocked, else a fault.
+
+        A blocked prompt is a legitimate HTTP 200 outcome and is returned as a
+        refusal. An empty candidate list with no block reason is a provider
+        fault and is raised (retryable), never handed back as empty text.
         """
-        errors = getattr(interaction, "errors", None) or []
-        details = "; ".join(
-            f"{getattr(e, 'code', None)}: {getattr(e, 'message', None)}" for e in errors
+        block_reason = (body.get("promptFeedback") or {}).get("blockReason")
+        if not block_reason:
+            raise ProviderError(
+                "Gemini returned no candidates and no block reason",
+                provider=self.name,
+                model_name=request.model_name,
+            )
+        return LLMResponse(
+            request_id=request.request_id,
+            run_id=request.run_id,
+            provider=self.name,
+            model_name=request.model_name,
+            model_snapshot=request.model_snapshot,
+            stop_reason="refusal",
+            usage=usage,
+            latency_ms=latency_ms,
+            reported_model=_as_str(body.get("modelVersion")),
+            metadata={
+                "temperature_applied": request.temperature is not None,
+                "temperature_requested": request.temperature,
+                **({"provider_advisory": advisory} if advisory else {}),
+                "provider_response_id": body.get("responseId"),
+                "provider_block_reason": block_reason,
+                **usage_extra,
+            },
         )
-        message = f"Gemini interaction ended with status={status!r}"
-        if details:
-            message = f"{message} ({details})"
-        return ProviderError(message, provider=self.name, model_name=request.model_name)
-
-    def _translate_error(self, exc: Exception, request: LLMRequest) -> LLMError:
-        """Map an SDK exception onto the DevAgent error taxonomy."""
-        if isinstance(exc, LLMError):
-            return exc
-
-        genai = self._sdk()
-        common = {"provider": self.name, "model_name": request.model_name}
-        message = f"{type(exc).__name__}: {exc}"
-
-        api_error = getattr(genai, "errors", None)
-        if api_error is not None and isinstance(exc, api_error.APIError):
-            return self._translate_api_error(exc, message, common)
-
-        # httpx failures reach us untyped. The SDK vendors more than one httpx
-        # distribution, so match on the exception's name rather than binding to
-        # a specific package's class objects.
-        name = type(exc).__name__
-        if "Timeout" in name or "Deadline" in name:
-            return ProviderTimeoutError(message, **common)
-        if "Connect" in name or "Network" in name or isinstance(exc, (ConnectionError, OSError)):
-            return ProviderConnectionError(message, **common)
-
-        # Unrecognised: treat as a provider fault. Conservatively retryable,
-        # and still bounded by the retry policy's attempt limit.
-        return ProviderError(message, **common)
-
-    def _translate_api_error(
-        self, exc: Exception, message: str, common: dict[str, Any]
-    ) -> LLMError:
-        """Classify a ``google.genai.errors.APIError`` by status code."""
-        code = getattr(exc, "code", None)
-        status = (getattr(exc, "status", None) or "").upper()
-        retry_after = _retry_after_seconds(exc)
-
-        if code == 429 or status == "RESOURCE_EXHAUSTED":
-            return RateLimitError(
-                message, status_code=code or 429, retry_after_seconds=retry_after, **common
-            )
-        if code in (401, 403) or status in ("UNAUTHENTICATED", "PERMISSION_DENIED"):
-            return AuthenticationError(message, status_code=code, **common)
-        if code == 404 or status == "NOT_FOUND":
-            return ModelNotFoundError(message, status_code=code, **common)
-        if code == 408 or status == "DEADLINE_EXCEEDED":
-            return ProviderTimeoutError(
-                message, status_code=code, retry_after_seconds=retry_after, **common
-            )
-        if code == 503 or status == "UNAVAILABLE":
-            return ProviderOverloadedError(
-                message, status_code=code or 503, retry_after_seconds=retry_after, **common
-            )
-        if code is not None:
-            if code in _RETRYABLE_STATUSES or code >= 500:
-                return TransientProviderError(
-                    message, status_code=code, retry_after_seconds=retry_after, **common
-                )
-            return InvalidRequestError(message, status_code=code, **common)
-        return ProviderError(message, **common)
 
 
 # ---------------------------------------------------------------------------
-# Response normalisation
+# Wire translation helpers
 # ---------------------------------------------------------------------------
 
 
-def _retry_after_seconds(exc: Exception) -> Optional[float]:
-    """Read a ``google.rpc.RetryInfo`` delay off an API error, if present.
+def _function_declaration(tool: ToolSpec) -> dict[str, Any]:
+    declaration: dict[str, Any] = {"name": tool.name}
+    if tool.description:
+        declaration["description"] = tool.description
+    if tool.parameters:
+        declaration["parameters"] = tool.parameters
+    return declaration
+
+
+def _visible_text(parts: list[Any]) -> str:
+    """Concatenate answer text, excluding thought-summary parts."""
+    return "".join(
+        part["text"]
+        for part in parts
+        if isinstance(part, dict) and isinstance(part.get("text"), str) and not part.get("thought")
+    )
+
+
+def _tool_calls(parts: list[Any]) -> list[ToolCall]:
+    calls: list[ToolCall] = []
+    for part in parts:
+        call = part.get("functionCall") if isinstance(part, dict) else None
+        if not isinstance(call, dict) or not call.get("name"):
+            continue
+        args = call.get("args")
+        calls.append(
+            ToolCall(
+                name=call["name"],
+                arguments=args if isinstance(args, dict) else {},
+                call_id=call.get("id"),
+            )
+        )
+    return calls
+
+
+def _stop_reason(finish_reason: Any) -> Optional[str]:
+    if not isinstance(finish_reason, str):
+        return None
+    if finish_reason in _REFUSAL_FINISH_REASONS:
+        return "refusal"
+    return finish_reason.lower()
+
+
+def _as_str(value: Any) -> Optional[str]:
+    if value is None:
+        return None
+    return value if isinstance(value, str) else str(value)
+
+
+def _json_or_none(response: httpx.Response) -> Any:
+    try:
+        return response.json()
+    except (json.JSONDecodeError, ValueError):
+        return None
+
+
+def _translate_transport_error(exc: Exception, common: dict[str, Any]) -> LLMError:
+    """Map a transport-level exception onto the DevAgent taxonomy."""
+    if isinstance(exc, LLMError):
+        return exc
+    message = f"{type(exc).__name__}: {exc}"
+    # Matched by name as well as type, so a wrapped or vendored transport
+    # exception is still classified.
+    name = type(exc).__name__
+    if isinstance(exc, httpx.TimeoutException) or "Timeout" in name or "Deadline" in name:
+        return ProviderTimeoutError(message, **common)
+    if (
+        isinstance(exc, httpx.TransportError)
+        or "Connect" in name
+        or "Network" in name
+        or isinstance(exc, (ConnectionError, OSError))
+    ):
+        return ProviderConnectionError(message, **common)
+    # Unrecognised: treat as a provider fault. Conservatively retryable,
+    # and still bounded by the retry policy's attempt limit.
+    return ProviderError(message, **common)
+
+
+def _translate_http_error(code: int, body: Any, common: dict[str, Any]) -> LLMError:
+    """Classify a non-200 response by HTTP status and google.rpc status."""
+    error = body.get("error") if isinstance(body, dict) else None
+    error = error if isinstance(error, dict) else {}
+    status = str(error.get("status") or "").upper()
+    message = f"HTTP {code} {status or 'error'}: {error.get('message') or 'no message'}"
+    retry_after = _retry_after_seconds(error)
+
+    if code == 429 or status == "RESOURCE_EXHAUSTED":
+        return RateLimitError(message, status_code=code, retry_after_seconds=retry_after, **common)
+    if code in (401, 403) or status in ("UNAUTHENTICATED", "PERMISSION_DENIED"):
+        return AuthenticationError(message, status_code=code, **common)
+    if code == 404 or status == "NOT_FOUND":
+        return ModelNotFoundError(message, status_code=code, **common)
+    if code == 408 or status == "DEADLINE_EXCEEDED":
+        return ProviderTimeoutError(
+            message, status_code=code, retry_after_seconds=retry_after, **common
+        )
+    if code == 503 or status == "UNAVAILABLE":
+        return ProviderOverloadedError(
+            message, status_code=code, retry_after_seconds=retry_after, **common
+        )
+    if code in _RETRYABLE_STATUSES or code >= 500:
+        return TransientProviderError(
+            message, status_code=code, retry_after_seconds=retry_after, **common
+        )
+    return InvalidRequestError(message, status_code=code, **common)
+
+
+def _retry_after_seconds(error: dict[str, Any]) -> Optional[float]:
+    """Read a ``google.rpc.RetryInfo`` delay off an error body, if present.
 
     Gemini returns quota errors with a structured retry delay such as
     ``{"@type": ".../google.rpc.RetryInfo", "retryDelay": "23s"}``. Honouring
     it beats guessing a backoff, and the retry policy still caps it.
     """
-    details = getattr(exc, "details", None)
-    if not isinstance(details, dict):
-        return None
-    error = details.get("error")
-    entries = error.get("details") if isinstance(error, dict) else None
+    entries = error.get("details")
     if not isinstance(entries, list):
         return None
     for entry in entries:
@@ -352,43 +513,34 @@ def _retry_after_seconds(exc: Exception) -> Optional[float]:
     return None
 
 
-def _reported_model(interaction: Any) -> Optional[str]:
-    """The model id the provider echoed back, as a plain string."""
-    model = getattr(interaction, "model", None)
-    if model is None:
-        return None
-    return model if isinstance(model, str) else str(model)
-
-
-def _extract_usage(interaction: Any) -> tuple[TokenUsage, dict[str, Any]]:
-    """Normalise Gemini usage into :class:`TokenUsage`.
+def _extract_usage(usage: Any) -> tuple[TokenUsage, dict[str, Any]]:
+    """Normalise ``usageMetadata`` into :class:`TokenUsage`.
 
     Absent counts stay ``None`` -- never invented. Gemini-only figures that do
-    not map onto the shared contract (thought tokens, tool-use tokens, and the
-    provider's own total) are returned separately for the call record's
+    not map onto the shared contract (thought tokens, tool-prompt tokens, and
+    the provider's own total) are returned separately for the call record's
     metadata rather than being folded into a field that means something else.
     """
-    usage = getattr(interaction, "usage", None)
-    if usage is None:
+    if not isinstance(usage, dict):
         return TokenUsage(), {}
 
     def field(name: str) -> Optional[int]:
-        value = getattr(usage, name, None)
-        return int(value) if isinstance(value, int) else None
+        value = usage.get(name)
+        return value if isinstance(value, int) and not isinstance(value, bool) else None
 
     normalised = TokenUsage(
-        input_tokens=field("total_input_tokens"),
-        output_tokens=field("total_output_tokens"),
-        cache_read_input_tokens=field("total_cached_tokens"),
+        input_tokens=field("promptTokenCount"),
+        output_tokens=field("candidatesTokenCount"),
+        cache_read_input_tokens=field("cachedContentTokenCount"),
         # Gemini does not report a separate cache-write count on this surface.
         cache_creation_input_tokens=None,
     )
 
     extra: dict[str, Any] = {}
     for source, key in (
-        ("total_thought_tokens", "provider_thought_tokens"),
-        ("total_tool_use_tokens", "provider_tool_use_tokens"),
-        ("total_tokens", "provider_total_tokens"),
+        ("thoughtsTokenCount", "provider_thought_tokens"),
+        ("toolUsePromptTokenCount", "provider_tool_use_tokens"),
+        ("totalTokenCount", "provider_total_tokens"),
     ):
         value = field(source)
         if value is not None:

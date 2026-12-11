@@ -35,7 +35,13 @@ from devagent.llm.providers import create_provider
 from devagent.llm.redaction import SecretRedactor
 from devagent.llm.retry import RetryPolicy
 from devagent.logging_setup import StructuredLogger, current_run_id, get_logger
-from devagent.schemas import LLMCallRecord, LLMRequest, LLMResponse
+from devagent.schemas import (
+    ConversationTurn,
+    LLMCallRecord,
+    LLMRequest,
+    LLMResponse,
+    ToolSpec,
+)
 from devagent.utils.ids import new_run_id
 
 __all__ = ["LLMGateway", "RecordSink"]
@@ -161,11 +167,15 @@ class LLMGateway:
         model_snapshot: Optional[str] = None,
         provider: Optional[str] = None,
         metadata: Optional[dict[str, Any]] = None,
+        tools: Sequence[ToolSpec] = (),
+        history: Sequence[ConversationTurn] = (),
     ) -> LLMRequest:
         """Build a fully-identified request, defaulting from configuration.
 
         Model identity is resolved here and travels with the request, so a
-        stored record always names the model that produced it.
+        stored record always names the model that produced it. ``tools`` and
+        ``history`` make it a function-calling / multi-turn request; see
+        :class:`~devagent.schemas.LLMRequest`.
         """
         settings = self.settings
         return LLMRequest(
@@ -179,6 +189,8 @@ class LLMGateway:
             temperature=settings.temperature if temperature is _UNSET else temperature,
             max_tokens=max_tokens or settings.max_tokens,
             stop_sequences=list(stop_sequences),
+            tools=list(tools),
+            history=list(history),
             metadata=dict(metadata or {}),
         )
 
@@ -281,10 +293,12 @@ class LLMGateway:
         last_error: Optional[LLMError] = None
         for attempt in range(1, self.retry_policy.max_attempts + 1):
             try:
-                return provider.complete(request), attempt
+                response = provider.complete(request)
             except LLMError as error:
                 last_error = error
                 if not self.retry_policy.should_retry(error, attempt):
+                    if error.retryable:
+                        error.retries_exhausted = True
                     break
                 delay = self.retry_policy.wait(attempt, error)
                 self.log.warning(
@@ -299,6 +313,8 @@ class LLMGateway:
                     error_type=error.error_type,
                     error_message=self.redact(error.message),
                 )
+            else:
+                return response, attempt
 
         assert last_error is not None  # loop cannot exit without an error
         last_error.attempts_used = attempt
