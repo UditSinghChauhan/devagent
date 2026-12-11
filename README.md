@@ -1,5 +1,7 @@
 # DevAgent
 
+> **v1 in progress; see [docs/plan](docs/plan/).**
+
 **DevAgent: An AI-Powered Multi-Agent Platform for Intelligent Software Development Assistance**
 
 DevAgent is a research platform for coordinating multiple LLM agents — a code
