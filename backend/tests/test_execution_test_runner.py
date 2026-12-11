@@ -156,7 +156,9 @@ class TestCollectionProblems:
         assert run.all_passed is False
 
     def test_a_missing_symbol_is_a_collection_error(self, runner):
-        run = runner.run_artifact(make_artifact("def subtract(a, b):\n    return a - b\n"), make_spec())
+        run = runner.run_artifact(
+            make_artifact("def subtract(a, b):\n    return a - b\n"), make_spec()
+        )
 
         assert run.test_status is TestStatus.COLLECTION_ERROR
 
@@ -172,9 +174,7 @@ class TestTimeout:
     def test_a_hanging_test_times_out(self, runner):
         spec = make_spec("import time\n\ndef test_hangs():\n    time.sleep(30)\n")
 
-        run = runner.run_artifact(
-            make_artifact(), spec, limits=ResourceLimits(timeout_seconds=1.0)
-        )
+        run = runner.run_artifact(make_artifact(), spec, limits=ResourceLimits(timeout_seconds=1.0))
 
         assert run.test_status is TestStatus.TIMEOUT
         assert run.timed_out is True
@@ -314,9 +314,7 @@ class TestInterpretation:
         assert run.all_passed is False
 
     def test_exit_zero_without_a_report_is_still_a_pass(self, runner):
-        run = runner.interpret(
-            self._execution(status=ExecutionStatus.SUCCESS, exit_code=0)
-        )
+        run = runner.interpret(self._execution(status=ExecutionStatus.SUCCESS, exit_code=0))
 
         assert run.test_status is TestStatus.PASSED
         assert run.report_parsed is False

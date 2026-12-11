@@ -41,9 +41,7 @@ WRONG = (
 UNPARSEABLE = "I would suggest iterating over the list and summing the items."
 
 
-def runner_with(
-    provider, make_settings, memory_config, pipeline=None, retries=2, **kwargs
-):
+def runner_with(provider, make_settings, memory_config, pipeline=None, retries=2, **kwargs):
     from devagent.agents.registry import build_agent
 
     gateway = LLMGateway(
@@ -52,8 +50,7 @@ def runner_with(
         fallback=None,
     )
     agents = {
-        role: build_agent(role, gateway)
-        for role in (AgentRole.CODE_GENERATOR, AgentRole.DEBUGGER)
+        role: build_agent(role, gateway) for role in (AgentRole.CODE_GENERATOR, AgentRole.DEBUGGER)
     }
     return ExperimentRunner(
         agents=agents,
@@ -173,9 +170,7 @@ class TestOneRowPerAttempt:
         assert row.total_latency_ms > 0
         assert row.execution_latency_ms is not None
 
-    def test_cache_state_is_recorded(
-        self, code_item, make_settings, pilot_memory_config
-    ):
+    def test_cache_state_is_recorded(self, code_item, make_settings, pilot_memory_config):
         runner = runner_with(
             FakeProvider("fake", default_text=GOOD), make_settings, pilot_memory_config
         )
@@ -191,9 +186,7 @@ class TestDebuggingItems:
     ):
         from devagent.experiment.pilot_tasks import PROBLEMS
 
-        problem = next(
-            p for p in PROBLEMS if p.problem_id == debug_item.problem_id
-        )
+        problem = next(p for p in PROBLEMS if p.problem_id == debug_item.problem_id)
         fixed = f"```python\n{problem.reference}```"
         runner = runner_with(
             FakeProvider("fake", default_text=fixed), make_settings, pilot_memory_config
@@ -222,9 +215,7 @@ class TestDebuggingItems:
         assert row.after_fix_passed is False
         assert row.success is False
 
-    def test_the_mutation_id_is_recorded(
-        self, debug_item, make_settings, pilot_memory_config
-    ):
+    def test_the_mutation_id_is_recorded(self, debug_item, make_settings, pilot_memory_config):
         runner = runner_with(
             FakeProvider("fake", default_text=GOOD), make_settings, pilot_memory_config
         )
@@ -274,9 +265,7 @@ class TestConditions:
             pilot_memory_config,
         )
 
-    def test_s0_retrieves_nothing(
-        self, code_item, make_settings, pilot_memory_config, pipeline
-    ):
+    def test_s0_retrieves_nothing(self, code_item, make_settings, pilot_memory_config, pipeline):
         runner = runner_with(
             FakeProvider("fake", default_text=GOOD),
             make_settings,
@@ -395,9 +384,7 @@ class TestCampaignLoop:
             item.item_id for item in tiny_manifest.items
         ]
 
-    def test_task_types_can_be_restricted(
-        self, tiny_manifest, make_settings, pilot_memory_config
-    ):
+    def test_task_types_can_be_restricted(self, tiny_manifest, make_settings, pilot_memory_config):
         runner = runner_with(
             FakeProvider("fake", default_text=GOOD), make_settings, pilot_memory_config
         )
@@ -411,9 +398,7 @@ class TestCampaignLoop:
     def test_a_failure_does_not_stop_the_campaign(
         self, tiny_manifest, make_settings, pilot_memory_config
     ):
-        provider = FakeProvider(
-            "fake", script=[ProviderError("down")], default_text=GOOD
-        )
+        provider = FakeProvider("fake", script=[ProviderError("down")], default_text=GOOD)
         runner = runner_with(provider, make_settings, pilot_memory_config, retries=0)
 
         outcome = runner.run(tiny_manifest, (RetrievalScope.NONE,))

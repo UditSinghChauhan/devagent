@@ -74,8 +74,7 @@ ISOLATES = (
     "empty mapping -- no .env, no API keys, no DevAgent settings",
     "working directory: a fresh temporary directory, deleted after the run",
     "HOME and TMPDIR: redirected into that temporary directory",
-    "process group: the child is session-leader, so a timeout kills its "
-    "descendants too",
+    "process group: the child is session-leader, so a timeout kills its descendants too",
     "wall-clock time: enforced by the parent",
     "captured output: truncated at a configured byte bound",
 )
@@ -239,8 +238,7 @@ class LocalPythonSandbox:
         """
         if not self.supports(request.language):
             raise UnsupportedLanguageError(
-                f"{self.backend_name} executes {self.language} only; "
-                f"got {request.language!r}",
+                f"{self.backend_name} executes {self.language} only; got {request.language!r}",
                 detail="Additional languages are a later milestone.",
             )
 
@@ -371,19 +369,14 @@ class LocalPythonSandbox:
                 preexec_fn=build_limit_applier(limits),
             )
         except FileNotFoundError as exc:
-            return self._launch_failure(
-                started, ExecutionFailureKind.INTERPRETER_MISSING, str(exc)
-            )
+            return self._launch_failure(started, ExecutionFailureKind.INTERPRETER_MISSING, str(exc))
         except (PermissionError, OSError) as exc:
-            return self._launch_failure(
-                started, ExecutionFailureKind.SANDBOX_ERROR, str(exc)
-            )
+            return self._launch_failure(started, ExecutionFailureKind.SANDBOX_ERROR, str(exc))
 
         out_reader = _BoundedReader(process.stdout, limits.max_stdout_bytes)
         err_reader = _BoundedReader(process.stderr, limits.max_stderr_bytes)
         threads = [
-            threading.Thread(target=reader.run, daemon=True)
-            for reader in (out_reader, err_reader)
+            threading.Thread(target=reader.run, daemon=True) for reader in (out_reader, err_reader)
         ]
         for thread in threads:
             thread.start()
@@ -458,9 +451,7 @@ class LocalPythonSandbox:
             pass
 
     @staticmethod
-    def _launch_failure(
-        started: float, kind: ExecutionFailureKind, message: str
-    ) -> ProcessOutcome:
+    def _launch_failure(started: float, kind: ExecutionFailureKind, message: str) -> ProcessOutcome:
         return ProcessOutcome(
             exit_code=None,
             stdout="",

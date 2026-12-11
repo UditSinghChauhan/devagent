@@ -117,9 +117,7 @@ class TestScanner:
         assert find_leaks(["Write a function."], sample_task.evaluation) == []
 
     def test_a_pasted_reference_solution_is_found(self, sample_task):
-        leaks = find_leaks(
-            [sample_task.evaluation.reference_solution], sample_task.evaluation
-        )
+        leaks = find_leaks([sample_task.evaluation.reference_solution], sample_task.evaluation)
 
         assert leaks
 
@@ -166,17 +164,13 @@ class TestScanner:
 
 class TestAgentRequestConstruction:
     def test_a_clean_request_is_built(self, sample_task):
-        request = build_agent_request(
-            sample_task, role=AgentRole.CODE_GENERATOR, run_id=RUN_ID
-        )
+        request = build_agent_request(sample_task, role=AgentRole.CODE_GENERATOR, run_id=RUN_ID)
 
         assert request.role is AgentRole.CODE_GENERATOR
         assert request.task.task_id == sample_task.task_id
 
     def test_no_evaluator_material_survives_serialisation(self, sample_task):
-        request = build_agent_request(
-            sample_task, role=AgentRole.CODE_GENERATOR, run_id=RUN_ID
-        )
+        request = build_agent_request(sample_task, role=AgentRole.CODE_GENERATOR, run_id=RUN_ID)
         dumped = request.model_dump_json()
 
         assert "test_boundary_is_exclusive" not in dumped

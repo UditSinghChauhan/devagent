@@ -315,7 +315,9 @@ class TestAdapterConstruction:
         import devagent.llm.providers.anthropic as module
 
         monkeypatch.setattr(
-            module.AnthropicProvider, "_sdk", staticmethod(lambda: type("m", (), {"Anthropic": StubAnthropic}))
+            module.AnthropicProvider,
+            "_sdk",
+            staticmethod(lambda: type("m", (), {"Anthropic": StubAnthropic})),
         )
         AnthropicProvider(api_key="test-key", timeout_seconds=7.5).client
 
@@ -333,7 +335,9 @@ class TestAdapterConstruction:
         import devagent.llm.providers.anthropic as module
 
         monkeypatch.setattr(
-            module.AnthropicProvider, "_sdk", staticmethod(lambda: type("m", (), {"Anthropic": StubAnthropic}))
+            module.AnthropicProvider,
+            "_sdk",
+            staticmethod(lambda: type("m", (), {"Anthropic": StubAnthropic})),
         )
         AnthropicProvider(api_key="k").client
 

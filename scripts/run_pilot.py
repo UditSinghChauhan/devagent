@@ -67,9 +67,7 @@ def main(argv: list[str] | None = None) -> int:
         help="Names the output directory under experiments/.",
     )
     parser.add_argument("--conditions", nargs="+", default=["S0", "S1", "S2"])
-    parser.add_argument(
-        "--task-types", nargs="+", default=["code_generation", "debugging"]
-    )
+    parser.add_argument("--task-types", nargs="+", default=["code_generation", "debugging"])
     parser.add_argument("--top-k", type=int, default=3)
     parser.add_argument("--threshold", type=float, default=0.3)
     parser.add_argument("--seed", type=int, default=0)
@@ -82,17 +80,13 @@ def main(argv: list[str] | None = None) -> int:
             "rate limit. Waits between items, so no measured latency includes it."
         ),
     )
-    parser.add_argument(
-        "--output-dir", default=str(ROOT / "experiments"), help="Where results go."
-    )
+    parser.add_argument("--output-dir", default=str(ROOT / "experiments"), help="Where results go.")
     parser.add_argument(
         "--dry-run",
         action="store_true",
         help="Two held-out items and two warm-up items, to rehearse the wiring.",
     )
-    parser.add_argument(
-        "--description", default="Review-2 preliminary retrieval-scope pilot."
-    )
+    parser.add_argument("--description", default="Review-2 preliminary retrieval-scope pilot.")
     parser.add_argument(
         "--task-set",
         choices=["v1", "v2"],
@@ -115,9 +109,7 @@ def main(argv: list[str] | None = None) -> int:
 
     settings = get_settings()
     run_id = new_run_id(prefix="pilot")
-    configure_logging(
-        run_id=run_id, level=settings.log_level, run_dir=settings.run_dir
-    )
+    configure_logging(run_id=run_id, level=settings.log_level, run_dir=settings.run_dir)
 
     directory = Path(args.output_dir) / args.experiment_id
     v2 = args.task_set == "v2"

@@ -63,9 +63,7 @@ class Pricing:
         ) / _TOKENS_PER_UNIT
 
 
-def estimate_cost_usd(
-    usage: TokenUsage, pricing: Optional[Pricing]
-) -> Optional[float]:
+def estimate_cost_usd(usage: TokenUsage, pricing: Optional[Pricing]) -> Optional[float]:
     """Cost for ``usage``, or None when pricing or usage is unavailable."""
     if pricing is None:
         return None

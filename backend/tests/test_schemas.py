@@ -256,9 +256,7 @@ class TestValidation:
 
     def test_negative_duration_is_rejected(self):
         with pytest.raises(ValidationError):
-            ExecutionResult(
-                execution_id="e", status=ExecutionStatus.SUCCESS, duration_ms=-1.0
-            )
+            ExecutionResult(execution_id="e", status=ExecutionStatus.SUCCESS, duration_ms=-1.0)
 
     def test_empty_title_is_rejected(self):
         with pytest.raises(ValidationError):

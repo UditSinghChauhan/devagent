@@ -145,9 +145,7 @@ class Settings(BaseSettings):
         default="gemini",
         description="LLM provider name; must be registered in devagent.llm.providers.",
     )
-    model_name: str = Field(
-        default="gemini-3.8-flash", description="Model to call."
-    )
+    model_name: str = Field(default="gemini-3.8-flash", description="Model to call.")
     model_snapshot: str = Field(
         default="gemini-3.8-flash",
         description=(
@@ -287,9 +285,7 @@ class Settings(BaseSettings):
 
     @field_validator("fallback_provider_api_key")
     @classmethod
-    def _reject_placeholder_fallback_secret(
-        cls, value: Optional[SecretStr]
-    ) -> Optional[SecretStr]:
+    def _reject_placeholder_fallback_secret(cls, value: Optional[SecretStr]) -> Optional[SecretStr]:
         if value is None:
             return None
         raw = (value.get_secret_value() or "").strip()
@@ -324,9 +320,7 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def _check_retry_bounds(self) -> "Settings":
         if self.retry_max_backoff_seconds < self.retry_initial_backoff_seconds:
-            raise ValueError(
-                "retry_max_backoff_seconds must be >= retry_initial_backoff_seconds"
-            )
+            raise ValueError("retry_max_backoff_seconds must be >= retry_initial_backoff_seconds")
         return self
 
     @field_validator("log_level")

@@ -132,9 +132,7 @@ class MemoryPipeline:
         through the same audited door as everything else, and a leaked answer
         key raises there rather than being sent to a provider.
         """
-        bundle = self.context_for(
-            task, role=role, scope=scope, error_class=error_class
-        )
+        bundle = self.context_for(task, role=role, scope=scope, error_class=error_class)
         request = build_agent_request(
             task,
             role=role,

@@ -171,15 +171,12 @@ class Router:
         for tag in task.tags:
             matched = _TAG_TASK_TYPES.get(tag.strip().lower())
             if matched is not None:
-                return self._decide(
-                    matched, "tag_match", f"tag {tag!r} maps to {matched.value!r}"
-                )
+                return self._decide(matched, "tag_match", f"tag {tag!r} maps to {matched.value!r}")
 
         # 3. Failure evidence outranks prose: you cannot repair nothing, and
         #    code that arrives with a recorded failure is a repair job.
         has_failure = bool(
-            (failure_output and failure_output.strip())
-            or (failing_test and failing_test.strip())
+            (failure_output and failure_output.strip()) or (failing_test and failing_test.strip())
         )
         has_source = bool(source_code and source_code.strip())
         if has_source and has_failure:

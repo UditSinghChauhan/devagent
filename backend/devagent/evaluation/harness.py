@@ -155,9 +155,7 @@ class EvaluationHarness:
         role: Optional[AgentRole] = AgentRole.CODE_GENERATOR,
     ) -> GenerationEvaluation:
         """Score one code-generation candidate against the task's tests."""
-        run = self.run_tests(
-            task, artifact, specification=specification, run_id=run_id, role=role
-        )
+        run = self.run_tests(task, artifact, specification=specification, run_id=run_id, role=role)
         evaluation = GenerationEvaluation(
             evaluation_id=evaluation_id or new_run_id(prefix="eval"),
             run_id=run_id,
@@ -217,9 +215,7 @@ class EvaluationHarness:
         before = before_run or self.run_tests(
             task, buggy, specification=suite, run_id=run_id, role=role
         )
-        after = self.run_tests(
-            task, repaired, specification=suite, run_id=run_id, role=role
-        )
+        after = self.run_tests(task, repaired, specification=suite, run_id=run_id, role=role)
 
         before_passed = before.all_passed
         after_passed = after.all_passed
@@ -236,8 +232,7 @@ class EvaluationHarness:
             before_fix_passed=before_passed,
             after_fix_passed=after_passed,
             fixed_successfully=(not before_passed) and after_passed,
-            reproduced_failure=before.test_status
-            in (TestStatus.FAILED, TestStatus.ERROR),
+            reproduced_failure=before.test_status in (TestStatus.FAILED, TestStatus.ERROR),
             task_success=(not before_passed) and after_passed,
             test_passed=after.passed,
             test_failed=after.failed,
@@ -278,9 +273,7 @@ class EvaluationHarness:
         An undetected mutant must not be used as a debugging stimulus: the
         repair could not be scored, since the suite passes either way.
         """
-        run = self.run_tests(
-            task, mutant.artifact, specification=specification, run_id=run_id
-        )
+        run = self.run_tests(task, mutant.artifact, specification=specification, run_id=run_id)
         detected = not run.all_passed and not execution_failed(run)
         evaluation = MutationEvaluation(
             evaluation_id=evaluation_id or new_run_id(prefix="eval"),

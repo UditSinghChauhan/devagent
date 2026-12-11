@@ -80,9 +80,7 @@ def build_parser() -> argparse.ArgumentParser:
         description="Execute code in the DevAgent sandbox and evaluate it.",
         epilog="Fully offline: no API key, no network. Never run by pytest.",
     )
-    parser.add_argument(
-        "--timeout", type=float, default=None, help="Wall-clock limit, seconds."
-    )
+    parser.add_argument("--timeout", type=float, default=None, help="Wall-clock limit, seconds.")
     parser.add_argument(
         "--json", action="store_true", help="Print the full result payloads as JSON."
     )

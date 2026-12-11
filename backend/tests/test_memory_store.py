@@ -103,9 +103,7 @@ class TestQuery:
     def test_a_query_returns_scored_hits(self, store, entries, memory_embedder):
         store.add(entries)
 
-        hits = store.query(
-            memory_embedder.embed_query("sum the values above a threshold"), k=3
-        )
+        hits = store.query(memory_embedder.embed_query("sum the values above a threshold"), k=3)
 
         assert len(hits) == 3
         assert all(-1.0 <= hit.score <= 1.0 for hit in hits)
@@ -113,13 +111,9 @@ class TestQuery:
     def test_hits_come_back_ordered_by_score(self, store, entries, memory_embedder):
         store.add(entries)
 
-        hits = store.query(
-            memory_embedder.embed_query("sum the values above a threshold"), k=5
-        )
+        hits = store.query(memory_embedder.embed_query("sum the values above a threshold"), k=5)
 
-        assert [hit.score for hit in hits] == sorted(
-            (hit.score for hit in hits), reverse=True
-        )
+        assert [hit.score for hit in hits] == sorted((hit.score for hit in hits), reverse=True)
 
     def test_k_bounds_the_result(self, store, entries, memory_embedder):
         store.add(entries)
@@ -186,9 +180,7 @@ class TestMetadataFilters:
 
         assert store.count({"role": {"$in": ["test_generator"]}}) == 2
 
-    def test_a_filter_matching_nothing_returns_nothing(
-        self, store, entries, memory_embedder
-    ):
+    def test_a_filter_matching_nothing_returns_nothing(self, store, entries, memory_embedder):
         store.add(entries)
 
         hits = store.query(
@@ -320,8 +312,6 @@ class TestBackendsAgree:
         left = memory.query(vector, k=4, where={"split": "warmup"})
         right = chroma.query(vector, k=4, where={"split": "warmup"})
 
-        assert [hit.episode.episode_id for hit in left] == [
-            hit.episode.episode_id for hit in right
-        ]
+        assert [hit.episode.episode_id for hit in left] == [hit.episode.episode_id for hit in right]
         for a, b in zip(left, right):
             assert a.score == pytest.approx(b.score, abs=1e-6)

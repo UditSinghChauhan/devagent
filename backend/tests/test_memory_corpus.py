@@ -22,9 +22,7 @@ def corpus(memory_embedder):
 
 
 class TestIndexing:
-    def test_indexing_stamps_the_embedding_identity(
-        self, corpus, sample_episodes, memory_embedder
-    ):
+    def test_indexing_stamps_the_embedding_identity(self, corpus, sample_episodes, memory_embedder):
         entries = corpus.add(sample_episodes)
 
         for entry in entries:
@@ -39,9 +37,7 @@ class TestIndexing:
 
         assert stored.embedding_model
 
-    def test_the_vector_matches_the_document(
-        self, corpus, sample_episodes, memory_embedder
-    ):
+    def test_the_vector_matches_the_document(self, corpus, sample_episodes, memory_embedder):
         entries = corpus.add(sample_episodes)
 
         for entry in entries:
@@ -84,9 +80,7 @@ class TestProtocolOrder:
         retriever = MemoryRetriever(corpus.store, memory_embedder, memory_config)
 
         with pytest.raises(StoreError):
-            retriever.retrieve(
-                "anything", role=AgentRole.DEBUGGER, scope=RetrievalScope.ALL_ROLES
-            )
+            retriever.retrieve("anything", role=AgentRole.DEBUGGER, scope=RetrievalScope.ALL_ROLES)
 
     def test_evaluation_works_after_the_freeze(
         self, corpus, sample_episodes, memory_embedder, memory_config
@@ -103,9 +97,7 @@ class TestProtocolOrder:
 
         assert result.store_frozen is True
 
-    def test_held_out_items_can_be_declared_before_indexing(
-        self, corpus, sample_episodes
-    ):
+    def test_held_out_items_can_be_declared_before_indexing(self, corpus, sample_episodes):
         corpus.hold_out({sample_episodes[0].task_id})
 
         with pytest.raises(HoldoutViolationError):
@@ -140,9 +132,7 @@ class TestSnapshotIdentity:
 
         assert not first.freeze().describes_same_corpus(second.freeze())
 
-    def test_the_same_corpus_claims_the_same_identity(
-        self, memory_embedder, sample_episodes
-    ):
+    def test_the_same_corpus_claims_the_same_identity(self, memory_embedder, sample_episodes):
         first = MemoryCorpus(store=InMemoryEpisodeStore(), embedder=memory_embedder)
         second = MemoryCorpus(store=InMemoryEpisodeStore(), embedder=memory_embedder)
         first.add(sample_episodes)
@@ -169,17 +159,13 @@ class TestSnapshotIdentity:
 class TestEveryRetrievalCarriesTheStoreVersion:
     def test_the_store_version_is_on_every_record(self, pipeline, heldout_task):
         for scope in RetrievalScope:
-            bundle = pipeline.context_for(
-                heldout_task, role=AgentRole.DEBUGGER, scope=scope
-            )
+            bundle = pipeline.context_for(heldout_task, role=AgentRole.DEBUGGER, scope=scope)
 
             assert bundle.retrieval.store_version == "test-v1"
             assert bundle.retrieval.collection == "test_episodes"
 
     def test_the_frozen_flag_is_on_every_record(self, pipeline, heldout_task):
         for scope in RetrievalScope:
-            bundle = pipeline.context_for(
-                heldout_task, role=AgentRole.DEBUGGER, scope=scope
-            )
+            bundle = pipeline.context_for(heldout_task, role=AgentRole.DEBUGGER, scope=scope)
 
             assert bundle.retrieval.store_frozen is True

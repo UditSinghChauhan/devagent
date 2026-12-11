@@ -61,9 +61,7 @@ def record_outcome(
     )
 
 
-def compare_outcomes(
-    baseline: ScopedOutcome, memory: ScopedOutcome
-) -> OutcomeComparison:
+def compare_outcomes(baseline: ScopedOutcome, memory: ScopedOutcome) -> OutcomeComparison:
     """Pair one item's baseline result with its result under a memory condition.
 
     Raises:
@@ -78,8 +76,7 @@ def compare_outcomes(
         )
     if baseline.scope is not RetrievalScope.NONE:
         raise ValueError(
-            "the baseline of a harmful-retrieval pairing must be S0, "
-            f"not {baseline.scope.label}"
+            f"the baseline of a harmful-retrieval pairing must be S0, not {baseline.scope.label}"
         )
     return OutcomeComparison(
         item_id=baseline.item_id,

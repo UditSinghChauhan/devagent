@@ -88,9 +88,7 @@ class TestRanking:
             scope=RetrievalScope.ALL_ROLES,
         )
 
-        assert [match.rank for match in result.matches] == list(
-            range(1, result.returned_count + 1)
-        )
+        assert [match.rank for match in result.matches] == list(range(1, result.returned_count + 1))
 
     def test_top_k_bounds_the_result(self, retriever, memory_config):
         result = retriever.retrieve(
@@ -113,9 +111,7 @@ class TestRanking:
         assert ids() == ids()
 
     def test_ties_are_broken_by_episode_id(self, retriever, monkeypatch, frozen_store):
-        episodes = [
-            frozen_store.get(episode_id) for episode_id in frozen_store.episode_ids()
-        ][:3]
+        episodes = [frozen_store.get(episode_id) for episode_id in frozen_store.episode_ids()][:3]
         monkeypatch.setattr(
             frozen_store,
             "query",
@@ -180,13 +176,9 @@ class TestThresholdAndAbstention:
             scope=RetrievalScope.ALL_ROLES,
         )
 
-        assert all(
-            match.score >= memory_config.similarity_threshold for match in result.matches
-        )
+        assert all(match.score >= memory_config.similarity_threshold for match in result.matches)
 
-    def test_the_threshold_is_not_adapted_to_the_result(
-        self, retriever, memory_config
-    ):
+    def test_the_threshold_is_not_adapted_to_the_result(self, retriever, memory_config):
         first = retriever.retrieve(
             "threshold", role=AgentRole.DEBUGGER, scope=RetrievalScope.ALL_ROLES
         )
@@ -278,9 +270,7 @@ class TestGuards:
         retriever = MemoryRetriever(store, memory_embedder, memory_config)
 
         with pytest.raises(StoreError):
-            retriever.retrieve(
-                "threshold", role=AgentRole.DEBUGGER, scope=RetrievalScope.ALL_ROLES
-            )
+            retriever.retrieve("threshold", role=AgentRole.DEBUGGER, scope=RetrievalScope.ALL_ROLES)
 
     def test_the_freeze_requirement_can_be_lifted_deliberately(
         self, sample_episodes, memory_embedder, memory_config

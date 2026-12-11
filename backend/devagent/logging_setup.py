@@ -51,11 +51,31 @@ _ROOT_LOGGER_NAME = "devagent"
 #: Attributes present on every stdlib LogRecord; anything else is user data.
 _RESERVED_RECORD_ATTRS = frozenset(
     {
-        "args", "asctime", "created", "exc_info", "exc_text", "filename",
-        "funcName", "levelname", "levelno", "lineno", "message", "module",
-        "msecs", "msg", "name", "pathname", "process", "processName",
-        "relativeCreated", "stack_info", "taskName", "thread", "threadName",
-        _FIELDS_ATTR, _EVENT_ATTR,
+        "args",
+        "asctime",
+        "created",
+        "exc_info",
+        "exc_text",
+        "filename",
+        "funcName",
+        "levelname",
+        "levelno",
+        "lineno",
+        "message",
+        "module",
+        "msecs",
+        "msg",
+        "name",
+        "pathname",
+        "process",
+        "processName",
+        "relativeCreated",
+        "stack_info",
+        "taskName",
+        "thread",
+        "threadName",
+        _FIELDS_ATTR,
+        _EVENT_ATTR,
     }
 )
 
@@ -80,9 +100,7 @@ class JsonLogFormatter(logging.Formatter):
 
     def format(self, record: logging.LogRecord) -> str:
         payload: dict[str, Any] = {
-            "timestamp": datetime.fromtimestamp(
-                record.created, tz=timezone.utc
-            ).isoformat(),
+            "timestamp": datetime.fromtimestamp(record.created, tz=timezone.utc).isoformat(),
             "run_id": getattr(record, "run_id", self.run_id),
             "level": record.levelname,
             "module": record.name,
@@ -232,9 +250,7 @@ def configure_logging(
     reset_logging()
 
     resolved_run_id = run_id or new_run_id()
-    numeric_level = (
-        logging.getLevelName(level.strip().upper()) if isinstance(level, str) else level
-    )
+    numeric_level = logging.getLevelName(level.strip().upper()) if isinstance(level, str) else level
     if not isinstance(numeric_level, int):
         raise ValueError(f"Unknown log level: {level!r}")
 

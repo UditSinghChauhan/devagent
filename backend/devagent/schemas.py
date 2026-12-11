@@ -317,9 +317,7 @@ class AgentResponse(_Base):
             "usable code -- never a silently truncated or guessed fragment."
         ),
     )
-    language: Optional[str] = Field(
-        default=None, description="Language of the extracted code."
-    )
+    language: Optional[str] = Field(default=None, description="Language of the extracted code.")
     content: str = Field(default="", description="Raw text returned by the model.")
     artifacts: dict[str, str] = Field(
         default_factory=dict,
@@ -469,9 +467,7 @@ class SandboxInfo(_Base):
         default_factory=list,
         description="Every environment variable name visible to the child.",
     )
-    isolates: list[str] = Field(
-        default_factory=list, description="What the sandbox does isolate."
-    )
+    isolates: list[str] = Field(default_factory=list, description="What the sandbox does isolate.")
     does_not_isolate: list[str] = Field(
         default_factory=list,
         description="What it explicitly does NOT isolate. Never left empty.",
@@ -683,12 +679,8 @@ class Episode(_Base):
     )
 
     # ---- the deterministic summary triple --------------------------------
-    input_summary: str = Field(
-        default="", description="What was asked, in public terms only."
-    )
-    action_summary: str = Field(
-        default="", description="What the agent did about it."
-    )
+    input_summary: str = Field(default="", description="What was asked, in public terms only.")
+    action_summary: str = Field(default="", description="What the agent did about it.")
     outcome_summary: str = Field(
         default="", description="What happened when the answer was executed."
     )
@@ -705,9 +697,7 @@ class Episode(_Base):
     response: str = Field(default="", description="Response text produced by the agent.")
     execution: Optional[ExecutionResult] = None
     success: bool = False
-    score: Optional[float] = Field(
-        default=None, description="Optional quality signal in [0, 1]."
-    )
+    score: Optional[float] = Field(default=None, description="Optional quality signal in [0, 1].")
     source_artifact_hash: Optional[str] = Field(
         default=None, description="Hash of the artifact this episode was recorded for."
     )
@@ -897,9 +887,7 @@ class RetrievalResult(_Base):
         """
         if self.query_task_family_id is None:
             return 0
-        return sum(
-            1 for match in self.matches if match.task_family_id == self.query_task_family_id
-        )
+        return sum(1 for match in self.matches if match.task_family_id == self.query_task_family_id)
 
 
 class MemoryConfig(_Base):
@@ -1461,9 +1449,7 @@ class TestSpecification(_VerbatimBase):
             )
         collisions = sorted(set(names) & set(self.support_files))
         if collisions:
-            raise ValueError(
-                f"support files collide with test files: {', '.join(collisions)}"
-            )
+            raise ValueError(f"support files collide with test files: {', '.join(collisions)}")
         parts: list[str] = []
         for test in self.tests:
             parts.extend((test.filename, test.source))
@@ -1568,9 +1554,7 @@ class ExecutionRequest(_VerbatimBase):
             if not self.entrypoint:
                 raise ValueError("a SCRIPT execution requires an entrypoint")
             if self.entrypoint not in self.files:
-                raise ValueError(
-                    f"entrypoint {self.entrypoint!r} is not among the request's files"
-                )
+                raise ValueError(f"entrypoint {self.entrypoint!r} is not among the request's files")
         else:
             if not self.test_paths:
                 raise ValueError("a TEST_SUITE execution requires at least one test path")
@@ -1945,9 +1929,7 @@ class MutationEvaluation(_VerbatimBase):
     task_id: str
     mutation_id: str
     operator_id: str
-    detected: bool = Field(
-        default=False, description="True when the suite failed on the mutant."
-    )
+    detected: bool = Field(default=False, description="True when the suite failed on the mutant.")
     test_status: TestStatus = TestStatus.NOT_RUN
     test_passed: NonNegativeInt = 0
     test_failed: NonNegativeInt = 0
@@ -1957,6 +1939,7 @@ class MutationEvaluation(_VerbatimBase):
     test_run: Optional[TestRunResult] = None
     created_at: datetime = Field(default_factory=_utcnow)
     metadata: dict[str, Any] = Field(default_factory=dict)
+
 
 # ---------------------------------------------------------------------------
 # Pilot experiment records (Milestone 6)
@@ -2129,9 +2112,7 @@ class ExperimentConfig(_Base):
     @model_validator(mode="after")
     def _memory_conditions_need_a_store(self) -> "ExperimentConfig":
         if any(scope.retrieves for scope in self.conditions) and not self.store_version:
-            raise ValueError(
-                "a memory condition was requested but no store version was resolved"
-            )
+            raise ValueError("a memory condition was requested but no store version was resolved")
         return self
 
 
@@ -2147,9 +2128,7 @@ class ItemResult(ScopedOutcome):
     experiment_id: str
     task_id: str
     status: ItemStatus = ItemStatus.COMPLETED
-    item_index: NonNegativeInt = Field(
-        default=0, description="Position in the fixed run order."
-    )
+    item_index: NonNegativeInt = Field(default=0, description="Position in the fixed run order.")
 
     # ---- model + prompt attribution --------------------------------------
     provider: Optional[str] = None

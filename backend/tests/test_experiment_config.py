@@ -132,9 +132,7 @@ class TestValidation:
     def test_a_memory_condition_requires_a_store(self):
         with pytest.raises(Exception):
             ExperimentConfig(
-                **self._fields(
-                    conditions=[RetrievalScope.ALL_ROLES], store_version=""
-                )
+                **self._fields(conditions=[RetrievalScope.ALL_ROLES], store_version="")
             )
 
     def test_unknown_fields_are_refused(self):

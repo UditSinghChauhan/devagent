@@ -113,7 +113,5 @@ class ConfigurationMismatchError(EpisodicMemoryError):
         rendered = ", ".join(
             f"{name}: {left!r} vs {right!r}" for name, (left, right) in sorted(differing.items())
         )
-        super().__init__(
-            "conditions differ in more than retrieval scope", detail=rendered
-        )
+        super().__init__("conditions differ in more than retrieval scope", detail=rendered)
         self.differing = dict(differing)

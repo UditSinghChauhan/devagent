@@ -241,9 +241,7 @@ class PilotCampaign:
             screen_difficulty=self.screen_difficulty,
             require_partial_failure=self.require_partial_failure,
         )
-        evaluation = build_manifest(
-            split="evaluation", problems=self.evaluation_problems, **common
-        )
+        evaluation = build_manifest(split="evaluation", problems=self.evaluation_problems, **common)
         warmup = build_manifest(split="warmup", problems=self.warmup_problems, **common)
         self.corpus.hold_out(evaluation.task_ids)
         return evaluation, warmup
@@ -392,9 +390,7 @@ class PilotCampaign:
             sandbox=self.harness.sandbox,
             seed=self.seed,
             description=self.description,
-            difficulty_protocol=(
-                evaluation_manifest.describe().get("difficulty_protocol")
-            ),
+            difficulty_protocol=(evaluation_manifest.describe().get("difficulty_protocol")),
             estimated_calls=self.estimate.total,
             call_budget=self.call_budget,
             metadata={
@@ -457,9 +453,7 @@ class PilotCampaign:
         distribution = evaluation_manifest.describe()
         _write_json(self.paths.aggregate, metrics.model_dump(mode="json"))
         _write_json(self.paths.matrix, metrics.matrix.model_dump(mode="json"))
-        _write_json(
-            self.paths.paper_tables, tables(metrics, distribution=distribution)
-        )
+        _write_json(self.paths.paper_tables, tables(metrics, distribution=distribution))
         _write_json(self.paths.chart, success_rate_chart(metrics))
         _write_json(
             self.paths.summary,
@@ -478,9 +472,7 @@ class PilotCampaign:
                 else None,
                 "call_estimate": self.estimate.as_metadata() if self.estimate else None,
                 "warmup_manifest": warmup_manifest.describe(),
-                "warmup_completed": sum(
-                    1 for row in warmup_results if row.status.scored
-                ),
+                "warmup_completed": sum(1 for row in warmup_results if row.status.scored),
                 "warmup_episodes_indexed": len(self.episodes),
                 "store_snapshot": snapshot.model_dump(mode="json"),
                 "embedding": {

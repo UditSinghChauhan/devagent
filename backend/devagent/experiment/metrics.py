@@ -222,9 +222,7 @@ def _cell_metrics(
         recorded=len(rows),
         completed=len(completed),
         successes=len(successes),
-        provider_failures=sum(
-            1 for row in rows if row.status is ItemStatus.PROVIDER_FAILURE
-        ),
+        provider_failures=sum(1 for row in rows if row.status is ItemStatus.PROVIDER_FAILURE),
         infrastructure_failures=sum(
             1 for row in rows if row.status is ItemStatus.INFRASTRUCTURE_FAILURE
         ),
@@ -253,15 +251,9 @@ def build_matrix(
     cells: list[CellMetrics] = []
     for scope in conditions:
         for task_type in task_types:
-            rows = [
-                row
-                for row in results
-                if row.scope is scope and row.task_type is task_type
-            ]
+            rows = [row for row in results if row.scope is scope and row.task_type is task_type]
             planned = (planned_per_cell or {}).get(task_type.value, len(rows))
-            cells.append(
-                _cell_metrics(rows, scope=scope, task_type=task_type, planned=planned)
-            )
+            cells.append(_cell_metrics(rows, scope=scope, task_type=task_type, planned=planned))
     return ExperimentMatrix(
         experiment_id=experiment_id,
         cells=cells,
@@ -271,9 +263,7 @@ def build_matrix(
     )
 
 
-def _retrieval_metrics(
-    rows: Sequence[ItemResult], scope: RetrievalScope
-) -> RetrievalMetrics:
+def _retrieval_metrics(rows: Sequence[ItemResult], scope: RetrievalScope) -> RetrievalMetrics:
     with_retrieval = [row for row in rows if row.abstained is not None]
     abstentions = [row for row in with_retrieval if row.abstained]
     composition: dict[str, int] = {}
@@ -346,9 +336,7 @@ def compare_conditions(
     reasons under one condition has no outcome to compare.
     """
     by_item: dict[tuple[str, RetrievalScope], ItemResult] = {
-        (row.item_id, row.scope): row
-        for row in results
-        if row.status is ItemStatus.COMPLETED
+        (row.item_id, row.scope): row for row in results if row.status is ItemStatus.COMPLETED
     }
     comparisons: list[OutcomeComparison] = []
     for (item_id, scope), row in sorted(
@@ -414,9 +402,7 @@ def aggregate(
     comparisons = compare_conditions(results)
     memory_scopes = [scope for scope in conditions if scope.retrieves]
     contrast = (
-        scope_contrast_summary(
-            results, left=memory_scopes[0], right=memory_scopes[-1]
-        )
+        scope_contrast_summary(results, left=memory_scopes[0], right=memory_scopes[-1])
         if len(memory_scopes) >= 2
         else None
     )
@@ -431,8 +417,7 @@ def aggregate(
         unchanged=sum(
             1
             for c in comparisons
-            if c.classification
-            in (OutcomeChange.UNCHANGED_PASS, OutcomeChange.UNCHANGED_FAIL)
+            if c.classification in (OutcomeChange.UNCHANGED_PASS, OutcomeChange.UNCHANGED_FAIL)
         ),
         item_count=len(results),
     )
@@ -550,15 +535,9 @@ def tables(metrics: AggregateMetrics, *, distribution: dict[str, object]) -> dic
             }
             for cell in metrics.matrix.cells
         ],
-        "table_3_retrieval": [
-            summary.retrieval.model_dump() for summary in metrics.conditions
-        ],
-        "table_4_cost_latency": [
-            summary.cost.model_dump() for summary in metrics.conditions
-        ],
-        "scope_contrast": (
-            metrics.scope_contrast.model_dump() if metrics.scope_contrast else None
-        ),
+        "table_3_retrieval": [summary.retrieval.model_dump() for summary in metrics.conditions],
+        "table_4_cost_latency": [summary.cost.model_dump() for summary in metrics.conditions],
+        "scope_contrast": (metrics.scope_contrast.model_dump() if metrics.scope_contrast else None),
         "outcome_changes": {
             "rescued": metrics.rescued,
             "harmful": metrics.harmful,

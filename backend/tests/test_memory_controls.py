@@ -31,9 +31,7 @@ CONDITIONS = (RetrievalScope.OWN_ROLE, RetrievalScope.ALL_ROLES)
 def bundles(pipeline, heldout_task):
     """One bundle per condition, from one pipeline against one frozen store."""
     return {
-        scope: pipeline.context_for(
-            heldout_task, role=AgentRole.CODE_GENERATOR, scope=scope
-        )
+        scope: pipeline.context_for(heldout_task, role=AgentRole.CODE_GENERATOR, scope=scope)
         for scope in RetrievalScope
     }
 
@@ -46,19 +44,14 @@ class TestOnlyEligibilityChanges:
 
     def test_k_and_the_threshold_are_identical(self, bundles):
         assert len({bundle.retrieval.top_k for bundle in bundles.values()}) == 1
-        assert (
-            len({bundle.retrieval.similarity_threshold for bundle in bundles.values()})
-            == 1
-        )
+        assert len({bundle.retrieval.similarity_threshold for bundle in bundles.values()}) == 1
 
     def test_the_similarity_metric_is_identical(self, bundles):
         assert len({bundle.retrieval.similarity_metric for bundle in bundles.values()}) == 1
 
     def test_the_embedding_model_is_identical(self, bundles):
         models = {
-            bundle.retrieval.embedding_model
-            for scope, bundle in bundles.items()
-            if scope.retrieves
+            bundle.retrieval.embedding_model for scope, bundle in bundles.items() if scope.retrieves
         }
 
         assert len(models) == 1
@@ -86,9 +79,7 @@ class TestOnlyEligibilityChanges:
         own = bundles[RetrievalScope.OWN_ROLE].retrieval.model_dump()
         every = bundles[RetrievalScope.ALL_ROLES].retrieval.model_dump()
 
-        differing = {
-            key for key in own if own[key] != every[key]
-        }
+        differing = {key for key in own if own[key] != every[key]}
 
         # Everything else that differs is a *consequence* of eligibility:
         # which episodes came back, how many candidates there were, and how
@@ -115,9 +106,7 @@ class TestOnlyEligibilityChanges:
 
 class TestOneRetrieverServesEveryCondition:
     def test_the_same_store_object_serves_every_scope(self, pipeline, heldout_task):
-        stores = {
-            id(pipeline.retriever.store) for _ in RetrievalScope
-        }
+        stores = {id(pipeline.retriever.store) for _ in RetrievalScope}
 
         assert len(stores) == 1
 
@@ -128,9 +117,7 @@ class TestOneRetrieverServesEveryCondition:
         import devagent.memory.retrieval as module
 
         retrievers = [
-            name
-            for name in dir(module)
-            if name.endswith("Retriever") and not name.startswith("_")
+            name for name in dir(module) if name.endswith("Retriever") and not name.startswith("_")
         ]
 
         assert retrievers == ["MemoryRetriever"]
@@ -149,9 +136,7 @@ class TestOneRetrieverServesEveryCondition:
         }
 
         # A function named for one scope would be a second implementation.
-        assert not [
-            name for name in functions if "own_role" in name or "all_roles" in name
-        ]
+        assert not [name for name in functions if "own_role" in name or "all_roles" in name]
 
 
 class TestConfigurationIsControlled:
@@ -235,9 +220,7 @@ class TestThePromptDiffersOnlyByTheInjectedBlock:
             prompts[scope] = agent.compose_prompt(request)
         return prompts
 
-    def test_the_baseline_prompt_contains_no_context_block(
-        self, agent, pipeline, heldout_task
-    ):
+    def test_the_baseline_prompt_contains_no_context_block(self, agent, pipeline, heldout_task):
         from devagent.agents.base import CONTEXT_HEADER
 
         prompts = self.prompts(agent, pipeline, heldout_task)
@@ -250,9 +233,7 @@ class TestThePromptDiffersOnlyByTheInjectedBlock:
         from devagent.agents.base import CONTEXT_HEADER
 
         prompts = self.prompts(agent, pipeline, heldout_task)
-        heads = {
-            prompt.split(CONTEXT_HEADER)[0].strip() for prompt in prompts.values()
-        }
+        heads = {prompt.split(CONTEXT_HEADER)[0].strip() for prompt in prompts.values()}
 
         # One task statement, four conditions.
         assert len(heads) == 1
@@ -274,9 +255,7 @@ class TestThePromptDiffersOnlyByTheInjectedBlock:
         assert own != other
         assert own.split(CONTEXT_HEADER)[0] == other.split(CONTEXT_HEADER)[0]
 
-    def test_s1_and_s2_agree_outside_the_block(
-        self, agent, pipeline, heldout_task
-    ):
+    def test_s1_and_s2_agree_outside_the_block(self, agent, pipeline, heldout_task):
         from devagent.agents.base import CONTEXT_HEADER
 
         prompts = self.prompts(agent, pipeline, heldout_task)
@@ -285,13 +264,12 @@ class TestThePromptDiffersOnlyByTheInjectedBlock:
         # the cross-role episodes do not out-rank the own-role ones, S1 and S2
         # legitimately retrieve the same thing. What must never differ is
         # anything outside the injected block.
-        assert prompts[RetrievalScope.OWN_ROLE].split(CONTEXT_HEADER)[0] == prompts[
-            RetrievalScope.ALL_ROLES
-        ].split(CONTEXT_HEADER)[0]
+        assert (
+            prompts[RetrievalScope.OWN_ROLE].split(CONTEXT_HEADER)[0]
+            == prompts[RetrievalScope.ALL_ROLES].split(CONTEXT_HEADER)[0]
+        )
 
-    def test_generation_parameters_are_not_touched_by_the_scope(
-        self, pipeline, heldout_task
-    ):
+    def test_generation_parameters_are_not_touched_by_the_scope(self, pipeline, heldout_task):
         requests = {}
         for scope in RetrievalScope:
             request, _ = pipeline.build_request(
@@ -309,9 +287,7 @@ class TestThePromptDiffersOnlyByTheInjectedBlock:
         assert len({request.role for request in requests.values()}) == 1
         assert len({request.task.description for request in requests.values()}) == 1
 
-    def test_the_same_agent_and_gateway_serve_every_condition(
-        self, agent, pipeline, heldout_task
-    ):
+    def test_the_same_agent_and_gateway_serve_every_condition(self, agent, pipeline, heldout_task):
         for scope in RetrievalScope:
             request, _ = pipeline.build_request(
                 heldout_task,

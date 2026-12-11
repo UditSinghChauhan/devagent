@@ -79,7 +79,9 @@ LANGUAGE_ALIASES: dict[str, str] = {
 _NON_CODE_TAGS = frozenset({"text", "txt", "output", "console", "plaintext", "markdown", "md"})
 
 #: ``` or ~~~ opening a block, capturing the (optional) language tag.
-_FENCE_OPEN = re.compile(r"^(?P<indent>[ \t]*)(?P<fence>`{3,}|~{3,})[ \t]*(?P<lang>[^\s`~]*)[ \t]*$")
+_FENCE_OPEN = re.compile(
+    r"^(?P<indent>[ \t]*)(?P<fence>`{3,}|~{3,})[ \t]*(?P<lang>[^\s`~]*)[ \t]*$"
+)
 
 #: Heuristic signals that an unfenced completion is actually code. Deliberately
 #: conservative: a false positive here would record prose as a solution.
@@ -172,10 +174,7 @@ def extract_code_blocks(text: str) -> list[CodeBlock]:
         while index < total:
             candidate = lines[index].strip()
             # A closing fence is the same character, at least as long, bare.
-            if (
-                candidate.startswith(marker[0] * len(marker))
-                and set(candidate) == {marker[0]}
-            ):
+            if candidate.startswith(marker[0] * len(marker)) and set(candidate) == {marker[0]}:
                 terminated = True
                 index += 1
                 break
@@ -197,9 +196,7 @@ def _looks_like_code(text: str) -> bool:
     return any(pattern.search(stripped) for pattern in _CODE_SIGNALS)
 
 
-def extract_code(
-    text: str, *, preferred_language: Optional[str] = None
-) -> ExtractedCode:
+def extract_code(text: str, *, preferred_language: Optional[str] = None) -> ExtractedCode:
     """Extract the candidate solution from a completion.
 
     Selection order, applied deterministically:
@@ -288,8 +285,7 @@ def extract_code(
                     language=block.language,
                     strategy=ExtractionStrategy.LANGUAGE_MATCH,
                     block_count=len(blocks),
-                    contract_violation=len(blocks) > 1
-                    or not _is_whole_completion(text, block),
+                    contract_violation=len(blocks) > 1 or not _is_whole_completion(text, block),
                     notes=tuple(notes),
                 )
 

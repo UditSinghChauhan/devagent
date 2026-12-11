@@ -73,9 +73,7 @@ class LeakageError(RuntimeError):
 
     def __init__(self, where: str, fragments: Sequence[str]) -> None:
         previews = ", ".join(f"{fragment[:_PREVIEW_CHARS]!r}" for fragment in fragments)
-        super().__init__(
-            f"evaluation-only material would have leaked into {where}: {previews}"
-        )
+        super().__init__(f"evaluation-only material would have leaked into {where}: {previews}")
         self.where = where
         self.fragments = list(fragments)
 
@@ -238,9 +236,7 @@ def redacted_execution(execution: ExecutionResult) -> ExecutionResult:
             "metadata": {
                 **execution.metadata,
                 "output_redacted": True,
-                "output_redaction_reason": (
-                    "captured output may quote evaluation-only tests"
-                ),
+                "output_redaction_reason": ("captured output may quote evaluation-only tests"),
             },
         }
     )

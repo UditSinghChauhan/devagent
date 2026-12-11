@@ -94,9 +94,7 @@ class ResponseCache:
             free of ``if cache_enabled`` branching.
     """
 
-    def __init__(
-        self, directory: Optional[Path] = None, *, enabled: bool = True
-    ) -> None:
+    def __init__(self, directory: Optional[Path] = None, *, enabled: bool = True) -> None:
         self.directory = Path(directory) if directory is not None else None
         self.enabled = enabled
         self._memory: dict[str, LLMResponse] = {}

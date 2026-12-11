@@ -192,8 +192,6 @@ def write_config(config: ExperimentConfig, directory: Path) -> Path:
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / CONFIG_FILENAME
     if path.exists():
-        raise FileExistsError(
-            f"{path} already exists; a resolved configuration is never rewritten"
-        )
+        raise FileExistsError(f"{path} already exists; a resolved configuration is never rewritten")
     path.write_text(config.model_dump_json(indent=2), encoding="utf-8")
     return path

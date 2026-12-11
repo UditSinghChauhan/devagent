@@ -57,9 +57,7 @@ class TestUserPrompt:
         assert "returning the sum of a and b" in prompt
 
     def test_omits_an_empty_specification(self, agent):
-        prompt = agent.build_user_prompt(
-            agent.build_request(task(description=""), run_id="r")
-        )
+        prompt = agent.build_user_prompt(agent.build_request(task(description=""), run_id="r"))
 
         assert "Specification:" not in prompt
 

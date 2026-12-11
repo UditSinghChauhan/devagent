@@ -42,9 +42,7 @@ def build(make_settings, *, primary=None, fallback=None, cache=None, **overrides
         primary=primary if primary is not None else FakeProvider("gemini"),
         fallback=fallback,
         cache=cache if cache is not None else ResponseCache(),
-        retry_policy=RetryPolicy.from_settings(
-            settings, jitter=False, sleep=RecordingSleep()
-        ),
+        retry_policy=RetryPolicy.from_settings(settings, jitter=False, sleep=RecordingSleep()),
     )
 
 
@@ -145,9 +143,7 @@ class TestSuccessPath:
         """A fallback success still reports the primary's exhausted retries."""
         primary = FakeProvider("gemini", script=[TransientProviderError("503")] * 5)
         secondary = FakeProvider("secondary", script=["from fallback"])
-        gateway = build(
-            make_settings, primary=primary, fallback=secondary, DEVAGENT_MAX_RETRIES=2
-        )
+        gateway = build(make_settings, primary=primary, fallback=secondary, DEVAGENT_MAX_RETRIES=2)
 
         response = gateway.complete("x", use_cache=False)
 
@@ -194,9 +190,7 @@ class TestFallback:
     def test_fallback_is_only_tried_after_the_primary_exhausts_retries(self, make_settings):
         primary = FakeProvider("gemini", script=[TransientProviderError("503")] * 5)
         secondary = FakeProvider("secondary", script=["from fallback"])
-        gateway = build(
-            make_settings, primary=primary, fallback=secondary, DEVAGENT_MAX_RETRIES=2
-        )
+        gateway = build(make_settings, primary=primary, fallback=secondary, DEVAGENT_MAX_RETRIES=2)
 
         assert gateway.complete("x", use_cache=False).text == "from fallback"
         assert primary.call_count == 3
@@ -347,9 +341,7 @@ class TestTokenUsageNormalisation:
         assert response.usage.is_reported is False
 
     def test_partial_usage_yields_no_total(self, make_settings):
-        gateway = build(
-            make_settings, primary=FakeProvider(usage=TokenUsage(input_tokens=10))
-        )
+        gateway = build(make_settings, primary=FakeProvider(usage=TokenUsage(input_tokens=10)))
 
         assert gateway.complete("x", use_cache=False).usage.total_tokens is None
 
@@ -418,7 +410,9 @@ class TestObservability:
 
     def test_token_usage_appears_in_the_record(self, make_settings, stream):
         self.emit(
-            make_settings, stream, primary=FakeProvider(usage=TokenUsage(input_tokens=9, output_tokens=3))
+            make_settings,
+            stream,
+            primary=FakeProvider(usage=TokenUsage(input_tokens=9, output_tokens=3)),
         )
 
         event = next(r for r in records(stream) if r["event"] == "llm.request.succeeded")

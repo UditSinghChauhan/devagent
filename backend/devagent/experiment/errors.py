@@ -39,9 +39,7 @@ class PreconditionError(ExperimentError):
     """
 
     def __init__(self, failures: Sequence[str]) -> None:
-        super().__init__(
-            "the experiment refuses to start", detail="; ".join(failures)
-        )
+        super().__init__("the experiment refuses to start", detail="; ".join(failures))
         self.failures = list(failures)
 
 

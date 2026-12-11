@@ -112,9 +112,7 @@ class TestGatewayRetry:
                 settings,
                 primary=provider,
                 fallback=None,
-                retry_policy=RetryPolicy.from_settings(
-                    settings, jitter=False, sleep=sleeper
-                ),
+                retry_policy=RetryPolicy.from_settings(settings, jitter=False, sleep=sleeper),
             ),
             sleeper,
         )

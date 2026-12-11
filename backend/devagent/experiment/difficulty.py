@@ -175,9 +175,7 @@ def analyse_source(source: str) -> CodeShape:
     """Structural facts about ``source``. Pure AST inspection, no execution."""
     tree = ast.parse(source)
     functions = tuple(
-        node.name
-        for node in tree.body
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        node.name for node in tree.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
     )
     classes = tuple(node.name for node in tree.body if isinstance(node, ast.ClassDef))
     methods = sum(
@@ -218,9 +216,7 @@ def analyse_source(source: str) -> CodeShape:
             for node in ast.walk(tree)
         ),
         raises=any(isinstance(node, ast.Raise) for node in ast.walk(tree)),
-        handles_exceptions=any(
-            isinstance(node, ast.Try) for node in ast.walk(tree)
-        ),
+        handles_exceptions=any(isinstance(node, ast.Try) for node in ast.walk(tree)),
         internal_calls=tuple(sorted(defined & called)),
     )
 
@@ -243,8 +239,7 @@ def assess_code_generation(
     """
     shape = analyse_source(reference)
     criteria = {
-        "interacting_definitions": shape.definitions >= MIN_DEFINITIONS
-        and shape.has_interaction,
+        "interacting_definitions": shape.definitions >= MIN_DEFINITIONS and shape.has_interaction,
         "substantial_implementation": shape.lines >= MIN_REFERENCE_LINES,
         "branching": shape.branch_points >= MIN_BRANCH_POINTS,
         "data_structure": shape.has_data_structure,

@@ -56,9 +56,7 @@ def row(
 
 class TestMatrix:
     def test_every_planned_cell_appears(self):
-        matrix = build_matrix(
-            [], experiment_id="exp", conditions=CONDITIONS, task_types=TASK_TYPES
-        )
+        matrix = build_matrix([], experiment_id="exp", conditions=CONDITIONS, task_types=TASK_TYPES)
 
         assert len(matrix.cells) == 6
 
@@ -297,9 +295,7 @@ class TestAggregate:
         assert all(s.cost.total_cost_usd is None for s in metrics.conditions)
 
     def test_outcome_changes_are_counted(self, metrics):
-        assert metrics.rescued + metrics.harmful + metrics.unchanged == len(
-            metrics.comparisons
-        )
+        assert metrics.rescued + metrics.harmful + metrics.unchanged == len(metrics.comparisons)
 
     def test_the_note_disclaims_significance(self, metrics):
         assert "no significance testing" in metrics.note.lower()
@@ -324,9 +320,7 @@ class TestNoFabrication:
         assert all(cell.success_rate is None for cell in metrics.matrix.cells)
 
     def test_means_over_nothing_are_none(self):
-        metrics = aggregate(
-            [], experiment_id="exp", conditions=CONDITIONS, task_types=TASK_TYPES
-        )
+        metrics = aggregate([], experiment_id="exp", conditions=CONDITIONS, task_types=TASK_TYPES)
 
         for summary in metrics.conditions:
             assert summary.cost.mean_llm_latency_ms is None
@@ -334,7 +328,13 @@ class TestNoFabrication:
 
     def test_tokens_are_only_summed_where_the_provider_reported_them(self):
         rows = [
-            row("a", RetrievalScope.NONE, prompt_tokens=None, completion_tokens=None, total_tokens=None),
+            row(
+                "a",
+                RetrievalScope.NONE,
+                prompt_tokens=None,
+                completion_tokens=None,
+                total_tokens=None,
+            ),
             row("b", RetrievalScope.NONE),
         ]
 

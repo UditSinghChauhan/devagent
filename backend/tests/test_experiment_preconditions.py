@@ -73,9 +73,7 @@ class TestEmbeddingEnforcement:
 
     def test_the_memory_config_must_pin_minilm_too(self, pilot_config):
         config = pilot_config.model_copy(
-            update={"memory": pilot_config.memory.model_copy(
-                update={"embedding_backend": "auto"}
-            )}
+            update={"memory": pilot_config.memory.model_copy(update={"embedding_backend": "auto"})}
         )
 
         failures = check_preconditions(config, embedder=_Embedder())
@@ -99,9 +97,7 @@ class TestFrozenStore:
     def test_a_live_unfrozen_store_is_refused(self, pilot_config, memory_embedder):
         store = InMemoryEpisodeStore(collection="unfrozen")
 
-        failures = check_preconditions(
-            pilot_config, embedder=_Embedder(), store=store
-        )
+        failures = check_preconditions(pilot_config, embedder=_Embedder(), store=store)
 
         assert any("is not frozen" in failure for failure in failures)
 
@@ -115,17 +111,13 @@ class TestFrozenStore:
             update={"store_version": "", "conditions": [RetrievalScope.NONE]}
         )
 
-        failures = check_preconditions(
-            config, embedder=_Embedder(), require_memory=True
-        )
+        failures = check_preconditions(config, embedder=_Embedder(), require_memory=True)
 
         assert any("version" in failure for failure in failures)
 
 
 class TestHeldOutSeparation:
-    def test_a_contaminated_corpus_is_refused(
-        self, pilot_config, memory_embedder, sample_episodes
-    ):
+    def test_a_contaminated_corpus_is_refused(self, pilot_config, memory_embedder, sample_episodes):
         store = InMemoryEpisodeStore(collection="contaminated")
         corpus = MemoryCorpus(store=store, embedder=memory_embedder)
         corpus.add(sample_episodes)
@@ -156,9 +148,7 @@ class TestHeldOutSeparation:
         assert failures == []
 
     def test_separation_cannot_be_asserted_without_a_store(self, pilot_config):
-        failures = check_preconditions(
-            pilot_config, embedder=_Embedder(), held_out_task_ids=["x"]
-        )
+        failures = check_preconditions(pilot_config, embedder=_Embedder(), held_out_task_ids=["x"])
 
         assert any("could not be verified" in failure for failure in failures)
 
@@ -172,7 +162,9 @@ class TestIdentityRequirements:
     def test_missing_prompts_are_refused(self, pilot_config):
         config = pilot_config.model_copy(update={"prompts": []})
 
-        assert any("prompt identities" in f for f in check_preconditions(config, embedder=_Embedder()))
+        assert any(
+            "prompt identities" in f for f in check_preconditions(config, embedder=_Embedder())
+        )
 
     def test_a_missing_prompt_fingerprint_is_refused(self, pilot_config):
         prompts = [pilot_config.prompts[0].model_copy(update={"fingerprint": ""})]
@@ -181,11 +173,11 @@ class TestIdentityRequirements:
         assert any("fingerprint" in f for f in check_preconditions(config, embedder=_Embedder()))
 
     def test_an_empty_manifest_is_refused(self, pilot_config):
-        config = pilot_config.model_copy(
-            update={"manifest_item_count": 0, "item_order": []}
-        )
+        config = pilot_config.model_copy(update={"manifest_item_count": 0, "item_order": []})
 
-        assert any("manifest is empty" in f for f in check_preconditions(config, embedder=_Embedder()))
+        assert any(
+            "manifest is empty" in f for f in check_preconditions(config, embedder=_Embedder())
+        )
 
     def test_an_incomplete_item_order_is_refused(self, pilot_config):
         config = pilot_config.model_copy(update={"item_order": []})

@@ -108,7 +108,7 @@ class AnthropicProvider:
         except ImportError as exc:  # pragma: no cover - depends on environment
             raise ProviderNotAvailableError(
                 "The 'anthropic' package is not installed. "
-                "Install it with: pip install -e \".[dev]\"",
+                'Install it with: pip install -e ".[dev]"',
                 provider=PROVIDER_NAME,
             ) from exc
         return anthropic
@@ -155,9 +155,7 @@ class AnthropicProvider:
             payload["system"] = request.system
         if request.stop_sequences:
             payload["stop_sequences"] = list(request.stop_sequences)
-        if request.temperature is not None and _model_supports_sampling(
-            request.model_name
-        ):
+        if request.temperature is not None and _model_supports_sampling(request.model_name):
             payload["temperature"] = request.temperature
         return payload
 

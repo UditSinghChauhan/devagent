@@ -134,9 +134,7 @@ class TestStructuredFields:
 
 class TestRunLogFile:
     def test_writes_run_log_jsonl(self, tmp_path, stream):
-        context = configure_logging(
-            run_id="run_file", run_dir=tmp_path, stream=stream
-        )
+        context = configure_logging(run_id="run_file", run_dir=tmp_path, stream=stream)
 
         get_logger("devagent.test").info("run.started", step=1)
 

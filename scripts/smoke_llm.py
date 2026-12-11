@@ -44,9 +44,7 @@ from devagent.llm import LLMError, LLMGateway  # noqa: E402
 from devagent.logging_setup import configure_logging, get_logger  # noqa: E402
 from devagent.utils.ids import new_run_id  # noqa: E402
 
-DEFAULT_PROMPT = (
-    "Reply with exactly the word OK and nothing else. Do not explain."
-)
+DEFAULT_PROMPT = "Reply with exactly the word OK and nothing else. Do not explain."
 DEFAULT_SYSTEM = "You are a terse assistant used for a connectivity smoke test."
 
 
@@ -86,12 +84,8 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Include prompt text in the structured log (off by default).",
     )
-    parser.add_argument(
-        "--json", action="store_true", help="Print the call record as JSON only."
-    )
-    parser.add_argument(
-        "--log-level", default="INFO", help="Logging threshold (default: INFO)."
-    )
+    parser.add_argument("--json", action="store_true", help="Print the call record as JSON only.")
+    parser.add_argument("--log-level", default="INFO", help="Logging threshold (default: INFO).")
     return parser
 
 
@@ -109,9 +103,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     run_id = new_run_id(prefix="smoke")
-    context = configure_logging(
-        run_id=run_id, level=args.log_level, run_dir=settings.run_dir
-    )
+    context = configure_logging(run_id=run_id, level=args.log_level, run_dir=settings.run_dir)
     log = get_logger("devagent.smoke")
 
     if not args.json:
@@ -119,9 +111,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"provider       : {settings.provider}")
         print(f"model_name     : {args.model or settings.model_name}")
         print(f"model_snapshot : {settings.model_snapshot}")
-        temperature = (
-            settings.temperature if args.temperature is None else args.temperature
-        )
+        temperature = settings.temperature if args.temperature is None else args.temperature
         print(f"temperature    : {temperature}")
         print(f"max_tokens     : {args.max_tokens}")
         print(f"fallback       : {settings.fallback_provider or '(none configured)'}")
