@@ -85,6 +85,20 @@ def test_the_w2_dev_selection_drops_the_smoke_task_and_holds_one_back(tmp_path):
     assert set(tasks + held) <= set(ids)
 
 
+def test_official_reports_are_copied_for_a_relative_records_path(tmp_path, monkeypatch):
+    report = tmp_path / "report.json"
+    report.write_text("{}")
+    monkeypatch.chdir(tmp_path)
+
+    def grader(task, patch, label):
+        return {"resolved": True, "report_path": str(report), "run_id": "r1"}
+
+    verdict = script.with_report_copy(grader, Path("out") / "reports")(None, "diff", "B1")
+
+    assert (tmp_path / "out" / "reports" / "r1.json").read_text() == "{}"
+    assert verdict["report_copy"].endswith("r1.json")
+
+
 def test_a_resumed_campaign_may_not_change_its_configuration(tmp_path):
     path = tmp_path / "c.json"
     header = {"mode": "dev", "seed": 0, "model": "m", "conditions": ["B0", "B1"],

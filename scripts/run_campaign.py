@@ -143,7 +143,7 @@ def with_report_copy(grader: OfficialGrader, reports: Path):
             reports.mkdir(parents=True, exist_ok=True)
             target = reports / f"{verdict['run_id']}.json"
             shutil.copyfile(source, target)
-            verdict["report_copy"] = str(target.relative_to(ROOT))
+            verdict["report_copy"] = target.as_posix()
         return verdict
 
     return grade
