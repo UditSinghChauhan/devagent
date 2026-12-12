@@ -1,6 +1,6 @@
 # DevAgent
 
-[![CI](https://github.com/UditSinghChauhan/DevAgent-/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/UditSinghChauhan/DevAgent-/actions/workflows/ci.yml)
+[![CI](https://github.com/UditSinghChauhan/devagent/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/UditSinghChauhan/devagent/actions/workflows/ci.yml)
 
 > **v1 in progress; see [docs/plan](docs/plan/).**
 
