@@ -264,6 +264,13 @@ def test_a_campaign_runs_both_conditions_grades_them_and_prunes(world):
     b1 = next(r for r in records if r["condition"] == "B1")
     assert [t["tool"] for t in b1["tool_calls"]] == ["view", "edit", "submit"]
     assert world.pulled == world.pruned == [world.task.public.docker_image]
+    # The conversation is kept beside the records, not in them.
+    for record in records:
+        final = json.loads(
+            (world.tmp / "work" / "final" / f"{record['attempt_id']}.json").read_text()
+        )
+        assert final["state"]["status"] == "submitted"
+    assert not list((world.tmp / "work" / "state").iterdir())
 
 
 def test_the_condition_order_is_seeded_per_task():

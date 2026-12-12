@@ -618,7 +618,7 @@ class Campaign:
             )  # fmt: skip
             if state.status == "infrastructure":
                 self.records.append(build_record(state, grading=None, **record_args))
-                self._state_path(task_id, condition).unlink(missing_ok=True)
+                self._retire(task_id, condition, attempt)
                 counts[(task_id, condition)] = counts.get((task_id, condition), 0) + 1
                 self.log(f"    {condition}: infrastructure ({state.infrastructure_reason})")
                 if state.infrastructure_reason == "server_quota":
@@ -627,11 +627,11 @@ class Campaign:
                 continue
             if state.status == "error":
                 self.records.append(build_record(state, grading=None, **record_args))
-                self._state_path(task_id, condition).unlink(missing_ok=True)
+                self._retire(task_id, condition, attempt)
                 raise CampaignStop("error", f"{attempt}: {state.error}")
             grading = self._grade(task, condition, attempt, state, record_args)
             self.records.append(build_record(state, grading=grading, **record_args))
-            self._state_path(task_id, condition).unlink(missing_ok=True)
+            self._retire(task_id, condition, attempt)
             counts[(task_id, condition)] = counts.get((task_id, condition), 0) + 1
             resolved = grading["official"]["resolved"]
             self.log(
@@ -639,6 +639,14 @@ class Campaign:
             )
             return
         raise CampaignStop("repeated infrastructure endings", f"{task_id} {condition}")
+
+    def _retire(self, task_id: str, condition: str, attempt: str) -> None:
+        """Keep a recorded attempt's last state (its conversation) under ``final/``."""
+        path = self._state_path(task_id, condition)
+        if path.exists():
+            target = self.work_dir / "final" / f"{attempt}.json"
+            target.parent.mkdir(parents=True, exist_ok=True)
+            os.replace(path, target)
 
     def _load_checkpoint(self, task_id: str, condition: str) -> Optional[dict[str, Any]]:
         path = self._state_path(task_id, condition)
