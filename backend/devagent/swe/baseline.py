@@ -33,7 +33,12 @@ from typing import Any, Callable, Literal, Optional
 from pydantic import BaseModel, Field
 
 from devagent.agents.prompts import PromptTemplate
-from devagent.llm.errors import InfrastructureError, LLMError, QuotaExhausted
+from devagent.llm.errors import (
+    InfrastructureError,
+    LLMError,
+    QuotaExhausted,
+    ServerQuotaExhausted,
+)
 from devagent.llm.gateway import LLMGateway
 from devagent.schemas import ConversationTurn, LLMResponse, ToolResult
 from devagent.swe.patch import (
@@ -56,19 +61,75 @@ __all__ = [
     "ModelCall",
     "ProviderEvent",
     "SWE_B1_NO_TOOL_V1",
+    "SWE_B1_NO_TOOL_V2",
+    "SWE_B1_TRUNCATED_V1",
+    "TEMPERATURE_SETTING",
+    "call_record",
+    "infrastructure_reason",
+    "limiter_waited",
     "run_b1",
 ]
 
 B1_CONDITION = "B1"
 
 #: Sent when a response calls no tool, so the loop can continue. Versioned and
-#: fingerprinted like every prompt; recorded on the attempt.
+#: fingerprinted like every prompt; recorded on the attempt. v1 is kept so earlier
+#: records name a defined text; v2 is in use.
 SWE_B1_NO_TOOL_V1 = PromptTemplate(
     prompt_id="swe_b1.no_tool",
     version="v1",
     description="B1's reply to a response that called no tool (W2).",
     text="Continue by calling one of the tools. Call `submit` when you are done.\n",
 )
+
+#: v2: mini-swe-agent's ``format_error_template`` (swebench.yaml, the branch for
+#: a response with no tool call), with its ``bash`` tool example replaced by
+#: B1's tools. B1 = B0's guidance + tool mechanics.
+SWE_B1_NO_TOOL_V2 = PromptTemplate(
+    prompt_id="swe_b1.no_tool",
+    version="v2",
+    description="B1's reply to a response with no tool call: mini-swe-agent's (W2).",
+    text="""\
+Tool call error:
+
+<error>
+No tool calls found in the response. Every response MUST include at least one tool call.
+</error>
+
+Here is general guidance on how to submit correct toolcalls:
+
+Every response needs to use at least one tool.
+
+Call a tool with its arguments, for example:
+- Tool: run
+- Arguments: {"command": "your_command_here"}
+
+If you have completed your assignment, please consult the first message about how to
+submit your solution (you will not be able to continue working on this task after that).""",
+)
+
+#: mini-swe-agent's other ``format_error_template`` branch: the response hit the
+#: output-token limit (``finish_reason == "length"``) before any tool call.
+SWE_B1_TRUNCATED_V1 = PromptTemplate(
+    prompt_id="swe_b1.truncated",
+    version="v1",
+    description="B1's reply to a response cut off by the output-token limit (W2).",
+    text=(
+        "Your previous response reached the output token limit (finish_reason=length) before "
+        "you produced a tool call, so it was cut off. Respond more concisely and finish with "
+        "exactly one tool call. If you need to think more, do so briefly."
+    ),
+)
+
+#: Neither condition sends a temperature; the provider's default applies.
+TEMPERATURE_SETTING = "provider default"
+
+
+def limiter_waited(gateway: LLMGateway, model_name: str) -> float:
+    """Seconds the gateway's rate limiter has waited for ``model_name`` so far."""
+    limiter = getattr(gateway, "rate_limiter", None)
+    return limiter.waited(model_name) if limiter is not None else 0.0
+
 
 Status = Literal[
     "running",
@@ -98,7 +159,12 @@ class ModelCall(BaseModel):
     request_id: str
     input_tokens: Optional[int] = None
     output_tokens: Optional[int] = None
+    #: The provider's latency for the call (kept by the cache, so a replay
+    #: reports the original). ``gateway_latency_ms`` is this invocation's,
+    #: retries and limiter waits included.
+    provider_latency_ms: Optional[float] = None
     latency_ms: float
+    limiter_wait_s: float = 0.0
     reported_model: Optional[str] = None
     cached: bool
     attempts: int
@@ -124,10 +190,16 @@ class AttemptState(BaseModel):
     base_commit: str
     model_name: str
     prompt: dict[str, Any]
-    no_tool_prompt: dict[str, str]
+    no_tool_prompt: dict[str, Any]
     caps: Caps
+    temperature: str = TEMPERATURE_SETTING
     status: Status = "running"
     cap_hit: Optional[Cap] = None
+    #: Set for ``infrastructure``: ``server_quota`` (the provider's daily quota),
+    #: ``provider`` (429/503 after retries) or ``harness`` (patch or snapshot).
+    infrastructure_reason: Optional[str] = None
+    #: Rate-limiter waits, excluded from ``elapsed_s`` (the active-time clock).
+    limiter_wait_s: float = 0.0
     history: list[ConversationTurn] = Field(default_factory=list)
     calls: list[ModelCall] = Field(default_factory=list)
     tools: list[ToolCallRecord] = Field(default_factory=list)
@@ -171,21 +243,31 @@ def new_state(
         model_name=model_name,
         prompt=prompt.describe(),
         no_tool_prompt={
-            "key": SWE_B1_NO_TOOL_V1.key,
-            "fingerprint": SWE_B1_NO_TOOL_V1.fingerprint,
+            "no_tool": {"key": SWE_B1_NO_TOOL_V2.key, "fingerprint": SWE_B1_NO_TOOL_V2.fingerprint},
+            "truncated": {
+                "key": SWE_B1_TRUNCATED_V1.key,
+                "fingerprint": SWE_B1_TRUNCATED_V1.fingerprint,
+            },
         },
         caps=caps or Caps(),
     )
 
 
-def _call_record(index: int, response: LLMResponse, temperature: Optional[float]) -> ModelCall:
+def call_record(
+    index: int, response: LLMResponse, temperature: Optional[float], limiter_wait_s: float
+) -> ModelCall:
     applied = response.metadata.get("temperature_applied")
+    provider_latency = response.metadata.get("provider_latency_ms")
     return ModelCall(
         index=index,
         request_id=response.request_id,
         input_tokens=response.usage.input_tokens,
         output_tokens=response.usage.output_tokens,
+        provider_latency_ms=provider_latency
+        if isinstance(provider_latency, (int, float))
+        else None,
         latency_ms=response.latency_ms,
+        limiter_wait_s=round(limiter_wait_s, 3),
         reported_model=response.reported_model,
         cached=response.cached,
         attempts=response.attempts,
@@ -194,6 +276,10 @@ def _call_record(index: int, response: LLMResponse, temperature: Optional[float]
         temperature_applied=applied if isinstance(applied, bool) else None,
         tool_calls=[c.name for c in response.tool_calls],
     )
+
+
+def infrastructure_reason(error: InfrastructureError) -> str:
+    return "server_quota" if isinstance(error, ServerQuotaExhausted) else "provider"
 
 
 def run_b1(
@@ -233,6 +319,7 @@ def run_b1(
         state.resumes += 1
         state.status = "running"
         state.error = state.quota_limit = state.quota_resets_at = None
+        state.infrastructure_reason = None
 
     toolbox = ToolBox(
         sandbox, task.base_commit, root=root, preexisting=frozenset(state.preexisting), clock=clock
@@ -258,6 +345,13 @@ def run_b1(
         gateway.attempt_sink = previous_sink
 
 
+def _no_tool_reply(response: LLMResponse) -> str:
+    """mini-swe-agent's two format-error branches, keyed on the finish reason."""
+    if response.stop_reason == "max_tokens":
+        return SWE_B1_TRUNCATED_V1.render()
+    return SWE_B1_NO_TOOL_V2.render()
+
+
 def _loop(
     task: SweTaskPublic,
     prompt: TaskPrompt,
@@ -270,6 +364,12 @@ def _loop(
     clock: Callable[[], float],
 ) -> AttemptState:
     preexisting = toolbox.preexisting
+
+    def active(started: float, waited: float) -> None:
+        """Add a turn's time to the active clock: wall time minus limiter waits."""
+        state.elapsed_s += max(0.0, clock() - started - waited)
+        state.limiter_wait_s += waited
+
     while True:
         cap = state.cap_reached()
         if cap is not None:
@@ -277,6 +377,7 @@ def _loop(
             return _finish_with_diff(state, toolbox, "budget_exhausted", checkpoint)
 
         started = clock()
+        waited_before = limiter_waited(gateway, model_name)
         request = gateway.build_request(
             prompt.user,
             system=prompt.system,
@@ -289,20 +390,24 @@ def _loop(
         try:
             response = gateway.complete_request(request)
         except QuotaExhausted as error:
-            state.elapsed_s += clock() - started
+            active(started, limiter_waited(gateway, model_name) - waited_before)
             state.status = "quota_paused"
             state.quota_limit = error.limit
             state.quota_resets_at = error.resets_at.isoformat() if error.resets_at else None
             checkpoint(state)
             return state
         except InfrastructureError as error:
-            return _stop(state, "infrastructure", error, started, clock, checkpoint)
+            active(started, limiter_waited(gateway, model_name) - waited_before)
+            state.infrastructure_reason = infrastructure_reason(error)
+            return _stop(state, "infrastructure", error, checkpoint)
         except LLMError as error:
-            return _stop(state, "error", error, started, clock, checkpoint)
+            active(started, limiter_waited(gateway, model_name) - waited_before)
+            return _stop(state, "error", error, checkpoint)
+        waited = limiter_waited(gateway, model_name) - waited_before
 
-        state.calls.append(_call_record(len(state.calls), response, request.temperature))
+        state.calls.append(call_record(len(state.calls), response, request.temperature, waited))
         if response.parts is None:
-            state.elapsed_s += clock() - started
+            active(started, waited)
             state.status = "error"
             state.error = "the response carried no provider parts to continue the conversation"
             checkpoint(state)
@@ -314,11 +419,8 @@ def _loop(
         for call in response.tool_calls:
             outcome = _call_tool(toolbox, call.name, call.arguments)
             if outcome is None:  # the harness could not extract the patch
-                state.elapsed_s += clock() - started
-                state.status = "infrastructure"
-                state.error = "patch extraction failed at submit"
-                checkpoint(state)
-                return state
+                active(started, waited)
+                return _harness_failure(state, "patch extraction failed at submit", checkpoint)
             state.tools.append(outcome.record)
             results.append(
                 ToolResult(name=call.name, response=outcome.response, call_id=call.call_id)
@@ -333,8 +435,8 @@ def _loop(
             state.history += [turn, ConversationTurn(role="tool", tool_results=results)]
         else:
             state.no_tool_turns += 1
-            state.history += [turn, ConversationTurn(role="user", text=SWE_B1_NO_TOOL_V1.render())]
-        state.elapsed_s += clock() - started
+            state.history += [turn, ConversationTurn(role="user", text=_no_tool_reply(response))]
+        active(started, waited)
 
         if terminal is not None:
             if terminal.terminal == "submit":
@@ -352,10 +454,7 @@ def _loop(
                     toolbox.sandbox, task.base_commit, root=toolbox.root, preexisting=preexisting
                 )
             except PatchExtractionError as error:
-                state.status = "infrastructure"
-                state.error = f"working-tree snapshot failed: {error}"
-                checkpoint(state)
-                return state
+                return _harness_failure(state, f"working-tree snapshot failed: {error}", checkpoint)
         checkpoint(state)
 
 
@@ -373,6 +472,16 @@ def _set_patch(state: AttemptState, patch: Optional[PatchExtraction]) -> None:
     state.patch_info = patch.describe()
 
 
+def _harness_failure(
+    state: AttemptState, message: str, checkpoint: Callable[[AttemptState], None]
+) -> AttemptState:
+    state.status = "infrastructure"
+    state.infrastructure_reason = "harness"
+    state.error = message[:500]
+    checkpoint(state)
+    return state
+
+
 def _finish_with_diff(
     state: AttemptState,
     toolbox: ToolBox,
@@ -385,10 +494,7 @@ def _finish_with_diff(
             toolbox.sandbox, toolbox.base_commit, root=toolbox.root, preexisting=toolbox.preexisting
         )
     except PatchExtractionError as error:
-        state.status = "infrastructure"
-        state.error = f"patch extraction failed at the cap: {error}"
-        checkpoint(state)
-        return state
+        return _harness_failure(state, f"patch extraction failed at the cap: {error}", checkpoint)
     _set_patch(state, patch)
     state.status = status
     checkpoint(state)
@@ -399,11 +505,8 @@ def _stop(
     state: AttemptState,
     status: Status,
     error: LLMError,
-    started: float,
-    clock: Callable[[], float],
     checkpoint: Callable[[AttemptState], None],
 ) -> AttemptState:
-    state.elapsed_s += clock() - started
     state.status = status
     state.error = f"{error.error_type}: {error.message}"[:500]
     checkpoint(state)

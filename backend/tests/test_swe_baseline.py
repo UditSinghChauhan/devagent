@@ -15,7 +15,13 @@ from devagent.llm.errors import AuthenticationError, QuotaExhausted, TransientPr
 from devagent.llm.gateway import LLMGateway
 from devagent.llm.retry import RetryPolicy
 from devagent.schemas import LLMRequest, LLMResponse, TokenUsage, ToolCall
-from devagent.swe.baseline import SWE_B1_NO_TOOL_V1, AttemptState, Caps, run_b1
+from devagent.swe.baseline import (
+    SWE_B1_NO_TOOL_V2,
+    SWE_B1_TRUNCATED_V1,
+    AttemptState,
+    Caps,
+    run_b1,
+)
 from devagent.swe.tasks import normalise_row, read_rows_jsonl
 
 FIXTURE = Path(__file__).parent / "fixtures" / "swe_rebench_rows.jsonl"
@@ -37,7 +43,12 @@ def repo(tmp_path):
     return root, commit
 
 
-def step(*calls: tuple[str, dict[str, Any]], input_tokens: int = 100, output_tokens: int = 10):
+def step(
+    *calls: tuple[str, dict[str, Any]],
+    input_tokens: int = 100,
+    output_tokens: int = 10,
+    stop: str = "stop",
+):
     """A scripted model turn calling ``calls`` in order."""
 
     def respond(request: LLMRequest) -> LLMResponse:
@@ -46,6 +57,7 @@ def step(*calls: tuple[str, dict[str, Any]], input_tokens: int = 100, output_tok
             text="",
             provider="gemini",
             usage=TokenUsage(input_tokens=input_tokens, output_tokens=output_tokens),
+            stop_reason=stop,
             temperature_applied=False,
         )
         tool_calls = [
@@ -163,8 +175,108 @@ def test_a_response_without_a_tool_call_gets_the_versioned_nudge(make_settings, 
     assert state.status == "submitted"
     assert state.no_tool_turns == 1
     assert state.history[1].role == "user"
-    assert state.history[1].text == SWE_B1_NO_TOOL_V1.text
-    assert state.no_tool_prompt["fingerprint"] == SWE_B1_NO_TOOL_V1.fingerprint
+    assert state.history[1].text == SWE_B1_NO_TOOL_V2.text
+    assert state.no_tool_prompt["no_tool"]["fingerprint"] == SWE_B1_NO_TOOL_V2.fingerprint
+
+
+def test_the_no_tool_reply_is_mini_swe_agents_format_error_with_b1s_tools():
+    import yaml
+    from jinja2 import Template
+
+    from devagent.swe.baseline_b0 import CONFIG_FILE
+
+    template = yaml.safe_load(CONFIG_FILE.read_text())["model"]["format_error_template"]
+    mini = Template(template).render(
+        error="No tool calls found in the response. Every response MUST include at least one "
+        "tool call.",
+        finish_reason="stop",
+        has_tool_calls=False,
+    )
+    ours = SWE_B1_NO_TOOL_V2.text
+    assert (
+        mini.replace(
+            "use the 'bash' tool at least once to execute commands", "use at least one tool"
+        ).replace(
+            "Call the bash tool with your command as the argument:\n- Tool: bash",
+            "Call a tool with its arguments, for example:\n- Tool: run",
+        )
+        == ours
+    )
+    truncated = Template(template).render(error="", finish_reason="length", has_tool_calls=False)
+    assert truncated.replace("one bash tool call", "one tool call") == SWE_B1_TRUNCATED_V1.text
+
+
+def test_a_truncated_response_gets_mini_swe_agents_length_reply(make_settings, public_task, repo):
+    gateway = gateway_for(make_settings, [step(stop="max_tokens"), step(SUBMIT)])
+
+    state, _ = attempt(public_task, repo, gateway)
+
+    assert state.history[1].text == SWE_B1_TRUNCATED_V1.text
+
+
+def test_neither_temperature_is_sent_and_the_record_says_provider_default(
+    make_settings, public_task, repo
+):
+    state, _ = attempt(public_task, repo, gateway_for(make_settings, [step(SUBMIT)]))
+
+    assert state.temperature == "provider default"
+    assert state.calls[0].temperature is None
+
+
+def test_a_server_quota_429_ends_the_attempt_as_infrastructure(make_settings, public_task, repo):
+    from devagent.llm.errors import ServerQuotaExhausted
+
+    daily = ServerQuotaExhausted("per day", status_code=429)
+    state, _ = attempt(public_task, repo, gateway_for(make_settings, [step(VIEW), daily]))
+
+    assert state.status == "infrastructure"
+    assert state.infrastructure_reason == "server_quota"
+    assert len(state.provider_events) == 1  # not retried
+
+
+class FakeClock:
+    def __init__(self) -> None:
+        self.t = 0.0
+
+    def __call__(self) -> float:
+        self.t += 1.0  # every read: one active second
+        return self.t
+
+
+class WaitingLimiter:
+    """A limiter that 'waits' ``wait`` seconds on every call, on a fake or real clock."""
+
+    def __init__(self, wait: float, clock: "FakeClock | None" = None) -> None:
+        self.wait, self.clock, self.total = wait, clock, 0.0
+
+    def acquire(self, model_name: str, estimated_tokens: int) -> object:
+        if self.clock is not None:
+            self.clock.t += self.wait
+        else:
+            import time
+
+            time.sleep(self.wait)
+        self.total += self.wait
+        return object()
+
+    def settle(self, reservation: object, actual_tokens: object) -> None:
+        return None
+
+    def waited(self, model_name: str) -> float:
+        return self.total
+
+
+def test_limiter_waits_do_not_count_towards_the_time_cap(make_settings, public_task, repo):
+    clock = FakeClock()
+    gateway = gateway_for(make_settings, [step(VIEW), step(EDIT), step(SUBMIT)])
+    gateway.rate_limiter = WaitingLimiter(600.0, clock)
+
+    state, _ = attempt(public_task, repo, gateway, caps=Caps(wall_time_s=1000), clock=clock)
+
+    assert state.status == "submitted"  # 1,800 s of waiting, a few active seconds
+    assert state.limiter_wait_s == pytest.approx(1800.0)
+    assert state.elapsed_s < 100
+    assert [c.limiter_wait_s for c in state.calls] == [600.0, 600.0, 600.0]
 
 
 def test_abstain_records_the_reason_and_no_patch(make_settings, public_task, repo):

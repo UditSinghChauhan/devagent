@@ -203,6 +203,59 @@ def test_the_wall_time_cap(make_settings, whole_task, repo):
     assert state.native_exit_status == "TimeExceeded"
 
 
+class SleepingLimiter:
+    """A rate limiter that really waits ``wait`` seconds before every call."""
+
+    def __init__(self, wait: float) -> None:
+        self.wait, self.total = wait, 0.0
+
+    def acquire(self, model_name: str, estimated_tokens: int) -> object:
+        import time
+
+        time.sleep(self.wait)
+        self.total += self.wait
+        return object()
+
+    def settle(self, reservation: object, actual_tokens: object) -> None:
+        return None
+
+    def waited(self, model_name: str) -> float:
+        return self.total
+
+
+def test_a_long_limiter_wait_does_not_end_the_attempt(make_settings, whole_task, repo):
+    gateway = gateway_for(make_settings, [bash(EDIT), bash(MAKE_PATCH), bash(SUBMIT)])
+    gateway.rate_limiter = SleepingLimiter(1.2)
+
+    # 3.6 s of limiter waiting against a 1 s time cap: only active time counts.
+    state, _ = attempt(whole_task, repo, gateway, caps=Caps(wall_time_s=1))
+
+    assert state.status == "submitted", state.native_exit_status
+    assert state.limiter_wait_s == pytest.approx(3.6)
+    assert state.elapsed_s < 1
+    assert [c.limiter_wait_s for c in state.calls] == [1.2, 1.2, 1.2]
+
+
+def test_neither_temperature_is_sent_and_the_record_says_provider_default(
+    make_settings, whole_task, repo
+):
+    provider = FakeProvider("gemini", script=[bash(MAKE_PATCH), bash(SUBMIT)])
+    state, _ = attempt(whole_task, repo, gateway_for(make_settings, [], provider=provider))
+
+    assert all(r.temperature is None for r in provider.requests)
+    assert state.temperature == "provider default"
+
+
+def test_a_server_quota_429_ends_the_attempt_as_infrastructure(make_settings, whole_task, repo):
+    from devagent.llm.errors import ServerQuotaExhausted
+
+    daily = ServerQuotaExhausted("per day", status_code=429)
+    state, _ = attempt(whole_task, repo, gateway_for(make_settings, [bash("ls"), daily]))
+
+    assert state.status == "infrastructure"
+    assert state.infrastructure_reason == "server_quota"
+
+
 def test_three_responses_without_a_tool_call_end_as_mini_swe_agent_does(
     make_settings, whole_task, repo
 ):

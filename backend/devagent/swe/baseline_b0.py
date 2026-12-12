@@ -62,7 +62,15 @@ from pydantic import BaseModel, Field  # noqa: E402
 from devagent.llm.errors import InfrastructureError, LLMError, QuotaExhausted  # noqa: E402
 from devagent.llm.gateway import LLMGateway  # noqa: E402
 from devagent.schemas import ConversationTurn, LLMResponse, ToolResult, ToolSpec  # noqa: E402
-from devagent.swe.baseline import Caps, ModelCall, ProviderEvent  # noqa: E402
+from devagent.swe.baseline import (  # noqa: E402
+    TEMPERATURE_SETTING,
+    Caps,
+    ModelCall,
+    ProviderEvent,
+    call_record,
+    infrastructure_reason,
+    limiter_waited,
+)
 from devagent.swe.patch import (  # noqa: E402
     PatchExtractionError,
     extract_patch,
@@ -121,8 +129,14 @@ class B0State(BaseModel):
     mini_swe_agent_version: str = MINI_SWE_AGENT_VERSION
     config_fingerprint: str
     caps: Caps
+    temperature: str = TEMPERATURE_SETTING
     status: Status = "running"
     cap_hit: Optional[Literal["calls", "tokens", "wall_time"]] = None
+    #: As B1's: ``server_quota``, ``provider`` or ``harness``.
+    infrastructure_reason: Optional[str] = None
+    #: Rate-limiter waits, excluded from ``elapsed_s`` and from mini-swe-agent's
+    #: wall-time check (the shared active-time clock).
+    limiter_wait_s: float = 0.0
     messages: list[dict[str, Any]] = Field(default_factory=list)
     calls: list[ModelCall] = Field(default_factory=list)
     provider_events: list[ProviderEvent] = Field(default_factory=list)
@@ -214,9 +228,11 @@ class GatewayModel:
         model_name: str,
         observation_template: str,
         format_error_template: str,
+        on_wait: Callable[[float], None] = lambda seconds: None,
     ):
         self.gateway = gateway
         self.state = state
+        self.on_wait = on_wait
         self.config = _ModelConfig(
             model_name=model_name,
             observation_template=observation_template,
@@ -243,8 +259,14 @@ class GatewayModel:
             model_name=self.config.model_name,
             metadata={"condition": B0_CONDITION, "instance_id": self.state.instance_id},
         )
-        response = self.gateway.complete_request(request)
-        record = _call_record(len(self.state.calls), response, request.temperature)
+        waited_before = limiter_waited(self.gateway, self.config.model_name)
+        try:
+            response = self.gateway.complete_request(request)
+        finally:
+            waited = limiter_waited(self.gateway, self.config.model_name) - waited_before
+            self.state.limiter_wait_s += waited
+            self.on_wait(waited)
+        record = call_record(len(self.state.calls), response, request.temperature, waited)
         self.state.calls.append(record)
         finish_reason = _finish_reason(response)
         shim = [
@@ -313,24 +335,6 @@ class GatewayModel:
                 }
             }
         }
-
-
-def _call_record(index: int, response: LLMResponse, temperature: Optional[float]) -> ModelCall:
-    applied = response.metadata.get("temperature_applied")
-    return ModelCall(
-        index=index,
-        request_id=response.request_id,
-        input_tokens=response.usage.input_tokens,
-        output_tokens=response.usage.output_tokens,
-        latency_ms=response.latency_ms,
-        reported_model=response.reported_model,
-        cached=response.cached,
-        attempts=response.attempts,
-        stop_reason=response.stop_reason,
-        temperature=temperature,
-        temperature_applied=applied if isinstance(applied, bool) else None,
-        tool_calls=[c.name for c in response.tool_calls],
-    )
 
 
 # ---------------------------------------------------------------------------
@@ -480,6 +484,7 @@ def run_b0(
         state.status = "running"
         state.error = state.quota_limit = state.quota_resets_at = None
         state.cap_hit = None
+        state.infrastructure_reason = None
         # A failed call leaves mini-swe-agent's exit message last; the resumed
         # loop continues from the last completed step instead.
         resume_messages = [m for m in state.messages if m.get("role") != "exit"]
@@ -491,19 +496,26 @@ def run_b0(
     environment = SandboxEnvironment(
         sandbox, cwd=root, timeout=env_config["timeout"], env=env_config["env"]
     )
+    holder: dict[str, _CheckpointingAgent] = {}
+
+    def on_wait(seconds: float) -> None:
+        # A limiter wait is not active time: move mini-swe-agent's clock past it.
+        if "agent" in holder:
+            holder["agent"]._start_time += seconds
+
     model = GatewayModel(
         gateway,
         state,
+        on_wait=on_wait,
         model_name=model_name,
         observation_template=config["model"]["observation_template"],
         format_error_template=config["model"]["format_error_template"],
     )
     preexisting = frozenset(state.preexisting)
-    session_start = time.time()
 
     def on_save(agent: _CheckpointingAgent) -> None:
         state.messages = agent.messages
-        state.elapsed_s = prior_elapsed + (time.time() - session_start)
+        state.elapsed_s = time.time() - agent._start_time
         try:
             state.snapshot = snapshot_tree(
                 sandbox, task.base_commit, root=root, preexisting=preexisting
@@ -515,6 +527,7 @@ def run_b0(
     agent = _CheckpointingAgent(
         model, environment, resume_messages=resume_messages, on_save=on_save, **config["agent"]
     )
+    holder["agent"] = agent
     agent.n_calls = len(state.calls)
     agent._start_time = time.time() - prior_elapsed
 
@@ -540,10 +553,12 @@ def run_b0(
         checkpoint(state)
         return state
     except InfrastructureError as error:
+        state.infrastructure_reason = infrastructure_reason(error)
         return _stop(state, "infrastructure", f"{error.error_type}: {error.message}", checkpoint)
     except LLMError as error:
         return _stop(state, "error", f"{error.error_type}: {error.message}", checkpoint)
     except PatchExtractionError as error:
+        state.infrastructure_reason = "harness"
         return _stop(state, "infrastructure", f"working-tree snapshot failed: {error}", checkpoint)
     finally:
         gateway.attempt_sink = previous_sink
@@ -565,6 +580,7 @@ def run_b0(
     try:
         patch = extract_patch(sandbox, task.base_commit, root=root, preexisting=preexisting)
     except PatchExtractionError as error:
+        state.infrastructure_reason = "harness"
         return _stop(state, "infrastructure", f"patch extraction failed: {error}", checkpoint)
     state.patch = patch.patch
     state.patch_info = patch.describe()
