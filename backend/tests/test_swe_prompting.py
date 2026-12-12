@@ -12,8 +12,8 @@ import pytest
 
 from devagent.swe.prompting import (
     INTERFACE_SHOWN,
-    SWE_B1_SYSTEM_V1,
-    SWE_TASK_V1,
+    SWE_B1_SYSTEM_V2,
+    SWE_TASK_V2,
     build_task_prompt,
 )
 from devagent.swe.tasks import SweTaskPublic, normalise_row, read_rows_jsonl
@@ -27,13 +27,15 @@ def tasks():
     return [normalise_row(row, split=split) for split, items in rows.items() for row in items]
 
 
-def test_prompt_carries_the_issue_and_repo(tasks):
+def test_prompt_carries_the_issue_and_the_working_directory(tasks):
     task = tasks[0]
     prompt = build_task_prompt(task.public)
     assert task.public.problem_statement in prompt.user
-    assert task.public.repo in prompt.user
-    assert prompt.system == SWE_B1_SYSTEM_V1.text
+    assert prompt.system == SWE_B1_SYSTEM_V2.text
     assert "/testbed" in prompt.user
+    # v2: like B0's prompt, it names neither the repository nor the environment.
+    assert task.public.repo not in prompt.user
+    assert "activated" not in prompt.user
 
 
 @pytest.mark.parametrize("which", ["evaluation", "task"])
@@ -83,14 +85,14 @@ def test_interface_is_not_shown_and_the_rule_is_recorded(tasks):
 def test_fingerprints_are_the_sha256_of_the_template_text(tasks):
     prompt = build_task_prompt(tasks[0].public)
     for key, fingerprint, template in (
-        (prompt.system_key, prompt.system_fingerprint, SWE_B1_SYSTEM_V1),
-        (prompt.task_key, prompt.task_fingerprint, SWE_TASK_V1),
+        (prompt.system_key, prompt.system_fingerprint, SWE_B1_SYSTEM_V2),
+        (prompt.task_key, prompt.task_fingerprint, SWE_TASK_V2),
     ):
         assert key == template.key
         assert fingerprint == hashlib.sha256(template.text.encode()).hexdigest()[:16]
     described = prompt.describe()
-    assert described["system"]["key"] == "swe_b1.system@v1"
-    assert described["task"]["key"] == "swe.task@v1"
+    assert described["system"]["key"] == "swe_b1.system@v2"
+    assert described["task"]["key"] == "swe.task@v2"
     json.dumps(described)
 
 
@@ -101,8 +103,100 @@ def test_the_same_task_renders_identically_and_braces_survive(tasks):
     assert "use {x} and {{y}} here" in a.user
 
 
-def test_the_b1_prompt_adds_no_instruction_beyond_the_tool_set():
-    # B1's prompts stay short: what to change (as in B0's prompt), how to finish
-    # and what the harness collects. A longer prompt is a new version and a review.
-    assert len(SWE_B1_SYSTEM_V1.text) < 200
-    assert len(SWE_TASK_V1.text) < 1000
+#: B1 = B0's guidance + tool mechanics. Every line of mini-swe-agent's SWE-bench
+#: instance template that B1's v2 prompt does not carry verbatim, and every line
+#: B1 has that B0's lacks. A change to either side fails here and needs a new
+#: version, a DECISIONS.md entry and a review.
+MINI_ONLY = {
+    "You're a software engineer interacting continuously with a computer by submitting commands.",
+    "<IMPORTANT>This is an interactive process where you will think and issue AT LEAST ONE "
+    "command, see the result, then think and issue your next command(s).</important>",
+    "2. Provide one or more bash tool calls to execute",
+    "## Command Execution Rules",
+    "1. You issue at least one command",
+    "2. The system executes the command(s) in a subshell",
+    "4. You write your next command(s)",
+    "2. At least one tool call with your command",
+    "- Your response MUST include AT LEAST ONE bash tool call. You can make MULTIPLE tool calls "
+    "in a single response when the commands are independent (e.g., searching multiple files, "
+    "reading different parts of the codebase).",
+    "- Directory or environment variable changes are not persistent. Every action is executed "
+    "in a new subshell.",
+    "- However, you can prefix any action with `MY_ENV_VAR=MY_VALUE cd /path/to/working/dir && "
+    "...` or write/load environment variables from files",
+    '[Makes multiple bash tool calls: {"command": "ls -la"}, {"command": "find src -name '
+    '\'*.java\' | grep -i builder"}, {"command": "cat README.md | head -50"}]',
+    "When you've completed your work, you MUST submit your changes as a git patch.",
+    "Follow these steps IN ORDER, with SEPARATE commands:",
+    "Step 1: Create the patch file",
+    "Run `git diff -- path/to/file1 path/to/file2 > patch.txt` listing only the source files "
+    "you modified.",
+    "The patch must only contain changes to the specific source files you modified to fix the "
+    "issue.",
+    "Do not submit file creations or changes to any of the following files:",
+    "Step 2: Verify your patch",
+    "Inspect patch.txt to confirm it only contains your intended changes and headers show "
+    "`--- a/` and `+++ b/` paths.",
+    "Step 3: Submit (EXACT command required)",
+    "You MUST use this EXACT command to submit:",
+    "```bash",
+    "echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT && cat patch.txt",
+    "```",
+    "If the command fails (nonzero exit status), it will not submit.",
+    "- Creating/viewing the patch and submitting it MUST be separate commands (not combined "
+    "with &&).",
+    "- If you modify patch.txt after verifying, you SHOULD verify again before submitting.",
+    "- You CANNOT continue working (reading, editing, testing) in any way on this task after "
+    "submitting.",
+}
+B1_ONLY = {
+    "You're a software engineer interacting continuously with a computer by calling tools.",
+    "<IMPORTANT>This is an interactive process where you will think and make AT LEAST ONE tool "
+    "call, see the result, then think and make your next tool call(s).</important>",
+    "2. Provide one or more tool calls",
+    "## Tool Call Rules",
+    "1. You make at least one tool call",
+    "2. The system executes the tool call(s); `run` executes its command in a subshell",
+    "4. You make your next tool call(s)",
+    "2. At least one tool call",
+    "- Your response MUST include AT LEAST ONE tool call. You can make MULTIPLE tool calls in a "
+    "single response when the calls are independent (e.g., searching multiple files, reading "
+    "different parts of the codebase).",
+    "- Directory or environment variable changes are not persistent. Every `run` command is "
+    "executed in a new subshell.",
+    "- However, you can prefix any command with `MY_ENV_VAR=MY_VALUE cd /path/to/working/dir && "
+    "...` or write/load environment variables from files",
+    '[Makes multiple tool calls: run {"command": "ls -la"}, search {"pattern": "Builder"}, '
+    'view {"path": "README.md", "end_line": 50}]',
+    "When you've completed your work, call `submit`. Your changes are collected from the "
+    "repository automatically.",
+    "The submission must only contain changes to the specific source files you modified to fix "
+    "the issue. Before submitting, remove any file creations or changes to the following files:",
+    "Before submitting, check your changes (for example with `git status` and `git diff`) to "
+    "confirm they only contain your intended changes.",
+    "If you cannot resolve the issue, call `abstain` and give the reason.",
+    "- You CANNOT continue working (reading, editing, testing) in any way on this task after "
+    "submitting or abstaining.",
+}
+
+
+def _lines(text: str) -> set[str]:
+    return {line for line in text.splitlines() if line.strip()}
+
+
+def test_b1_v2_is_mini_swe_agents_prompt_plus_tool_mechanics_only():
+    import yaml
+    from jinja2 import Template
+
+    from devagent.swe.baseline_b0 import CONFIG_FILE
+
+    config = yaml.safe_load(CONFIG_FILE.read_text(encoding="utf-8"))
+    mini = _lines(Template(config["agent"]["instance_template"]).render(task="ISSUE"))
+    ours = _lines(SWE_TASK_V2.text.format(issue="ISSUE", workdir="/testbed"))
+
+    assert mini - ours == MINI_ONLY
+    assert ours - mini == B1_ONLY
+    system = Template(config["agent"]["system_template"]).render()
+    assert system.replace("a computer shell", "a computer through tools") + "\n" == (
+        SWE_B1_SYSTEM_V2.text
+    )
