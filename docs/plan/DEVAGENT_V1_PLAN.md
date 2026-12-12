@@ -1,7 +1,9 @@
 # DevAgent v1: Master Plan
 
-**Owner:** Udit Singh (solo) · **Revision 2:** 11 Dec 2026 (provider changed from Mistral to Gemini) · **Target:** portfolio-ready v1 by 15 Jan 2027 (best case), 22 Jan 2027 (planning date)
-**Status:** Direction approved. Provider strategy approved after live checks on the DevAgent Google project. The Week 1 brief is in `WEEK1_BRIEF.md`.
+**Owner:** Udit Singh (solo) · **Revision 3:** 12 Dec 2026 (Week 1 results and four evaluation decisions) · **Target:** portfolio-ready v1 by 15 Jan 2027 (best case), 22 Jan 2027 (planning date)
+**Status:** Week 1 complete (GO; see `W1_REPORT.md`), finished a week ahead of schedule. Week 2 brief: `WEEK2_BRIEF.md`.
+
+**Revision 3 changes:** 50 evaluation + 14 development tasks (§6); the interface rule (§6); validate-before-freeze with no replacements (§6); B0 parity: our sandbox with no network, uniform caps, model calls through DevAgent's gateway (§3.2, §6); task-by-task scheduling (§3.2); measured per-call cost (§4).
 
 ---
 
@@ -25,7 +27,7 @@
 | Model | Role | Evidence (DevAgent project, free tier, 11 Dec 2026) |
 |---|---|---|
 | `gemini-3.5-flash-lite` | **Evaluation model.** Held constant across every condition | Tool calling passes the full two-turn round trip, with the thought signature returned unchanged. Limits: 15 requests/min, 250,000 tokens/min, 500 requests/day. GA since 21 Jul 2026; no shutdown date announced |
-| `gemini-3.1-flash-lite` | **Development model only** | Single-call tool calling passes. The two-turn test is pending a retry (a 503 "high demand" error, which is a capacity issue, not a tool-calling failure). Limits: 15 / 250,000 / 500. **Shuts down 7 May 2027** (Google names 3.5 Flash-Lite as its replacement) |
+| `gemini-3.1-flash-lite` | **Development model only** | Two-turn tool calling passes through the gateway (W1 probe). Occasional 503s and one 90 s turn were observed under high demand. Limits: 15 / 250,000 / 500. **Shuts down 7 May 2027** (Google names 3.5 Flash-Lite as its replacement) |
 | `gemma-4-31b-it` | **Not used** | Tool calling works, but the free tier allows only **16,000 input tokens/min**, which an agent conversation passes within a few steps. A 10K-token request took about 54 s |
 | Mistral | Rejected | The account shows $0 of API credit, and pay-as-you-go needs billing |
 | NVIDIA build.nvidia.com | Deferred backup, not on the critical path | Not tested. A backup model's results could never be pooled with the evaluation anyway |
@@ -108,16 +110,18 @@ Earlier decisions that no longer apply: Devstral 2 (retired 31 Jul 2026), Mistra
 3. **Hidden tests never touch the agent.** The grader runs them after the attempt. The agent's own reproduction test is a separate artifact.
 4. **The evaluation model (`gemini-3.5-flash-lite`) is used only for evaluation runs.** Development uses `gemini-3.1-flash-lite`, recorded replays and fakes. Results from the two models are never mixed. Each has its own daily quota.
 5. **Static viewer, not a hosted backend.** This means zero cost, no cold starts, and a demo that can't break. FastAPI exists for local live runs only (v2 adds the MCP server on top of the same core).
-6. **Budgets per attempt:** at most 60 model calls, 1.5M tokens and 30 minutes of wall-clock time, with Debugger iterations ≤ 3. Hitting a cap is recorded as `budget_exhausted`, which counts as a task failure and is never retried silently.
+6. **Budgets per attempt, identical for B0, B1 and P:** at most 60 model calls, 1.5M tokens and 30 minutes of wall-clock time, with Debugger iterations ≤ 3 in P. Hitting a cap is recorded as `budget_exhausted`, which counts as a task failure and is never retried silently. The README states that results are at this fixed budget, so they aren't comparable to leaderboard runs with larger step limits.
 7. **Pre-registration:** the manifest (both batches, in order), conditions, budgets, model ID, temperature and the analysis plan are frozen and hashed *before* the first evaluation call. This is the lesson from paper 1.
 8. **Transient provider errors.** A 429 or 503 is retried with exponential backoff. If retries are exhausted, the attempt pauses and later resumes from its checkpoint. These are recorded as **infrastructure events, never task failures**, and reported as a reliability metric. When the daily quota runs out, the campaign pauses and continues after the reset.
-9. **The development pool and the evaluation pool are disjoint.** Every task used in development (harness validation, smoke runs, prompt iteration) comes from a seeded development pool. Evaluation tasks are never seen during development, so prompts can't be tuned to them.
+9. **The development pool and the evaluation pool are disjoint.** Every task used in development (harness validation, smoke runs, prompt iteration) comes from a seeded development pool. Evaluation tasks are never seen during development, so prompts can't be tuned to them. The campaign runner refuses evaluation-pool tasks unless it is in evaluation mode with a frozen manifest.
+10. **B0 parity.** mini-swe-agent keeps its own agent loop, prompts and config unchanged. Its environment is our Docker sandbox (no network, same limits), and its model is DevAgent's gateway through a custom model class. All three conditions therefore share the same rate limiter, ledger, cache and token records.
+11. **Task-by-task scheduling.** The campaign pulls each image once, runs B0, B1 and P on it in a seeded random order per task, grades while the image is present, then deletes it. Provider-side drift during the campaign affects all conditions equally, and pulls drop by about two-thirds.
 
 ### 3.3 Repo layout after v1
 
 ```
 backend/devagent/        existing harness + swe/ (new) + llm/ratelimit.py; llm/providers/gemini.py extended
-backend/tests/           existing ~1,100 tests + new unit tests; docker tests marked @pytest.mark.docker
+backend/tests/           1,420 tests at the end of W1 + new unit tests; docker tests marked @pytest.mark.docker
 web/                     static replay viewer (React, Vite, TS, Monaco)
 experiments/pilot-01|02  paper-1 artifacts (read-only)
 experiments/swe-v1/      manifest, records, grader reports, results
@@ -136,7 +140,9 @@ docs/DECISIONS.md        decision log
 | Estimated cost per task (all 3 conditions) | About 90–165 model calls and 2–3M tokens (B0 ≈ 30–60 calls and ~1.0M tokens; B1 ≈ 30–60 calls and 0.6–1.2M tokens; P ≈ 25–45 calls and 0.4–0.8M tokens), plus a 10% buffer for retries. These are **estimates; Week 1 measures the real numbers** |
 | Batch A (30 tasks) | About 2,700–5,000 calls and 60–90M tokens, or **roughly 6–10 days of the 500/day quota (up to 11 days with the buffer)** |
 | Batch B (20 tasks, after v1) | About 1,800–3,300 calls, or roughly 4–7 days |
-| Throughput ceiling | At ~25K tokens per call, the 250K tokens/min limit allows about 10 calls/min, below the 15 requests/min cap. Tokens per minute is the binding limit |
+| Measured cost (W1 smoke, B0 on 3.1 Flash-Lite, one task) | 22 calls, 177k tokens (about 8K per call), 91.5 s; 5 calls rejected with 429 because the run bypassed our limiter |
+| Throughput ceiling | At about 8K tokens per call, **requests per minute (15) binds first**, not tokens per minute. The limiter enforces it for all conditions once B0 goes through the gateway |
+| Worst case | Every attempt hits the 60-call cap: 30 × 3 × 60 = 5,400 calls, about 11 days at 500/day |
 | Data use | Free-tier prompts may be used by Google to improve its products. That is fine for public open-source tasks. **Never send secrets** |
 | Cost reporting | Actual cost is $0. Also report the list-price equivalent, with its source and date, labelled as such. Never an assumed price |
 
@@ -167,7 +173,13 @@ If 7th-semester exams fall inside this window, we re-sequence. Don't silently sl
 - **B1** DevAgent single-agent loop (our tools, no roles, no gate)
 - **P** DevAgent pipeline with the gate. The **P-pre** patch (before the gate) is graded from the same run at no extra cost
 
-**Task pools:** eligible tasks (created after the model's cutoff, passing gold/empty validation) are split by a seeded draw into a **development pool** (at least 15 tasks) and an **evaluation manifest** (50 tasks in a fixed order: batch A = the first 30, batch B = the next 20). The pools are disjoint.
+**Task pools:** the 64 eligible tasks (created after the model's cutoff) are split by a seeded draw into a **development pool of 14** and **50 evaluation candidates in a fixed order**. The pools are disjoint. The development pool may grow from newer monthly splits; the evaluation candidates never change.
+
+**Validation and freeze:** in W4, all 50 candidates are validated with gold and empty patches, which uses no model and sees no results, before the manifest is frozen. **Batch A** = the first 30 valid tasks in draw order; **batch B** = the remaining valid tasks (up to 20). Invalid candidates are excluded and never replaced with development tasks. After the freeze, a task that breaks is reported, never replaced.
+
+**Interface rule:** if the official SWE-rebench protocol shows a task's `interface` specification to agents, every condition sees it; otherwise none does. The manifest records which rule applied.
+
+**Environment:** no network in any condition; identical caps (§3.2, decision 6).
 
 **Metrics (all per task, all from records):**
 
@@ -211,7 +223,7 @@ If 7th-semester exams fall inside this window, we re-sequence. Don't silently sl
 | Thought-signature handling breaks multi-turn tool calls | Low (two-turn test passed on 3.5) | Response parts stored and returned unchanged; a regression test locks this in |
 | Development model shuts down (7 May 2027) | Certain, but late | Development-only role; fall back to replays and fakes; the evaluation model is unaffected |
 | Docker disk usage on WSL2 (large images) | High | Measure in W1; prune after each task; select tasks with image-size caps |
-| Too few tasks after the model's cutoff (need ≥ 65) | Medium | Count in W1; extend with Harbor monthly splits if needed |
+| Small task pool (64 eligible: 50 evaluation + 14 development) | Realised | Validate before the freeze; batch B absorbs any shortfall; the development pool grows from newer monthly splits |
 | Low resolved rate | Medium | The story is verification and precision, which holds at any resolved rate; report honestly |
 | Solo time overrun | Medium | W5 viewer can fall back to a static HTML report; v2 absorbs the slip, v1 does not |
 | Flaky environments in images | Medium | Gold/empty-patch validation excludes broken tasks *before* the manifest is frozen |
@@ -242,7 +254,7 @@ If 7th-semester exams fall inside this window, we re-sequence. Don't silently sl
 
 - **Measured on the DevAgent project:**
   - AI Studio rate-limit page (free tier, 28-day view): RPM, TPM and RPD per model, as in Section 4
-  - two-turn function-calling probe: 3.5 Flash-Lite passed; 3.1 Flash-Lite got a 503 and is pending a retry
+  - two-turn function-calling probe through the gateway (W1): both models passed
   - Gemma 4: 429 at 147,010 input tokens (16K tokens/min limit); 200 at 9,976 tokens in ~54 s
 - **Model lifecycle:** ai.google.dev/gemini-api/docs/deprecations (3.1 Flash-Lite shuts down 7 May 2027 → 3.5 Flash-Lite; no shutdown date for 3.5 Flash-Lite)
 - **Token anchor:** vals.ai/benchmarks/swebench (Gemini 3.1 Flash-Lite with mini-SWE-agent, ~973K tokens per task)
