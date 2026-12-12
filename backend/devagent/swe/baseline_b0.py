@@ -514,6 +514,13 @@ def run_b0(
     preexisting = frozenset(state.preexisting)
 
     def on_save(agent: _CheckpointingAgent) -> None:
+        last = agent.messages[-1] if agent.messages else {}
+        if last.get("role") == "assistant" and (last.get("extra") or {}).get("actions"):
+            # mini-swe-agent saves in a ``finally``, so an interrupt (Ctrl-C, a
+            # kill) while the actions run lands here mid-step: the model's reply
+            # is in, its observations are not, and the tree is half-changed.
+            # That is not a checkpoint; the turn is lost and asked again.
+            return
         state.messages = agent.messages
         state.elapsed_s = time.time() - agent._start_time
         try:

@@ -323,6 +323,45 @@ def test_quota_pauses_and_the_attempt_resumes_in_a_fresh_container(
     assert [t.role for t in provider.requests[0].history] == ["model", "tool"]
 
 
+class _Interrupted(BaseException):
+    """Ctrl-C or a kill: not an ``Exception``, so mini-swe-agent's loop does not handle it."""
+
+
+class _InterruptOn(LocalShellSandbox):
+    def __init__(self, root, marker):
+        super().__init__(root)
+        self.marker = marker
+
+    def exec(self, command, **kwargs):
+        result = super().exec(command, **kwargs)
+        if self.marker and self.marker in command:
+            self.marker = None
+            raise _Interrupted()
+        return result
+
+
+def test_an_interrupt_while_actions_run_is_not_checkpointed(make_settings, whole_task, repo):
+    root, commit = repo
+    saved: list[B0State] = []
+    with pytest.raises(_Interrupted):
+        run_b0(
+            whole_task.public.model_copy(update={"base_commit": commit}),
+            gateway=gateway_for(make_settings, [bash("ls"), bash(EDIT)]),
+            sandbox=_InterruptOn(root, "return 2"),
+            model_name=MODEL,
+            root=str(root),
+            checkpoint=lambda s: saved.append(s.model_copy(deep=True)),
+        )
+
+    # The last checkpoint is the end of the first step: the reply whose actions
+    # were interrupted, and the half-changed tree, are not in it.
+    last = saved[-1]
+    assert len(last.calls) == 1  # on resume the lost call is asked again (from the cache)
+    assert last.messages[-1]["role"] != "assistant"
+    assert sum(1 for m in last.messages if m["role"] == "assistant") == 1
+    assert "return 2" not in last.snapshot
+
+
 def test_the_step_cap_counts_calls_made_before_a_pause(make_settings, whole_task, repo):
     quota = QuotaExhausted("x", model_name=MODEL, limit="requests_per_day", used=1, allowed=1)
     paused, _ = attempt(
