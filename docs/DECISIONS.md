@@ -2152,3 +2152,164 @@ A resumed attempt has the same files as before the pause, not necessarily the
 same process state (a background process or a file outside `/testbed` is not
 restored). Pauses are rare at 450 calls a day and are recorded per attempt
 (`resumes`).
+
+---
+
+## 2026-12-12 — B1's prompt v2: mini-swe-agent's guidance plus tool mechanics only
+
+**Status:** Accepted (owner instruction after Stage 2)
+**Milestone:** v1 W2 — before T9
+
+### Context
+
+`swe.task@v1` told B1 two things B0 is not told (item 1: the repository's
+name; item 2: that the `testbed` environment is activated) and stated the
+test-file exclusion of the patch rule (item 5). It also lacked most of
+mini-swe-agent's guidance. The owner's rule: **B1 = B0's guidance + tool
+mechanics only.**
+
+### Decision
+
+- `swe_b1.system@v2` (`f7a93a747fb95c5a`) is mini-swe-agent's
+  `system_template` with "a computer shell" → "a computer through tools".
+- `swe.task@v2` (`064d04b105714ad3`) is mini-swe-agent's `swebench.yaml`
+  `instance_template`, section by section, with only the tool mechanics
+  changed: the `<pr_description>` framing, the THOUGHT requirement, the
+  boundaries (`{workdir}` = `/testbed`), the recommended workflow (steps
+  1–5), the command/tool-call rules, the critical requirements, the
+  example, the environment details (kept verbatim, including "If a tool
+  isn't available, you can also install it", although the sandbox has no
+  network; the agent finds that out as B0's does), and the submission
+  rules. Repository name and "environment activated" are removed. Item 5
+  is mini-swe-agent's general wording: "Before submitting, remove any file
+  creations or changes to the following files" (test and reproduction
+  files, helper scripts, installation and build files); the patch rule's
+  exclusion list is not shown.
+- v1 templates are kept for the W1/T4 records; v2 is the default.
+- The complete line-level difference is pinned by
+  `test_b1_v2_is_mini_swe_agents_prompt_plus_tool_mechanics_only`
+  (rendered `swebench.yaml` vs. `swe.task@v2`; a change to either fails the
+  test). Lines only in mini-swe-agent's template, and what replaces them:
+
+| mini-swe-agent (B0) | B1 v2 | Why |
+|---|---|---|
+| "…interacting continuously with a computer by submitting commands." | "…by calling tools." | mechanics |
+| "…think and issue AT LEAST ONE command, see the result, then think and issue your next command(s)." | "…make AT LEAST ONE tool call… make your next tool call(s)." | mechanics |
+| "2. Provide one or more bash tool calls to execute" | "2. Provide one or more tool calls" | mechanics |
+| "## Command Execution Rules"; "1. You issue at least one command"; "2. The system executes the command(s) in a subshell"; "4. You write your next command(s)" | "## Tool Call Rules"; "1. You make at least one tool call"; "2. The system executes the tool call(s); `run` executes its command in a subshell"; "4. You make your next tool call(s)" | mechanics |
+| "2. At least one tool call with your command" | "2. At least one tool call" | mechanics |
+| "MUST include AT LEAST ONE bash tool call…" | "MUST include AT LEAST ONE tool call…" | mechanics |
+| "Every action is executed in a new subshell."; "you can prefix any action with…" | "Every `run` command is executed in a new subshell."; "you can prefix any command with…" | mechanics |
+| example: three `bash` calls (`ls`, `find … \| grep`, `cat README.md \| head`) | example: `run` `ls -la`, `search` `Builder`, `view` `README.md` to line 50 | mechanics |
+| "you MUST submit your changes as a git patch." + Steps 1–3 (`git diff > patch.txt`, inspect it, `echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT && cat patch.txt`, "If the command fails… it will not submit", "MUST be separate commands", "verify again") | "call `submit`. Your changes are collected from the repository automatically." | mechanics: B1 submits with a tool; the patch is extracted by T2 for both |
+| "The patch must only contain changes to the specific source files…"; "Do not submit file creations or changes to any of the following files:" | "The submission must only contain changes…"; "Before submitting, remove any file creations or changes to the following files:" | same guidance, no patch file |
+| step 2's check of `patch.txt` | "Before submitting, check your changes (for example with `git status` and `git diff`) to confirm they only contain your intended changes." | the same check without a patch file |
+| — | "If you cannot resolve the issue, call `abstain` and give the reason." | mechanics: B1's abstain tool |
+| "…after submitting." | "…after submitting or abstaining." | mechanics |
+
+  "Do NOT commit your changes." is carried verbatim. Every other line of
+  mini-swe-agent's template is in B1's prompt verbatim.
+- The reply to a response with no tool call is `swe_b1.no_tool@v2`
+  (`18c32989b8f49ce8`): mini-swe-agent's `format_error_template`, no-tool
+  branch, with "Every response needs to use at least one tool. … to
+  execute commands" → "Every response needs to use at least one tool." and
+  the bash example → "Call a tool with its arguments, for example: - Tool:
+  run - Arguments: {"command": …}". When the response was cut off at the
+  output-token limit, the reply is `swe_b1.truncated@v1`
+  (`7173e1f9997742aa`), mini-swe-agent's length branch with "exactly one
+  bash tool call" → "exactly one tool call".
+
+### Consequences
+
+T4 records made with v1 are not comparable to v2 records; no v1 record is
+scored. The `{workdir}` and the environment's facts are the same for both
+conditions.
+
+---
+
+## 2026-12-12 — Outcome classes, and B1's behaviour on a response with no tool call
+
+**Status:** Accepted (owner instruction after Stage 2)
+**Milestone:** v1 W2 — T8
+
+### Decision
+
+Every scored attempt has exactly one outcome class (`devagent/swe/metrics.py`,
+`outcome_class`):
+
+| Class | Statuses |
+|---|---|
+| `submitted` | B1's `submit` tool; B0's completion signal (`COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT`) |
+| `abstained` | B1's `abstain` tool (B0 has no abstain) |
+| `no_decision` | `budget_exhausted` (any cap: calls, tokens, active time) and `format_error_exit` (B0's three consecutive format errors) |
+
+- Every scored attempt's uniform patch is graded, `no_decision` included,
+  and the resolved rate is resolved / all scored attempts.
+- Precision (resolved / submitted) and the false-fix rate (submitted and
+  unresolved / submitted) use `submitted` only. `no_decision` attempts are
+  reported in their own column: count, resolved, and which caps were hit.
+- `quota_paused` and `running` are not outcomes (the attempt is resumed);
+  `infrastructure` endings are re-run and never scored (below); `error`
+  stops the campaign for review and is never scored.
+
+**B1's behaviour on a response with no tool call:** it sends
+`swe_b1.no_tool@v2` (or `swe_b1.truncated@v1` after an output-token cut-off)
+and the loop continues; the response still counts towards the call and
+token caps. B1 has no three-strike exit: an agent that never calls a tool
+ends at a cap, as `no_decision`. B0 exits after three consecutive format
+errors (mini-swe-agent as shipped), also `no_decision`. Both land in the
+same class, so the difference cannot move a resolved or precision number;
+the number of no-tool replies is in each record.
+
+---
+
+## 2026-12-12 — One time cap for both conditions: active time; temperature is the provider default
+
+**Status:** Accepted (owner instruction after Stage 2)
+**Milestone:** v1 W2 — T4, T5
+
+### Decision
+
+- The 1,800 s time cap measures **active time: wall time minus
+  rate-limiter waits and quota pauses**, in both conditions. B1 subtracts
+  the limiter's waits (`RateLimiter.waited`) around every model call. B0
+  measures each call's limiter wait and moves mini-swe-agent's
+  `_start_time` forward by it, so its own wall-time check measures active
+  time. Each record has `limiter_wait_s`. Tests: three 600 s limiter waits
+  do not end a B1 attempt with a 1,000 s cap, and a B0 attempt with a 1 s
+  cap survives 3.6 s of limiter waits and submits.
+- Temperature: neither condition sends one (`temperature` is omitted from
+  the request); the provider's default applies. Both record
+  `temperature: "provider default"`. Confirmed for B0 by a test on the
+  request it sends.
+
+---
+
+## 2026-12-12 — Campaign quota rules: the 60-call floor, server quota, infrastructure endings
+
+**Status:** Accepted (owner instruction after Stage 2)
+**Milestone:** v1 W2 — T7
+
+### Decision
+
+- An attempt does not start unless at least **60 calls** (one attempt's
+  call cap) remain on today's ledger for the model
+  (`RateLimiter.remaining_today`). Otherwise the campaign stops and is
+  resumed after the Pacific-day reset.
+- A **server-side daily quota 429** (Gemini's `QuotaFailure` with a
+  per-day quota id → `ServerQuotaExhausted`: not retried, no fallback) ends
+  the attempt as `infrastructure` (`infrastructure_reason: server_quota`).
+  A per-minute 429 stays a retryable `RateLimitError`. The local ledger's
+  `QuotaExhausted` still pauses and resumes the attempt (`quota_paused`).
+- One rule for every condition: an `infrastructure` ending (server quota,
+  provider failure after retries, harness failure) is **re-run from
+  scratch with the gateway cache on**. The interrupted record is kept and
+  marked `superseded`, it is never scored, and it counts as a reliability
+  event in the summary. After a server-quota ending the campaign stops
+  until the next day.
+- An `error` ending (a bug in our code) stops the campaign for review.
+- Grading: an empty patch is unresolved for both graders and runs neither
+  (the official harness has no defined behaviour for an empty patch).
+  A disagreement between our grader and the official grader stops the
+  campaign. B0's native `patch.txt` is graded beside the uniform patch
+  when they differ.
