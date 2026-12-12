@@ -1,0 +1,135 @@
+{
+  "generated_at": "2026-12-12T11:20:26.321624+00:00",
+  "dataset": "nebius/SWE-rebench-leaderboard",
+  "revision": "34d5a58864acf91613740a09ec5d205228dcfa39",
+  "pool": "development",
+  "pools_manifest_hash": "sha256:96beb5d326bfc2d48d01e2007126aeff5fcb1212b8995869e64f75826d670012",
+  "rule_version": "w2-v2",
+  "rule": "git diff --binary against base_commit, new files included, excluding test files (a 'tests' directory component, test_*.py, *_test.py, conftest.py), build and test artifacts (__pycache__/, .pytest_cache/, *.pyc) and files already untracked when the container started",
+  "tasks": 14,
+  "gold_files_total": 37,
+  "flagged": [],
+  "results": [
+    {
+      "instance_id": "koxudaxi__datamodel-code-generator-3071",
+      "gold_files": [
+        "docs/cli-reference/model-customization.md",
+        "docs/cli-reference/typing-customization.md",
+        "docs/llms-full.txt",
+        "src/datamodel_code_generator/arguments.py"
+      ],
+      "dropped": []
+    },
+    {
+      "instance_id": "astronomy-commons__lsdb-1349",
+      "gold_files": [
+        "src/lsdb/io/to_hats.py"
+      ],
+      "dropped": []
+    },
+    {
+      "instance_id": "macbre__sql-metadata-625_interface",
+      "gold_files": [
+        "sql_metadata/nested_resolver.py"
+      ],
+      "dropped": []
+    },
+    {
+      "instance_id": "huggingface__huggingface_hub-4056",
+      "gold_files": [
+        "src/huggingface_hub/_snapshot_download.py",
+        "src/huggingface_hub/utils/tqdm.py"
+      ],
+      "dropped": []
+    },
+    {
+      "instance_id": "ultraplot__ultraplot-696",
+      "gold_files": [
+        "ultraplot/figure.py"
+      ],
+      "dropped": []
+    },
+    {
+      "instance_id": "schemathesis__schemathesis-3778",
+      "gold_files": [
+        "CHANGELOG.md",
+        "src/schemathesis/generation/coverage.py"
+      ],
+      "dropped": []
+    },
+    {
+      "instance_id": "pyinfra-dev__pyinfra-1679_interface",
+      "gold_files": [
+        "pyproject.toml",
+        "src/pyinfra/connectors/sshuserclient/client.py",
+        "uv.lock"
+      ],
+      "dropped": []
+    },
+    {
+      "instance_id": "itsdnns__docsight-437",
+      "gold_files": [
+        "app/modules/comparison/routes.py",
+        "app/modules/comparison/static/main.js",
+        "app/modules/comparison/templates/comparison_tab.html",
+        "app/static/js/correlation.js",
+        "app/static/js/journal.js",
+        "app/storage/analysis.py"
+      ],
+      "dropped": []
+    },
+    {
+      "instance_id": "celestoai__smolvm-172",
+      "gold_files": [
+        "README.md",
+        "docs/installation.md",
+        "scripts/internal/configure-runtime-sudoers.sh",
+        "scripts/internal/install-firecracker.sh",
+        "scripts/system-setup.sh",
+        "src/smolvm/cli/main.py",
+        "src/smolvm/host/doctor.py",
+        "src/smolvm/host/setup.py"
+      ],
+      "dropped": []
+    },
+    {
+      "instance_id": "cs-si__eodag-2176",
+      "gold_files": [
+        "eodag/plugins/search/qssearch.py"
+      ],
+      "dropped": []
+    },
+    {
+      "instance_id": "reframe-hpc__reframe-3660_interface",
+      "gold_files": [
+        "reframe/core/pipeline.py"
+      ],
+      "dropped": []
+    },
+    {
+      "instance_id": "tobymao__sqlglot-7479",
+      "gold_files": [
+        "sqlglot/expressions/functions.py",
+        "sqlglot/parsers/bigquery.py"
+      ],
+      "dropped": []
+    },
+    {
+      "instance_id": "pyinfra-dev__pyinfra-1665",
+      "gold_files": [
+        "src/pyinfra/connectors/util.py",
+        "src/pyinfra/operations/server.py"
+      ],
+      "dropped": []
+    },
+    {
+      "instance_id": "pipecat-ai__pipecat-4283",
+      "gold_files": [
+        "changelog/4283.fixed.md",
+        "src/pipecat/turns/user_stop/speech_timeout_user_turn_stop_strategy.py",
+        "src/pipecat/turns/user_stop/turn_analyzer_user_turn_stop_strategy.py"
+      ],
+      "dropped": []
+    }
+  ]
+}
