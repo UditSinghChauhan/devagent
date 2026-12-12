@@ -1,24 +1,31 @@
 """The patch an attempt submits: one extraction rule for every condition (T2).
 
-The submitted patch is ``git diff`` of the working tree against
-``base_commit``, new files included, with **test files left out**. The rule is
-applied by the harness, after the attempt ends, identically to B0, B1 and P,
-so no condition's score depends on how carefully its agent built a diff.
+The submitted patch is ``git diff --binary`` of the working tree against
+``base_commit``, new files included, with three kinds of file left out. The
+rule is applied by the harness, after the attempt ends, identically to B0, B1
+and P, so no condition's score depends on how carefully its agent built a diff.
 
-Why test files are left out: the grader resets the files its ``test_patch``
-modifies and then applies that patch. An agent-written file at a path the test
-patch *adds* makes the test patch fail to apply, and an edited ``conftest.py``
-changes how the hidden tests run. Neither the official grader nor
-mini-swe-agent filters a submission (see ``docs/DECISIONS.md``, 2026-12-12,
-"Patch extraction"), so the fallback rule from the W2 brief is used:
+Left out:
 
-* any path with a directory component named ``tests``;
-* a file named ``test_*.py`` or ``*_test.py``;
-* a file named ``conftest.py``.
+1. **Test files** (``excluded``): any path with a directory component named
+   ``tests``, and files named ``test_*.py``, ``*_test.py`` or ``conftest.py``.
+   The grader resets the files its ``test_patch`` modifies and then applies
+   that patch, so an agent-written file at a path the test patch *adds* makes
+   it fail to apply, and an edited ``conftest.py`` changes how the hidden
+   tests run. Neither the official grader nor mini-swe-agent filters a
+   submission, so this is the W2 brief's fallback rule (``docs/DECISIONS.md``,
+   2026-12-12, "Patch extraction").
+2. **Build and test artifacts** (``ignored``): any path with a ``__pycache__``
+   or ``.pytest_cache`` component, and ``*.pyc`` files. Running tests creates
+   them whether or not the repository's ``.gitignore`` names them.
+3. **Files already untracked when the container started** (``ignored``):
+   :func:`untracked_files` records them before the agent acts, and the
+   extraction drops them, so whatever the image ships outside git is never
+   attributed to the agent.
 
 The diff is built in a throwaway git index (``GIT_INDEX_FILE``), so the
 repository's own index is untouched and the extraction can run more than once.
-Files ignored by the repository's ``.gitignore`` are not included, as with
+Files ignored by the repository's ``.gitignore`` are not collected, as with
 ``git add -A``.
 """
 
@@ -28,25 +35,32 @@ import hashlib
 import shlex
 from dataclasses import dataclass
 from pathlib import PurePosixPath
-from typing import Optional, Protocol
+from typing import AbstractSet, Optional, Protocol
 
-from devagent.swe.sandbox import WORKDIR, ExecResult
+from devagent.swe.sandbox import WORKDIR, ExecResult, _file_sections
 
 __all__ = [
     "PATCH_RULE",
     "PATCH_RULE_VERSION",
     "PatchExtraction",
     "PatchExtractionError",
+    "changed_paths",
     "extract_patch",
+    "is_artifact_path",
     "is_test_path",
+    "untracked_files",
 ]
 
 #: Bumped whenever the rule changes, and recorded on every attempt.
-PATCH_RULE_VERSION = "w2-v1"
+PATCH_RULE_VERSION = "w2-v2"
 PATCH_RULE = (
-    "git diff against base_commit, new files included, excluding any path with a "
-    "'tests' directory component and files named test_*.py, *_test.py or conftest.py"
+    "git diff --binary against base_commit, new files included, excluding test files "
+    "(a 'tests' directory component, test_*.py, *_test.py, conftest.py), build and test "
+    "artifacts (__pycache__/, .pytest_cache/, *.pyc) and files already untracked when "
+    "the container started"
 )
+
+_ARTIFACT_DIRS = ("__pycache__", ".pytest_cache")
 
 
 class PatchExtractionError(RuntimeError):
@@ -67,7 +81,7 @@ class _Exec(Protocol):
 
 
 def is_test_path(path: str) -> bool:
-    """Whether the T2 rule leaves ``path`` out of a submitted patch."""
+    """Whether the T2 rule leaves ``path`` out as a test file."""
     parts = PurePosixPath(path).parts
     if not parts:
         return False
@@ -79,13 +93,33 @@ def is_test_path(path: str) -> bool:
     return name.endswith(".py") and (name.startswith("test_") or name.endswith("_test.py"))
 
 
+def is_artifact_path(path: str) -> bool:
+    """Whether ``path`` is a build or test artifact the rule leaves out."""
+    parts = PurePosixPath(path).parts
+    if not parts:
+        return False
+    return any(p in _ARTIFACT_DIRS for p in parts[:-1]) or parts[-1].endswith(".pyc")
+
+
+def changed_paths(patch: str) -> list[str]:
+    """Every path a unified diff touches (both sides of a rename)."""
+    paths: list[str] = []
+    for source, target in _file_sections(patch):
+        for path in (source, target):
+            if path is not None and path not in paths:
+                paths.append(path)
+    return paths
+
+
 @dataclass(frozen=True)
 class PatchExtraction:
     patch: str
     #: Files in the patch, in git's order.
     files: tuple[str, ...]
-    #: Changed files the rule left out.
+    #: Changed test files the rule left out.
     excluded: tuple[str, ...]
+    #: Changed artifacts and files untracked at container start, left out.
+    ignored: tuple[str, ...] = ()
     rule_version: str = PATCH_RULE_VERSION
 
     @property
@@ -101,6 +135,8 @@ class PatchExtraction:
             "rule_version": self.rule_version,
             "files": list(self.files),
             "excluded": list(self.excluded),
+            "ignored_count": len(self.ignored),
+            "ignored_sample": list(self.ignored[:20]),
             "bytes": len(self.patch.encode("utf-8")),
             "sha256": self.sha256,
         }
@@ -119,13 +155,51 @@ def _staged(base_commit: str) -> str:
     )
 
 
+def untracked_files(sandbox: _Exec, *, root: str = WORKDIR, timeout: float = 300) -> frozenset[str]:
+    """Untracked, not-ignored files in the repository right now.
+
+    Call it when the container starts, before the agent acts, and pass the
+    result to :func:`extract_patch` as ``preexisting``.
+    """
+    result = sandbox.exec(
+        f"cd {shlex.quote(root)}\ngit ls-files --others --exclude-standard -z\n",
+        timeout=timeout,
+        activate=False,
+    )
+    if not result.ok or result.truncated:
+        raise PatchExtractionError(
+            f"could not list untracked files (exit {result.exit_code}): "
+            f"{result.stderr.strip()[-300:]}"
+        )
+    return frozenset(n for n in result.stdout.split("\x00") if n)
+
+
 def extract_patch(
-    sandbox: _Exec, base_commit: str, *, root: str = WORKDIR, timeout: float = 300
+    sandbox: _Exec,
+    base_commit: str,
+    *,
+    root: str = WORKDIR,
+    preexisting: AbstractSet[str] = frozenset(),
+    timeout: float = 300,
 ) -> PatchExtraction:
-    """Apply the T2 rule to the repository at ``root`` inside ``sandbox``."""
-    cd = f"cd {shlex.quote(root)}\n"
+    """Apply the T2 rule to the repository at ``root`` inside ``sandbox``.
+
+    ``preexisting`` is :func:`untracked_files` as recorded at container start.
+    """
+    changed = _changed(sandbox, base_commit, root=root, timeout=timeout)
+    ignored = tuple(n for n in changed if n in preexisting or is_artifact_path(n))
+    candidates = [n for n in changed if n not in ignored]
+    excluded = tuple(n for n in candidates if is_test_path(n))
+    kept = [n for n in candidates if not is_test_path(n)]
+    if not kept:
+        return PatchExtraction(patch="", files=(), excluded=excluded, ignored=ignored)
+    patch = _diff(sandbox, base_commit, kept, root=root, timeout=timeout)
+    return PatchExtraction(patch=patch, files=tuple(kept), excluded=excluded, ignored=ignored)
+
+
+def _changed(sandbox: _Exec, base_commit: str, *, root: str, timeout: float) -> list[str]:
     names = sandbox.exec(
-        cd
+        f"cd {shlex.quote(root)}\n"
         + _staged(base_commit)
         + f"git diff --cached --no-renames --name-only -z {shlex.quote(base_commit)}\n",
         timeout=timeout,
@@ -135,17 +209,16 @@ def extract_patch(
         raise PatchExtractionError(
             f"could not list changed files (exit {names.exit_code}): {names.stderr.strip()[-300:]}"
         )
-    changed = [n for n in names.stdout.split("\x00") if n]
-    kept = [n for n in changed if not is_test_path(n)]
-    excluded = tuple(n for n in changed if is_test_path(n))
-    if not kept:
-        return PatchExtraction(patch="", files=(), excluded=excluded)
-    paths = " ".join(shlex.quote(p) for p in kept)
+    return [n for n in names.stdout.split("\x00") if n]
+
+
+def _diff(sandbox: _Exec, base_commit: str, paths: list[str], *, root: str, timeout: float) -> str:
+    quoted = " ".join(shlex.quote(p) for p in paths)
     diff = sandbox.exec(
-        cd
+        f"cd {shlex.quote(root)}\n"
         + _staged(base_commit)
         + "git --literal-pathspecs diff --cached --no-renames --binary "
-        + f"{shlex.quote(base_commit)} -- {paths}\n",
+        + f"{shlex.quote(base_commit)} -- {quoted}\n",
         timeout=timeout,
         max_output_bytes=50_000_000,
         activate=False,
@@ -154,4 +227,4 @@ def extract_patch(
         raise PatchExtractionError(
             f"could not build the patch (exit {diff.exit_code}): {diff.stderr.strip()[-300:]}"
         )
-    return PatchExtraction(patch=diff.stdout, files=tuple(kept), excluded=excluded)
+    return diff.stdout

@@ -345,6 +345,21 @@ def test_submit_extracts_the_patch(box):
     assert out(outcome) == "Submitted. The patch changes 1 file(s)."
 
 
+def test_submit_leaves_out_files_untracked_at_start(tmp_path):
+    from devagent.swe.patch import untracked_files
+
+    root = (tmp_path / "testbed").resolve()
+    base = make_repo(root, FILES)
+    (root / "shipped.txt").write_text("from the image\n", encoding="utf-8")
+    sandbox = LocalShellSandbox(root)
+    start = untracked_files(sandbox, root=str(root))
+    tools = ToolBox(sandbox, base, root=str(root), preexisting=start)
+    tools.call("create", {"path": "pkg/fix.py", "content": "x = 1\n"})
+    outcome = tools.call("submit", {})
+    assert outcome.patch.files == ("pkg/fix.py",)
+    assert outcome.patch.ignored == ("shipped.txt",)
+
+
 def test_abstain_ends_without_a_patch(box):
     outcome = box.call("abstain", {"reason": "cannot reproduce"})
     assert outcome.terminal == "abstain" and outcome.abstain_reason == "cannot reproduce"

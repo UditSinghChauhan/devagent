@@ -34,7 +34,7 @@ import time
 import types
 import typing
 from dataclasses import dataclass
-from typing import Any, Callable, Literal, Optional, Union
+from typing import AbstractSet, Any, Callable, Literal, Optional, Union
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -294,11 +294,14 @@ class ToolBox:
         base_commit: str,
         *,
         root: str = WORKDIR,
+        preexisting: AbstractSet[str] = frozenset(),
         clock: Callable[[], float] = time.monotonic,
     ):
+        """``preexisting``: :func:`~devagent.swe.patch.untracked_files` at container start."""
         self.sandbox = sandbox
         self.base_commit = base_commit
         self.root = posixpath.normpath(root)
+        self.preexisting = frozenset(preexisting)
         self._clock = clock
 
     @staticmethod
@@ -332,7 +335,9 @@ class ToolBox:
                 )
                 raise _ToolError(f"invalid arguments for {name}: {problems}") from None
             if isinstance(args, SubmitArgs):
-                patch = extract_patch(self.sandbox, self.base_commit, root=self.root)
+                patch = extract_patch(
+                    self.sandbox, self.base_commit, root=self.root, preexisting=self.preexisting
+                )
                 terminal = "submit"
                 text = f"Submitted. The patch changes {len(patch.files)} file(s)."
                 body: dict[str, Any] = {"output": text}

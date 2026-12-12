@@ -10,8 +10,11 @@ from swe_local import LocalShellSandbox, git, make_repo
 from devagent.swe.patch import (
     PATCH_RULE_VERSION,
     PatchExtractionError,
+    changed_paths,
     extract_patch,
+    is_artifact_path,
     is_test_path,
+    untracked_files,
 )
 from devagent.swe.sandbox import ExecResult
 
@@ -165,6 +168,78 @@ def test_sha256_tracks_the_patch(repo):
     assert a.sha256 == b.sha256 and len(a.sha256) == 64
     (root / "pkg/new.py").write_text("y = 3\n", encoding="utf-8")
     assert extract_patch(LocalShellSandbox(root), base, root=str(root)).sha256 != a.sha256
+
+
+@pytest.mark.parametrize(
+    "path,artifact",
+    [
+        ("pkg/__pycache__/api.cpython-310.pyc", True),
+        ("__pycache__/x", True),
+        (".pytest_cache/v/cache/lastfailed", True),
+        ("pkg/stray.pyc", True),
+        ("pkg/api.py", False),
+        ("pkg/pycache_notes.py", False),
+        ("", False),
+    ],
+)
+def test_artifact_paths(path, artifact):
+    assert is_artifact_path(path) is artifact
+
+
+def test_test_run_artifacts_are_ignored_even_without_a_gitignore(repo):
+    root, base = repo
+    (root / "pkg/__pycache__").mkdir()
+    (root / "pkg/__pycache__/api.cpython-310.pyc").write_bytes(b"\x00\x01")
+    (root / ".pytest_cache/v/cache").mkdir(parents=True)
+    (root / ".pytest_cache/v/cache/lastfailed").write_text("{}", encoding="utf-8")
+    (root / "pkg/stray.pyc").write_bytes(b"\x00")
+    result = extract_patch(LocalShellSandbox(root), base, root=str(root))
+    assert result.empty and result.excluded == ()
+    assert set(result.ignored) == {
+        ".pytest_cache/v/cache/lastfailed",
+        "pkg/__pycache__/api.cpython-310.pyc",
+        "pkg/stray.pyc",
+    }
+    assert result.describe()["ignored_count"] == 3
+
+
+def test_files_untracked_at_container_start_are_not_attributed_to_the_agent(repo):
+    root, base = repo
+    (root / "build_info.txt").write_text("shipped with the image\n", encoding="utf-8")
+    box = LocalShellSandbox(root)
+    preexisting = untracked_files(box, root=str(root))
+    assert preexisting == {"build_info.txt"}
+    (root / "build_info.txt").write_text("touched later\n", encoding="utf-8")
+    (root / "pkg/new.py").write_text("y = 2\n", encoding="utf-8")
+    result = extract_patch(box, base, root=str(root), preexisting=preexisting)
+    assert result.files == ("pkg/new.py",) and result.ignored == ("build_info.txt",)
+    without = extract_patch(box, base, root=str(root))
+    assert set(without.files) == {"build_info.txt", "pkg/new.py"}
+
+
+def test_untracked_files_raises_on_failure():
+    box = _Failing([ExecResult(128, "", "not a git repository", False, False, 0.0)])
+    with pytest.raises(PatchExtractionError, match="untracked"):
+        untracked_files(box)
+
+
+def test_binary_files_are_diffed_with_binary(repo):
+    root, base = repo
+    (root / "pkg/data.bin").write_bytes(bytes(range(256)))
+    result = extract_patch(LocalShellSandbox(root), base, root=str(root))
+    assert result.files == ("pkg/data.bin",) and "GIT binary patch" in result.patch
+    fresh = apply_check(root, base, result.patch)
+    git(fresh, "apply", "p.diff")
+    assert (fresh / "pkg/data.bin").read_bytes() == bytes(range(256))
+
+
+def test_changed_paths_lists_both_sides_once():
+    patch = (
+        "diff --git a/a.py b/b.py\n--- a/a.py\n+++ b/b.py\n"
+        "diff --git a/new.py b/new.py\n--- /dev/null\n+++ b/new.py\n"
+        "diff --git a/gone.py b/gone.py\n--- a/gone.py\n+++ /dev/null\n"
+    )
+    assert changed_paths(patch) == ["a.py", "b.py", "new.py", "gone.py"]
 
 
 class _Failing:
