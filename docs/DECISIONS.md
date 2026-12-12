@@ -1797,3 +1797,144 @@ container.
   every one.
 - How B0 runs in W4 (network, rate limiting and ledger accounting) is not
   decided here.
+
+---
+
+## 2026-12-12 — Patch extraction: one harness-side rule for every condition, test files left out
+
+**Status:** Accepted
+**Milestone:** v1 W2 — T2
+
+### What the official protocols do (read 2026-12-12)
+
+- **SWE-rebench leaderboard** (<https://swe-rebench.com/about>, system
+  prompts): the agent ends with a `submit` command, which "only submits
+  currently unstaged changes because it uses git diff". No filter on the
+  submission is described. The agent is told instead: "UNDER NO
+  CIRCUMSTANCES should you modify existing tests or add new tests to the
+  repository. This will lead to an error in the system that evaluates your
+  performance", and to remove temporary scripts before submitting. Because
+  `git diff` of unstaged changes does not list untracked files, new files
+  appear only if the agent stages them; the page does not discuss this.
+- **mini-swe-agent 2.4.6**, `config/benchmarks/swebench.yaml` (the config
+  W1 ran): the agent writes the patch itself, `git diff -- path/to/file1 ...
+  > patch.txt`, then submits it with `echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT
+  && cat patch.txt`. It is told not to include "test and reproduction files",
+  helper scripts, or build and configuration files. The environment
+  (`environments/docker.py`) takes the output after the sentinel verbatim;
+  nothing filters it.
+- **Official grader** (SWE-bench-fork `e4907b7a`): `harness/eval.py` writes
+  `model_patch` to the container unchanged and applies it with the three
+  `GIT_APPLY_CMDS`. The eval script then runs
+  `git checkout <base> <files the test patch modifies>` and applies the test
+  patch (`harness/test_spec/python.py`). So agent edits to those files are
+  overwritten, edits to any other test file (a `conftest.py`, say) stay, and
+  an agent-created file at a path the test patch *adds* makes the test patch
+  fail to apply.
+
+No official harness-side exclusion rule exists. Both official scaffolds rely
+on instructions to the agent.
+
+### Decision
+
+The brief's fallback, applied by the harness after the attempt, identically
+to B0, B1 and P (`devagent/swe/patch.py`, rule version `w2-v1`):
+
+- the patch is `git diff --binary --no-renames` of the working tree against
+  `base_commit`, **new files included**, built in a throwaway index so the
+  repository's own index is untouched; `.gitignore`d files are not collected;
+- left out: any path with a directory component named `tests`, and files
+  named `test_*.py`, `*_test.py` or `conftest.py`. The rule names `tests`,
+  not `test`, as the brief does;
+- the changed files the rule left out are listed on the record, and patches
+  that fail to apply at grading are counted (W2 T6).
+
+### Consequences
+
+- B0 is graded on the T2 patch, not on the `patch.txt` its agent cats. Its
+  own submission is recorded beside it, so the difference can be measured.
+- New files count, unlike SWE-rebench's unstaged `git diff`: a fix that adds
+  a module is graded whole. A reproduction script left at the repository
+  root is collected too; it is inert unless it collides with the test patch,
+  and that shows up as a patch that does not apply.
+- A non-UTF-8 text file in a patch would be decoded lossily by the sandbox.
+  None is expected in these Python repositories; if one appears, the patch
+  fails to apply and is counted.
+
+---
+
+## 2026-12-12 — Interface rule: no condition is shown `interface` (resolves the open question)
+
+**Status:** Accepted (supersedes the 2026-12-12 "Open question" entry)
+**Milestone:** v1 W2 — T3
+
+### Context
+
+Plan revision 3, §6: if the official SWE-rebench protocol shows a task's
+`interface` specification to agents, every condition sees it; otherwise none
+does.
+
+### Facts (read 2026-12-12)
+
+- <https://swe-rebench.com/about>: the agent receives "an issue description"
+  under the heading `# ISSUE DESCRIPTION`. Neither published system prompt
+  mentions an interface or a function specification.
+- mini-swe-agent 2.4.6 `run/benchmarks/swebench.py`:
+  `task = instance["problem_statement"]`; no other field reaches the agent.
+- Neither the official grader nor mini-swe-agent reads `interface` (W1).
+- arXiv 2505.20411, sections 1–3.2 (read verbatim): the task is the issue;
+  no `interface` field is described. Its appendices and the dataset card's
+  body could not be read in full, so they are not cited.
+
+### Decision
+
+`interface` is **not shown** to any condition. Agents see `problem_statement`,
+which already contains the spec in 16 of the 20 eligible tasks that have
+one. `devagent/swe/prompting.py` records `interface_shown = false` and the
+rule's name on every attempt.
+
+### Consequences
+
+The 4 eligible tasks whose `problem_statement` lacks the spec
+(`reframe-hpc__reframe-3660_interface`, `nesquena__hermes-webui-330_interface`,
+`macbre__sql-metadata-625_interface`,
+`cpp-linter__cpp-linter-hooks-206_interface`) are harder for every condition
+alike. If the dataset card turns out to say otherwise, this is revisited
+before the W4 freeze, not after.
+
+---
+
+## 2026-12-12 — Tool output limits and path containment
+
+**Status:** Accepted
+**Milestone:** v1 W2 — T1
+
+### Decision
+
+`devagent/swe/tools.py`:
+
+| Limit | Value | Notes |
+|---|---|---|
+| Model-facing output per call | 16,000 characters | first 8,000 and last 8,000, with `[... N characters truncated by the harness ...]` between |
+| `view` | 400 lines per call | the header says when a range was cut |
+| `search` | 100 matching lines | then `[N matching lines; showing the first 100 ...]` |
+| `run` timeout | default 120 s, maximum 600 s | enforced in the container (coreutils `timeout`) |
+| Captured bytes per stream | 1,000,000 | before the character cap; a cut is noted in the output |
+| `edit` file size | 2,000,000 bytes | the file is read whole; non-UTF-8 files are refused |
+
+16,000 characters is about 4,000 tokens, under 1% of a 1.5M-token attempt
+budget per call, and keeps both a command's start and its end (pytest's
+summary). mini-swe-agent shows the first and last 5,000 characters of an
+output over 10,000. The limits differ by design: B0 runs unchanged.
+
+Paths are refused twice: lexically before anything runs (`..`, absolute
+paths outside `/testbed`), and inside the container with `realpath -m`,
+so a symlink cannot lead out (exit 98). `edit` changes nothing unless `old`
+occurs exactly once; `create` never overwrites. A bad call is returned to
+the model as an error, recorded, and never raised. `run` uses the activated
+`testbed` environment (W1 T7 correction); the file tools do not need it.
+
+### Consequences
+
+Every call produces one record: tool, arguments, ok, error, exit code,
+result size, truncated flag and duration.
