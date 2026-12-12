@@ -46,11 +46,15 @@ from devagent.schemas import (
 )
 from devagent.utils.ids import new_run_id
 
-__all__ = ["LLMGateway", "RecordSink"]
+__all__ = ["AttemptSink", "LLMGateway", "RecordSink"]
 
 #: Called with every completed call record. Milestone 3+ will use this to
 #: persist records alongside run artifacts.
 RecordSink = Callable[[LLMCallRecord], None]
+#: Called with the error of every failed provider attempt, including attempts a
+#: later retry absorbed -- the per-attempt view (429s, 503s) that the one call
+#: record per invocation does not give.
+AttemptSink = Callable[[LLMError], None]
 
 _UNSET = object()
 
@@ -76,6 +80,8 @@ class LLMGateway:
             primary provider and ``rate_limit_enabled`` is set; an injected
             primary (a test double) is not metered unless a limiter is passed.
             Pass ``None`` to disable explicitly.
+        attempt_sink: Optional callback receiving the error of every failed
+            provider attempt. It may also be set later as ``attempt_sink``.
     """
 
     def __init__(
@@ -89,6 +95,7 @@ class LLMGateway:
         logger: Optional[StructuredLogger] = None,
         record_sink: Optional[RecordSink] = None,
         rate_limiter: Optional[RateLimiter] = _UNSET,  # type: ignore[assignment]
+        attempt_sink: Optional[AttemptSink] = None,
     ) -> None:
         self.settings = settings if settings is not None else get_settings()
         self.log = logger or get_logger("devagent.llm.gateway")
@@ -96,6 +103,7 @@ class LLMGateway:
         self.pricing = Pricing.from_settings(self.settings)
         self.redact = SecretRedactor(self.settings.secret_values())
         self.record_sink = record_sink
+        self.attempt_sink = attempt_sink
         self.last_record: Optional[LLMCallRecord] = None
 
         self.cache = cache if cache is not None else self._build_cache()
@@ -325,6 +333,8 @@ class LLMGateway:
             except LLMError as error:
                 if reservation is not None:
                     self.rate_limiter.settle(reservation, None)
+                if self.attempt_sink is not None:
+                    self.attempt_sink(error)
                 last_error = error
                 if not self.retry_policy.should_retry(error, attempt):
                     if error.retryable:
