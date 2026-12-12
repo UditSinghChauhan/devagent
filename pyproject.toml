@@ -35,12 +35,18 @@ memory = [
     # and a far lighter dependency than torch.
     "onnxruntime>=1.17",
     "tokenizers>=0.15",
-]]
+]
 # SWE-rebench task loading. Optional: the loader takes plain rows, so tests
 # and CI run from a fixture file without it. Pinned exactly so a pool drawn
 # today is read the same way when the manifest is frozen.
 swe = [
     "datasets==5.2.0",
+]
+# Condition B0: mini-swe-agent, pinned exactly so its agent loop, prompts and
+# SWE-bench config are the ones recorded. Imported only by
+# devagent/swe/baseline_b0.py; its model calls go through DevAgent's gateway.
+baseline = [
+    "mini-swe-agent==2.4.6",
 ]
 dev = [
     "pytest>=8.0",
@@ -55,7 +61,8 @@ dev = [
     "chromadb>=1.0,<2",
     "onnxruntime>=1.17",
     "tokenizers>=0.15",
-
+    "mini-swe-agent==2.4.6",
+]
 
 # The importable package lives under backend/, while packaging and tooling
 # configuration stays at the repository root.
