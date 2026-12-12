@@ -35,7 +35,7 @@ memory = [
     # and a far lighter dependency than torch.
     "onnxruntime>=1.17",
     "tokenizers>=0.15",
-]
+]]
 # SWE-rebench task loading. Optional: the loader takes plain rows, so tests
 # and CI run from a fixture file without it. Pinned exactly so a pool drawn
 # today is read the same way when the manifest is frozen.
@@ -47,12 +47,15 @@ dev = [
     "pytest-cov>=5.0",
     # Pinned exactly so local runs, pre-commit and CI format identically.
     "ruff==0.17.7",
+    # Pinned for the same reason; the nodejs extra ships Node as a wheel, so
+    # no Node install or download is needed to type-check.
+    "pyright[nodejs]==1.1.414",
     "pre-commit>=4.0",
     "anthropic>=1.0,<2",
     "chromadb>=1.0,<2",
     "onnxruntime>=1.17",
     "tokenizers>=0.15",
-]
+
 
 # The importable package lives under backend/, while packaging and tooling
 # configuration stays at the repository root.
