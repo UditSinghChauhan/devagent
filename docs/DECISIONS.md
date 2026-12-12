@@ -1938,3 +1938,217 @@ the model as an error, recorded, and never raised. `run` uses the activated
 
 Every call produces one record: tool, arguments, ok, error, exit code,
 result size, truncated flag and duration.
+
+---
+
+## 2026-12-12 — Patch rule `w2-v2`: files untracked at container start and test-run artifacts are ignored
+
+**Status:** Accepted (owner review of Stage 1; amends the `w2-v1` rule above)
+**Milestone:** v1 W2 — T2
+
+### Context
+
+`w2-v1` collected every untracked, non-ignored file. On a real SWE-rebench
+image that would credit the agent with files the image already had
+untracked, and with `__pycache__/`, `*.pyc` and `.pytest_cache/` from any
+test run, in a repository whose `.gitignore` does not cover them.
+
+### Decision
+
+`devagent/swe/patch.py`, rule version `w2-v2`:
+
+- `git ls-files --others --exclude-standard` is recorded when the container
+  starts, before the agent's first step; those paths are **ignored** by the
+  extraction;
+- paths with a `__pycache__` or `.pytest_cache` component, and `*.pyc`
+  files, are **ignored**;
+- the diff is built with `git diff --cached --binary --no-renames` over the
+  kept paths only, in a throwaway index;
+- ignored paths are counted on the record (with a sample of 20), apart from
+  the test files the rule *excludes*, which are listed in full.
+
+A `@pytest.mark.docker` test (`tests/test_swe_patch_docker.py`) starts each
+of the 10 W1-validated development images, runs pytest on the task's
+existing test files, extracts, and requires an empty patch.
+
+### Consequences
+
+A file present but untracked at start that the agent then edits is not
+collected. No W1-validated image has one in the code under change (see the
+docker test's report); if a task needs it, it shows up as a missing change
+at grading, not as a silent extra.
+
+---
+
+## 2026-12-12 — Owner decisions on the patch rule, B0's grading and `interface`
+
+**Status:** Accepted (owner, Stage 1 review)
+**Milestone:** v1 W2 — T2, T3, T9
+
+1. **New files are included.** This is a recorded **deviation** from
+   SWE-rebench's own `submit`, which sends only unstaged `git diff` output
+   and so leaves untracked files out unless the agent stages them
+   (<https://swe-rebench.com/about>). A fix that adds a module is graded
+   whole under our rule; under SWE-rebench's submit it would not be.
+2. **B0 is graded on the uniform (T2) patch**, like every condition. In T9,
+   B0's native submission (the `patch.txt` its agent cats after
+   `COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT`) is **also graded**, and every
+   task where the two verdicts disagree is reported with both patches'
+   file lists. B0's `patch.txt` sits at the repository root, so the uniform
+   patch collects it as a new file; it is inert unless the test patch adds
+   the same path.
+3. **`interface` is not shown** to any condition (confirms the T3 entry).
+   Additional source: the Hugging Face dataset card for `nebius/SWE-rebench-leaderboard`
+   at the pinned revision `34d5a58`. Its "Dataset Structure" table ("The
+   complete schema is detailed in the table below", `README.md` lines
+   203–221) describes 16 fields and **does not describe `interface`**; the
+   field appears only in the YAML `dataset_info.features` header (line 74).
+   Nothing in the card says an agent is shown it.
+
+---
+
+## 2026-12-12 — Gold patches under the patch rule; the same check is part of W4 validation
+
+**Status:** Accepted
+**Milestone:** v1 W2 — T2; W4 validation plan
+
+### Decision
+
+`scripts/check_gold_patch_rule.py` applies the patch rule's path filters
+(`is_test_path`, `is_artifact_path`) to every file a gold `patch` touches
+(both sides of renames). A gold file the rule would drop means the rule, not
+the agent, would make the task unsolvable.
+
+### Result (`experiments/w2/gold_patch_rule.json`)
+
+Development pool, 14 tasks, 37 gold files: **0 dropped.**
+
+### W4 validation plan (addition)
+
+Before the evaluation manifest freezes, run
+`scripts/check_gold_patch_rule.py --pool evaluation --w4-validation` on the
+50 candidates. Any task with a dropped gold file is either excluded (with
+the reason recorded, as for validation failures) or the rule is revised and
+re-run on every pool before any graded run. The script refuses the
+evaluation pool without `--w4-validation`, so nothing in W2 or W3 loads it.
+
+---
+
+## 2026-12-12 — W2 quota configuration
+
+**Status:** Accepted
+**Milestone:** v1 W2
+
+### Decision
+
+`config/rate_limits.json`:
+
+- `gemini-3.5-flash-lite` (evaluation model): budget
+  `w2-to-w4-no-evaluation-model`, `max_requests: 0`, 2026-12-12 to
+  2027-12-31. Every request is refused before it is sent. W4 replaces this
+  budget with the evaluation allowance by an explicit, recorded change.
+- `gemini-3.1-flash-lite` (development model): `requests_per_day: 450`
+  (Pacific day), below the 500 free-tier limit, leaving room for manual
+  checks.
+
+`LLMGateway` gains `attempt_sink`, called with the error of every failed
+provider attempt, so B0 and B1 count 429s and 503s the same way, including
+those a retry absorbed.
+
+---
+
+## 2026-12-12 — B0 runs mini-swe-agent in-process, through our gateway and sandbox
+
+**Status:** Accepted
+**Milestone:** v1 W2 — T5
+
+### Context
+
+The owner allowed a Python 3.11 subprocess only if mini-swe-agent could not
+join our environment.
+
+### Facts
+
+`mini-swe-agent==2.4.6` declares `Requires-Python >=3.10`. Installed into
+the project's Python 3.10.12 environment as the `baseline` extra, it adds
+litellm 1.113.3, openai, textual, tiktoken, boto3 and their dependencies;
+the only existing package it changes is `certifi` (2026.7.22 → 2026.11.20).
+`pip check` is clean.
+
+### Decision
+
+- mini-swe-agent is the `[baseline]` extra, pinned at 2.4.6, in the same
+  3.10 environment. No 3.11 subprocess.
+- `devagent/swe/baseline_b0.py` is the only module that imports
+  `minisweagent`. Before importing it sets `MSWEA_SILENT_STARTUP=1` and
+  `MSWEA_GLOBAL_CONFIG_DIR` to an empty DevAgent-controlled directory, so
+  mini-swe-agent loads no `.env` of its own.
+- The model calls go through `LLMGateway` (cache, rate limiter, ledger,
+  records) via a model adapter; commands run through `DockerSandbox` with
+  the `testbed` environment activated. litellm is installed but never
+  called.
+- `swebench.yaml` is used unchanged except the brief's caps:
+  `step_limit: 60`, `cost_limit: 0` (cost is not the cap; tokens are), and
+  `wall_time_limit_seconds: 1800`.
+- mini-swe-agent's `DefaultAgent` loop, templates, `bash` tool,
+  `parse_toolcall_actions` and submission check run as shipped. Our model
+  class maps the provider's stop reason to the OpenAI-style `finish_reason`
+  its format-error template reads (`max_tokens` → `length`); it enforces the
+  1.5M-token cap by raising mini-swe-agent's own `LimitsExceeded`.
+- Our environment class runs each command as mini-swe-agent's docker
+  environment does (the config's `env` exported, `cwd /testbed`, stderr
+  merged into stdout, 60 s timeout), through `DockerSandbox` with `testbed`
+  activated. A timeout is reported as mini-swe-agent reports one
+  (`returncode -1` and an `exception_info` line).
+- Resume after a quota pause starts a fresh container, applies the
+  working-tree snapshot, and gives `DefaultAgent` the stored conversation
+  (its opening messages must render identically) and the number of calls
+  already made, so the step cap counts across the pause.
+
+### Consequences
+
+- B0's statuses: `submitted`, `budget_exhausted` (cap recorded: calls,
+  tokens or wall time), `quota_paused`, `infrastructure`, `error`, and
+  `format_error_exit` (mini-swe-agent's own `RepeatedFormatError` exit after
+  three responses without a valid tool call). For `format_error_exit` the
+  uniform patch is extracted and recorded; whether it is graded is listed
+  under "Decisions needed" in the Stage 2 report.
+- Two docker-marked tests run B0 and B1 with a scripted model in the T8
+  smoke task's real image: both see `/opt/conda/envs/testbed` and
+  `/testbed`, and both patches come out as expected.
+
+---
+
+## 2026-12-12 — B1's loop: caps, resume and the no-tool reply
+
+**Status:** Accepted
+**Milestone:** v1 W2 — T4
+
+### Decision
+
+`devagent/swe/baseline.py`:
+
+- caps are checked before every model call: 60 calls, 1.5M tokens (input +
+  output as reported, cached calls included), 1,800 s of active time (time
+  paused on quota is not counted). At a cap the T2 patch is extracted;
+- temperature is omitted on the wire (`temperature=None`), so the provider's
+  default applies; every call records `temperature_applied`;
+- the gateway must have no fallback provider (a fallback would change the
+  model under test);
+- several tool calls in one response run in order; a `submit` or `abstain`
+  ends the attempt, and calls after it in the same response do not run;
+- a response with no tool call gets a fixed, versioned reply
+  (`swe_b1.no_tool@v1`, fingerprinted and recorded), the counterpart of
+  mini-swe-agent's format-error message;
+- after every turn the attempt is checkpointed: the conversation, call and
+  tool records, provider failures (via `attempt_sink`), and a working-tree
+  snapshot (`snapshot_tree`: every change, test files included). Resume
+  applies the snapshot to a fresh container and continues the conversation;
+  commands are not re-run.
+
+### Consequences
+
+A resumed attempt has the same files as before the pause, not necessarily the
+same process state (a background process or a file outside `/testbed` is not
+restored). Pauses are rare at 450 calls a day and are recorded per attempt
+(`resumes`).
