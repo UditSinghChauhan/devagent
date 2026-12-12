@@ -2313,3 +2313,73 @@ the number of no-tool replies is in each record.
   A disagreement between our grader and the official grader stops the
   campaign. B0's native `patch.txt` is graded beside the uniform patch
   when they differ.
+
+---
+
+## 2026-12-12 — The campaign runner: files, resume, modes and the replay check
+
+**Status:** Accepted
+**Milestone:** v1 W2 — T7
+
+### Decision
+
+`devagent/swe/campaign.py` and `scripts/run_campaign.py`:
+
+- **Order.** Task by task: pull the image, run the conditions in the order
+  `sorted(conditions, key=sha256("<seed>:<task>:<condition>"))` (the pools'
+  draw-order rule), grade each attempt while the image is present, prune
+  the image once the task's attempts are all recorded. A stop leaves the
+  image in place for the resume.
+- **Files.** Run records go to one JSONL file (`experiments/w2/…`), one
+  line per finished attempt, written with a single `write` and an `fsync`;
+  a torn last line is cut off on load. The campaign's configuration goes
+  next to it (`<stem>_campaign.json`) and a resume that changes the mode,
+  seed, model, conditions, tasks, caps, prompts or patch rule is refused.
+  Checkpoints and exec logs are working files under
+  `.cache/devagent/campaigns/<name>/` (git-ignored). Copies of the official
+  grader's reports go to `<stem>_official_reports/`.
+- **Resume.** A checkpoint is rewritten atomically after every turn, so a
+  kill loses at most the current turn. B0's checkpoint is skipped when
+  mini-swe-agent's `finally: save()` runs mid-step (an interrupt between
+  the model's reply and its observations); without this, a resume after
+  Ctrl-C would have sent two model turns in a row. A container that fails
+  to start or stop stops the campaign; the checkpoint is kept and the next
+  run resumes the attempt.
+- **Modes.** `--mode dev` checks every ID against the pools before any
+  settings, dataset row or model is touched and refuses evaluation-pool IDs.
+  `--mode eval` rebuilds the manifest's hash from the tasks
+  (`pools_from_manifest`), requires `status: frozen`, a matching hash and a
+  clean tree, and records the git revision. It is unit-tested, not run. The
+  CLI also refuses any `gemini-3.5` model and refuses to start without a
+  configured daily request limit or with the response cache off.
+- **T9's tasks** (`--select w2-dev`): the 10 tasks validated in W1, minus
+  the smoke task `huggingface__huggingface_hub-4056`, minus the first task
+  of the seed-0 draw order (held back); the 8 others run in draw order.
+- **Record.** Task, condition, mode, seed, condition order; model ID, the
+  `modelVersion`s reported, temperature; prompt fingerprints and
+  `interface_shown: false`; calls, tokens and every call (latency, provider
+  latency, limiter wait); the tool-call log; the patch, its hash and the
+  patch rule; cap hit, status and outcome class; both graders' verdicts
+  (and B0's native submission's); reliability (429s, 503s, other provider
+  failures, turns whose provider latency is over 60 s, limiter waits);
+  resumes; `superseded`/`supersedes`; git revision and timestamps.
+- **Replay.** Every `sandbox.exec` of an attempt is logged with its result.
+  A replay re-runs the attempt with a gateway whose provider fails on any
+  call (so every answer comes from the response cache) and a sandbox that
+  answers from the log, checking each command. Commands a straight-through
+  replay cannot ask for (the snapshot at a pause and the restore after it)
+  are skipped across the log's `resume` line. The recorded grading is
+  reused when the replayed patch is identical. The records must then be
+  equal apart from `campaign_id`, `started_at`, `finished_at`,
+  `timestamp`, `request_id`, `latency_ms`, `seconds`, `elapsed_s`,
+  `cached`, `attempts` (retries), `limiter_wait_s`, `resumes`,
+  `provider_events`, the 429/503/other counts and `git_revision`: the
+  timings, IDs and the provider-side events a replay cannot see. An
+  attempt that ended on the time cap is reported as not replayable (active
+  time is not reproduced).
+
+### Consequences
+
+The replay check needs the persistent response cache and the exec logs on
+the machine that ran the campaign; neither is committed. Its result is
+written to `<stem>_replay.json`.
