@@ -1,5 +1,6 @@
 {
   "_about": "Client-side per-model limits for devagent.llm.ratelimit. Values are the free-tier limits measured on the DevAgent Google project on 2026-12-11 (AI Studio rate-limit page). Budgets cap total requests over an inclusive window of Pacific dates and are enforced by the persistent ledger.",
+  "_w2": "W2 brief, working agreement 6: zero requests to gemini-3.5-flash-lite until W4 (budget 'w2-to-w4-no-evaluation-model', max 0; W4 removes it in its own reviewed change), and at most 450 requests per Pacific day on gemini-3.1-flash-lite (a margin under the measured 500).",
   "default": {
     "requests_per_minute": 15,
     "tokens_per_minute": 250000,
@@ -16,13 +17,19 @@
           "max_requests": 10,
           "start": "2026-12-11",
           "end": "2026-12-18"
+        },
+        {
+          "name": "w2-to-w4-no-evaluation-model",
+          "max_requests": 0,
+          "start": "2026-12-12",
+          "end": "2027-12-31"
         }
       ]
     },
     "gemini-3.1-flash-lite": {
       "requests_per_minute": 15,
       "tokens_per_minute": 250000,
-      "requests_per_day": 500
+      "requests_per_day": 450
     }
   }
 }
