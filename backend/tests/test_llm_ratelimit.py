@@ -138,6 +138,31 @@ class TestWindows:
         assert clock.sleeps == [pytest.approx(59.0)]
         assert rl.usage(DEV_MODEL)["tokens"] == 110
 
+    def test_waited_reports_the_seconds_spent_waiting_per_model(self):
+        clock = FakeClock(DAY)
+        rl = limiter(clock, requests_per_minute=1)
+
+        rl.acquire(DEV_MODEL, 1)
+        rl.acquire(DEV_MODEL, 1)
+
+        assert rl.waited(DEV_MODEL) == pytest.approx(60.0)
+        assert rl.waited(f"models/{DEV_MODEL}") == pytest.approx(60.0)
+        assert rl.waited(EVAL_MODEL) == 0.0
+
+    def test_remaining_today_is_the_tightest_of_the_daily_limit_and_budgets(self):
+        clock = FakeClock(DAY)
+        budget = RequestBudget("b", 5, date(2026, 12, 1), date(2026, 12, 31))
+        rl = limiter(clock, requests_per_day=100, budgets=[budget])
+
+        assert rl.remaining_today(DEV_MODEL) == 5
+        for _ in range(3):
+            rl.acquire(DEV_MODEL, 1)
+        assert rl.remaining_today(DEV_MODEL) == 2
+
+        daily = limiter(FakeClock(DAY), requests_per_day=4)
+        daily.acquire(DEV_MODEL, 1)
+        assert daily.remaining_today(DEV_MODEL) == 3
+
     def test_settling_without_a_count_keeps_the_estimate_and_is_idempotent(self):
         rl = limiter(FakeClock(DAY))
 

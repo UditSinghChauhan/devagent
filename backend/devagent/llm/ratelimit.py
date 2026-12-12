@@ -336,6 +336,29 @@ class RateLimiter:
         record = data["models"].get(model, {}).get("days", {}).get(day.isoformat(), {})
         return {"requests": record.get("requests", 0), "tokens": record.get("tokens", 0)}
 
+    def waited(self, model_name: str) -> float:
+        """Total seconds this limiter has spent waiting for ``model_name``'s windows."""
+        return self.waited_seconds.get(_normalise_model(model_name), 0.0)
+
+    def remaining_today(self, model_name: str) -> Optional[int]:
+        """Requests ``model_name`` may still make today (daily limit and budgets).
+
+        ``None`` means no daily limit or budget applies.
+        """
+        model = _normalise_model(model_name)
+        limits = self.config.for_model(model)
+        day = quota_day(self.clock.now())
+        with self._lock:
+            data = self._read_ledger()
+        room: list[int] = []
+        if limits.requests_per_day is not None:
+            used = _day_record(data, model, day, create=False).get("requests", 0)
+            room.append(limits.requests_per_day - used)
+        for budget in limits.budgets:
+            if budget.covers(day):
+                room.append(budget.max_requests - _sum_requests(data, model, budget))
+        return max(0, min(room)) if room else None
+
     def budget_used(self, model_name: str, budget: RequestBudget) -> int:
         model = _normalise_model(model_name)
         with self._lock:
