@@ -14,6 +14,8 @@ from devagent.swe.patch import (
     extract_patch,
     is_artifact_path,
     is_test_path,
+    restore_tree,
+    snapshot_tree,
     untracked_files,
 )
 from devagent.swe.sandbox import ExecResult
@@ -231,6 +233,50 @@ def test_binary_files_are_diffed_with_binary(repo):
     fresh = apply_check(root, base, result.patch)
     git(fresh, "apply", "p.diff")
     assert (fresh / "pkg/data.bin").read_bytes() == bytes(range(256))
+
+
+def test_snapshot_restores_everything_the_agent_changed_tests_included(repo):
+    root, base = repo
+    (root / "pkg/api.py").write_text("def f():\n    return 2\n", encoding="utf-8")
+    (root / "tests/test_api.py").write_text("def test_f():\n    assert 1\n", encoding="utf-8")
+    (root / "pkg/new.py").write_text("y = 2\n", encoding="utf-8")
+    (root / "pkg/old.py").unlink()
+    (root / "pkg/__pycache__").mkdir()
+    (root / "pkg/__pycache__/api.cpython-310.pyc").write_bytes(b"\x00\x01")
+    (root / "shipped.txt").write_text("in the image\n", encoding="utf-8")
+    sandbox = LocalShellSandbox(root)
+
+    snapshot = snapshot_tree(sandbox, base, root=str(root), preexisting={"shipped.txt"})
+
+    assert set(changed_paths(snapshot)) == {
+        "pkg/api.py",
+        "tests/test_api.py",
+        "pkg/new.py",
+        "pkg/old.py",
+    }
+    fresh = root.parent / "fresh"
+    subprocess.run(["git", "clone", "-q", str(root), str(fresh)], check=True)
+    restore_tree(LocalShellSandbox(fresh), snapshot, root=str(fresh))
+    assert (fresh / "pkg/api.py").read_text() == "def f():\n    return 2\n"
+    assert (fresh / "tests/test_api.py").read_text() == "def test_f():\n    assert 1\n"
+    assert (fresh / "pkg/new.py").exists() and not (fresh / "pkg/old.py").exists()
+
+
+def test_an_unchanged_tree_snapshots_to_nothing_and_restores_as_a_no_op(repo):
+    root, base = repo
+    sandbox = LocalShellSandbox(root)
+    assert snapshot_tree(sandbox, base, root=str(root)) == ""
+    before = len(sandbox.calls)
+    restore_tree(sandbox, "", root=str(root))
+    assert len(sandbox.calls) == before
+
+
+def test_a_snapshot_that_does_not_apply_raises(repo):
+    root, base = repo
+    (root / "pkg/api.py").write_text("changed\n", encoding="utf-8")
+    snapshot = snapshot_tree(LocalShellSandbox(root), base, root=str(root))
+    with pytest.raises(PatchExtractionError, match="restore"):
+        restore_tree(LocalShellSandbox(root), snapshot, root=str(root))  # already applied
 
 
 def test_changed_paths_lists_both_sides_once():

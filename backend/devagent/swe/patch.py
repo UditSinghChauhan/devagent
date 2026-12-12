@@ -48,6 +48,8 @@ __all__ = [
     "extract_patch",
     "is_artifact_path",
     "is_test_path",
+    "restore_tree",
+    "snapshot_tree",
     "untracked_files",
 ]
 
@@ -228,3 +230,43 @@ def _diff(sandbox: _Exec, base_commit: str, paths: list[str], *, root: str, time
             f"could not build the patch (exit {diff.exit_code}): {diff.stderr.strip()[-300:]}"
         )
     return diff.stdout
+
+
+def snapshot_tree(
+    sandbox: _Exec,
+    base_commit: str,
+    *,
+    root: str = WORKDIR,
+    preexisting: AbstractSet[str] = frozenset(),
+    timeout: float = 300,
+) -> str:
+    """Everything the agent changed so far, test files included, as one diff.
+
+    Not a submission: this is the checkpoint a paused attempt resumes from in
+    a fresh container (:func:`restore_tree`). Artifacts and files untracked at
+    container start are left out, as in :func:`extract_patch`.
+    """
+    changed = _changed(sandbox, base_commit, root=root, timeout=timeout)
+    paths = [n for n in changed if n not in preexisting and not is_artifact_path(n)]
+    if not paths:
+        return ""
+    return _diff(sandbox, base_commit, paths, root=root, timeout=timeout)
+
+
+def restore_tree(
+    sandbox: _Exec, snapshot: str, *, root: str = WORKDIR, timeout: float = 300
+) -> None:
+    """Apply a :func:`snapshot_tree` diff to a fresh checkout of the base commit."""
+    if not snapshot.strip():
+        return
+    result = sandbox.exec(
+        f"cd {shlex.quote(root)}\ngit apply --binary --whitespace=nowarn -\n",
+        timeout=timeout,
+        activate=False,
+        stdin=snapshot.encode("utf-8"),
+    )
+    if not result.ok:
+        raise PatchExtractionError(
+            f"could not restore the snapshot (exit {result.exit_code}): "
+            f"{result.stderr.strip()[-300:]}"
+        )
