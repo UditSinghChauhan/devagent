@@ -31,6 +31,7 @@ from devagent.llm.errors import (
     ProviderTimeoutError,
     QuotaExhausted,
     RateLimitError,
+    ServerQuotaExhausted,
     TransientProviderError,
 )
 from devagent.llm.gateway import LLMGateway, RecordSink
@@ -85,6 +86,7 @@ __all__ = [
     "ProviderError",
     "TransientProviderError",
     "RateLimitError",
+    "ServerQuotaExhausted",
     "ProviderOverloadedError",
     "ProviderTimeoutError",
     "ProviderConnectionError",

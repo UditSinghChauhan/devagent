@@ -448,6 +448,47 @@ class TestErrorMapping:
 
         assert excinfo.value.retry_after_seconds is None
 
+    @staticmethod
+    def _quota_429(quota_id: str) -> httpx.Response:
+        error = {
+            "code": 429,
+            "message": "quota exceeded",
+            "status": "RESOURCE_EXHAUSTED",
+            "details": [
+                {
+                    "@type": "type.googleapis.com/google.rpc.QuotaFailure",
+                    "violations": [{"quotaId": quota_id}],
+                },
+                {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "40s"},
+            ],
+        }
+        return httpx.Response(429, json={"error": error})
+
+    def test_a_per_day_quota_429_is_server_quota_exhausted_and_not_retried(self):
+        from devagent.llm.errors import ServerQuotaExhausted
+
+        adapter, _ = provider(self._quota_429("GenerateRequestsPerDayPerProjectPerModel-FreeTier"))
+
+        with pytest.raises(ServerQuotaExhausted) as excinfo:
+            adapter.complete(request())
+
+        assert excinfo.value.retryable is False
+        assert excinfo.value.allows_fallback is False
+        assert isinstance(excinfo.value, InfrastructureError)
+
+    def test_a_per_minute_quota_429_stays_a_retryable_rate_limit(self):
+        from devagent.llm.errors import ServerQuotaExhausted
+
+        adapter, _ = provider(
+            self._quota_429("GenerateRequestsPerMinutePerProjectPerModel-FreeTier")
+        )
+
+        with pytest.raises(RateLimitError) as excinfo:
+            adapter.complete(request())
+
+        assert not isinstance(excinfo.value, ServerQuotaExhausted)
+        assert excinfo.value.retryable is True
+
     def test_non_json_error_body_still_maps_by_status(self):
         adapter, _ = provider(httpx.Response(502, text="<html>bad gateway</html>"))
 

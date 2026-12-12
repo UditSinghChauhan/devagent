@@ -37,6 +37,7 @@ __all__ = [
     "ProviderError",
     "TransientProviderError",
     "RateLimitError",
+    "ServerQuotaExhausted",
     "ProviderOverloadedError",
     "ProviderTimeoutError",
     "ProviderConnectionError",
@@ -151,6 +152,20 @@ class TransientProviderError(ProviderError):
 
 class RateLimitError(ProviderError):
     """The provider is throttling. Honours ``retry_after_seconds`` when given."""
+
+
+class ServerQuotaExhausted(RateLimitError):
+    """The provider's own daily quota is spent (a 429 naming a per-day quota).
+
+    Unlike a per-minute 429, retrying within the day cannot help, so it is not
+    retried and never falls over to another model. It is still an
+    :class:`InfrastructureError`: an attempt it interrupts is re-run, never
+    scored. The local ledger normally stops calls first (:class:`QuotaExhausted`);
+    this is the case where the provider's count and ours disagree.
+    """
+
+    retryable = False
+    allows_fallback = False
 
 
 class ProviderOverloadedError(ProviderError):
