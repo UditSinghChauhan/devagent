@@ -182,6 +182,15 @@ def condition_summary(records: Iterable[Record]) -> dict[str, Any]:
     resolved_submitted = sum(resolved(r) for r in submitted)
     tokens = [r["usage"]["input_tokens"] + r["usage"]["output_tokens"] for r in rows]
     calls = [r["usage"]["calls"] for r in rows]
+    seconds = [r["elapsed_s"] for r in rows if r.get("elapsed_s") is not None]
+
+    def spread(values: Sequence[float]) -> dict[str, Optional[float]]:
+        return {
+            "mean": _mean(values),
+            "median": _median(values),
+            "max": max(values) if values else None,
+        }
+
     return {
         "attempts": n,
         "outcomes": {o: len(v) for o, v in by_outcome.items()},
@@ -196,13 +205,15 @@ def condition_summary(records: Iterable[Record]) -> dict[str, Any]:
             "resolved": sum(resolved(r) for r in no_decision),
             "caps": dict(Counter(r.get("cap_hit") or r["status"] for r in no_decision)),
         },
-        "tokens_per_attempt": {"mean": _mean(tokens), "median": _median(tokens)},
-        "calls_per_attempt": {"mean": _mean(calls), "median": _median(calls)},
+        "tokens_per_attempt": spread(tokens),
+        "calls_per_attempt": spread(calls),
+        "active_seconds_per_attempt": spread(seconds),
         "tokens_per_resolved": rate(sum(tokens), resolved_all),
         "calls_per_resolved": rate(sum(calls), resolved_all),
         "patch_apply_failures": sum(
             1 for r in rows if r["grading"]["ours"].get("patch_applied") is False
         ),
+        "graders_agree": sum(1 for r in rows if r["grading"].get("agree", True)),
         "reliability": reliability_counts(records),
     }
 

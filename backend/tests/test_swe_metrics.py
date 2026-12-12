@@ -156,16 +156,26 @@ def test_rates_without_a_denominator_are_none_not_zero():
 
 def test_tokens_and_calls_per_attempt_and_per_resolved():
     rows = [
-        record("a", "submitted", True, tokens=(100, 20), calls=4),
-        record("b", "submitted", False, tokens=(300, 60), calls=8),
+        record("a", "submitted", True, tokens=(100, 20), calls=4, elapsed_s=30.0),
+        record("b", "submitted", False, tokens=(300, 60), calls=8, elapsed_s=90.0),
+        record("c", "abstained", False, tokens=(10, 2), calls=1, elapsed_s=6.0),
     ]
 
     summary = condition_summary(rows)
 
-    assert summary["tokens_per_attempt"] == {"mean": 240.0, "median": 240.0}
-    assert summary["calls_per_attempt"] == {"mean": 6.0, "median": 6.0}
-    assert summary["tokens_per_resolved"] == 480.0  # all tokens spent / 1 resolved
-    assert summary["calls_per_resolved"] == 12.0
+    assert summary["tokens_per_attempt"] == {"mean": 164.0, "median": 120, "max": 360}
+    assert summary["calls_per_attempt"] == {"mean": 13 / 3, "median": 4, "max": 8}
+    assert summary["active_seconds_per_attempt"] == {"mean": 42.0, "median": 30.0, "max": 90.0}
+    assert summary["tokens_per_resolved"] == 492.0  # all tokens spent / 1 resolved
+    assert summary["calls_per_resolved"] == 13.0
+
+
+def test_grader_agreement_is_counted():
+    rows = [record("a", "submitted", True), record("b", "submitted", False)]
+    rows[0]["grading"]["agree"] = True
+    rows[1]["grading"]["agree"] = False
+
+    assert condition_summary(rows)["graders_agree"] == 1
 
 
 def test_reliability_counts_sum_over_records():
