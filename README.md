@@ -25,9 +25,9 @@ frozen-corpus protocol, one fixed retrieval policy under an explicit
 **experimental retrieval scope**, and a controlled pilot experiment that runs
 that ablation against a real provider and writes machine-readable evidence.
 
-The pilot's numbers are **preliminary**: one seed, one model, thirty held-out
-items, descriptive statistics only. No significance testing has been performed
-and none should be inferred.
+The pilot's numbers are **preliminary**: one seed, one model, 24 held-out items
+(pilot-02), descriptive statistics only. No significance testing has been
+performed and none should be inferred.
 
 | Component | Status |
 |---|---|
@@ -63,7 +63,7 @@ and none should be inferred.
 | Retrieval scopes S0 / S1 / S2 / S3 | Implemented |
 | Memory-context injection outside the agent | Implemented |
 | Per-item outcome records (harmful / rescued) | Implemented |
-| Pilot task manifest (30 held-out items) | Implemented |
+| Pilot-01 task manifest (30 held-out items) | Implemented |
 | Hard preconditions (MiniLM, frozen store, held-out) | Implemented |
 | Experiment runner + JSONL result records | Implemented |
 | Condition matrix + descriptive metrics | Implemented |
@@ -1041,8 +1041,8 @@ the run.
 
 Milestone 6 runs the ablation the platform was built for, at pilot scale, and
 writes the evidence in a form a paper can be checked against. **These are
-preliminary results**: one seed, one model, one fixed item order, thirty
-held-out items, descriptive statistics only.
+preliminary results**: one seed, one model, one fixed item order, 24 held-out
+items in pilot-02, descriptive statistics only.
 
 ### What the pilot compares
 
@@ -1337,10 +1337,10 @@ neither the item order nor what any item sees is affected.
   outcome-blind, but also means a screened task set can still turn out easy for
   a given model. If that happens the answer is another round of the protocol
   with a higher bar, never a re-selection of these items.
-- **Preliminary, and small.** Thirty held-out items, one seed, one model, one
-  prompt version. Differences between conditions at this scale are compatible
-  with noise; the pilot exists to show the apparatus produces real, auditable
-  measurements, not to answer the research question.
+- **Preliminary, and small.** 24 held-out items in pilot-02, one seed, one
+  model, one prompt version. Differences between conditions at this scale are
+  compatible with noise; the pilot exists to show the apparatus produces real,
+  auditable measurements, not to answer the research question.
 - **Two roles, not three.** There is no Test Generator agent, so cross-role
   memory means code-generator and debugger episodes only. The episode schema and
   retrieval already distinguish the third role.
