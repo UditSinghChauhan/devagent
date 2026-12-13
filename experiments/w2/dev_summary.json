@@ -1,0 +1,136 @@
+{
+  "heading": "Development results: not the evaluation",
+  "campaign": "w2-dev",
+  "model": "gemini-3.1-flash-lite",
+  "tasks": [
+    "astronomy-commons__lsdb-1349",
+    "macbre__sql-metadata-625_interface",
+    "ultraplot__ultraplot-696",
+    "schemathesis__schemathesis-3778",
+    "pyinfra-dev__pyinfra-1679_interface",
+    "itsdnns__docsight-437",
+    "celestoai__smolvm-172",
+    "cs-si__eodag-2176"
+  ],
+  "held_back": [
+    "koxudaxi__datamodel-code-generator-3071"
+  ],
+  "records": 19,
+  "conditions": {
+    "B0": {
+      "attempts": 8,
+      "outcomes": {
+        "submitted": 3,
+        "abstained": 0,
+        "no_decision": 5
+      },
+      "resolved": 0,
+      "resolved_rate": 0.0,
+      "resolved_rate_ci95": [
+        0.0,
+        0.32440756488388023
+      ],
+      "submission_rate": 0.375,
+      "precision": 0.0,
+      "false_fix_rate": 1.0,
+      "no_decision": {
+        "attempts": 5,
+        "resolved": 0,
+        "caps": {
+          "calls": 3,
+          "tokens": 2
+        }
+      },
+      "tokens_per_attempt": {
+        "mean": 956755.375,
+        "median": 993686.5,
+        "max": 1524472
+      },
+      "calls_per_attempt": {
+        "mean": 50.0,
+        "median": 55.0,
+        "max": 60
+      },
+      "active_seconds_per_attempt": {
+        "mean": 196.05875,
+        "median": 181.8355,
+        "max": 347.219
+      },
+      "tokens_per_resolved": null,
+      "calls_per_resolved": null,
+      "patch_apply_failures": 0,
+      "graders_agree": 8,
+      "reliability": {
+        "http_429": 0,
+        "http_503": 1,
+        "other_provider_errors": 12,
+        "slow_turns": 0,
+        "resumes": 0,
+        "infrastructure_endings": 3
+      }
+    },
+    "B1": {
+      "attempts": 8,
+      "outcomes": {
+        "submitted": 5,
+        "abstained": 0,
+        "no_decision": 3
+      },
+      "resolved": 0,
+      "resolved_rate": 0.0,
+      "resolved_rate_ci95": [
+        0.0,
+        0.32440756488388023
+      ],
+      "submission_rate": 0.625,
+      "precision": 0.0,
+      "false_fix_rate": 1.0,
+      "no_decision": {
+        "attempts": 3,
+        "resolved": 0,
+        "caps": {
+          "tokens": 2,
+          "calls": 1
+        }
+      },
+      "tokens_per_attempt": {
+        "mean": 1048673.75,
+        "median": 1080180.5,
+        "max": 1529953
+      },
+      "calls_per_attempt": {
+        "mean": 47.75,
+        "median": 48.0,
+        "max": 60
+      },
+      "active_seconds_per_attempt": {
+        "mean": 126.192125,
+        "median": 104.42750000000001,
+        "max": 270.119
+      },
+      "tokens_per_resolved": null,
+      "calls_per_resolved": null,
+      "patch_apply_failures": 0,
+      "graders_agree": 8,
+      "reliability": {
+        "http_429": 0,
+        "http_503": 1,
+        "other_provider_errors": 0,
+        "slow_turns": 0,
+        "resumes": 0
+      }
+    }
+  },
+  "paired_b1_vs_b0": {
+    "tasks": 8,
+    "only_first_resolved": 0,
+    "only_second_resolved": 0,
+    "mcnemar_p": null,
+    "tokens_wilcoxon": {
+      "n": 8,
+      "w_plus": 21.0,
+      "w_minus": 15.0,
+      "p": 0.7421875
+    }
+  }
+}

@@ -1,0 +1,120 @@
+{
+  "heading": "Development results: not the evaluation",
+  "campaign": "w2-smoke",
+  "model": "gemini-3.1-flash-lite",
+  "tasks": [
+    "huggingface__huggingface_hub-4056"
+  ],
+  "held_back": [],
+  "records": 2,
+  "conditions": {
+    "B0": {
+      "attempts": 1,
+      "outcomes": {
+        "submitted": 1,
+        "abstained": 0,
+        "no_decision": 0
+      },
+      "resolved": 0,
+      "resolved_rate": 0.0,
+      "resolved_rate_ci95": [
+        0.0,
+        0.7934506856227626
+      ],
+      "submission_rate": 1.0,
+      "precision": 0.0,
+      "false_fix_rate": 1.0,
+      "no_decision": {
+        "attempts": 0,
+        "resolved": 0,
+        "caps": {}
+      },
+      "tokens_per_attempt": {
+        "mean": 191763.0,
+        "median": 191763,
+        "max": 191763
+      },
+      "calls_per_attempt": {
+        "mean": 25.0,
+        "median": 25,
+        "max": 25
+      },
+      "active_seconds_per_attempt": {
+        "mean": 55.852,
+        "median": 55.852,
+        "max": 55.852
+      },
+      "tokens_per_resolved": null,
+      "calls_per_resolved": null,
+      "patch_apply_failures": 0,
+      "graders_agree": 1,
+      "reliability": {
+        "http_429": 0,
+        "http_503": 0,
+        "other_provider_errors": 0,
+        "slow_turns": 0,
+        "resumes": 0
+      }
+    },
+    "B1": {
+      "attempts": 1,
+      "outcomes": {
+        "submitted": 1,
+        "abstained": 0,
+        "no_decision": 0
+      },
+      "resolved": 0,
+      "resolved_rate": 0.0,
+      "resolved_rate_ci95": [
+        0.0,
+        0.7934506856227626
+      ],
+      "submission_rate": 1.0,
+      "precision": 0.0,
+      "false_fix_rate": 1.0,
+      "no_decision": {
+        "attempts": 0,
+        "resolved": 0,
+        "caps": {}
+      },
+      "tokens_per_attempt": {
+        "mean": 116363.0,
+        "median": 116363,
+        "max": 116363
+      },
+      "calls_per_attempt": {
+        "mean": 13.0,
+        "median": 13,
+        "max": 13
+      },
+      "active_seconds_per_attempt": {
+        "mean": 26.588,
+        "median": 26.588,
+        "max": 26.588
+      },
+      "tokens_per_resolved": null,
+      "calls_per_resolved": null,
+      "patch_apply_failures": 0,
+      "graders_agree": 1,
+      "reliability": {
+        "http_429": 0,
+        "http_503": 0,
+        "other_provider_errors": 0,
+        "slow_turns": 0,
+        "resumes": 0
+      }
+    }
+  },
+  "paired_b1_vs_b0": {
+    "tasks": 1,
+    "only_first_resolved": 0,
+    "only_second_resolved": 0,
+    "mcnemar_p": null,
+    "tokens_wilcoxon": {
+      "n": 1,
+      "w_plus": 0,
+      "w_minus": 1.0,
+      "p": 1.0
+    }
+  }
+}

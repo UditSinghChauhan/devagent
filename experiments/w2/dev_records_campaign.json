@@ -1,0 +1,57 @@
+{
+  "schema": "devagent.swe.run_record/v1",
+  "campaign_id": "w2-dev",
+  "created_at": "2026-12-12T17:59:58+00:00",
+  "mode": "dev",
+  "seed": 0,
+  "model": "gemini-3.1-flash-lite",
+  "temperature": "provider default",
+  "conditions": [
+    "B0",
+    "B1"
+  ],
+  "tasks": [
+    "astronomy-commons__lsdb-1349",
+    "macbre__sql-metadata-625_interface",
+    "ultraplot__ultraplot-696",
+    "schemathesis__schemathesis-3778",
+    "pyinfra-dev__pyinfra-1679_interface",
+    "itsdnns__docsight-437",
+    "celestoai__smolvm-172",
+    "cs-si__eodag-2176"
+  ],
+  "held_back": [
+    "koxudaxi__datamodel-code-generator-3071"
+  ],
+  "caps": {
+    "calls": 60,
+    "tokens": 1500000,
+    "wall_time_s": 1800.0
+  },
+  "prompts": {
+    "B1": {
+      "swe_b1.system@v2": "f7a93a747fb95c5a",
+      "swe.task@v2": "064d04b105714ad3"
+    },
+    "B0": {
+      "mini_swe_agent": "2.4.6",
+      "config": "94a094bb5925bd56"
+    }
+  },
+  "interface_shown": false,
+  "patch_rule": "w2-v2",
+  "dataset": {
+    "name": "nebius/SWE-rebench-leaderboard",
+    "revision": "34d5a58864acf91613740a09ec5d205228dcfa39",
+    "hub_main_sha": "34d5a58864acf91613740a09ec5d205228dcfa39"
+  },
+  "official_harness": {
+    "repo": "github.com/SWE-rebench/SWE-bench-fork",
+    "commit": "e4907b7a90eafaa1f0a6428fd04fe31cdd8b4284"
+  },
+  "git_revision_at_start": {
+    "commit": "f669263ea5bc88cb5a8398c768513babd6eb15de",
+    "dirty": false
+  },
+  "min_calls_remaining": 60
+}
