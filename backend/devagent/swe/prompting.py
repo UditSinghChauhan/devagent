@@ -244,8 +244,11 @@ def build_task_prompt(
     *,
     system: PromptTemplate = SWE_B1_SYSTEM_V2,
     template: PromptTemplate = SWE_TASK_V2,
+    patch_rule: str = PATCH_RULE_VERSION,
 ) -> TaskPrompt:
     """Render the task input for ``task``.
+
+    ``patch_rule`` is the attempt's T2 rule version; it is recorded, not shown.
 
     Raises:
         TypeError: ``task`` is not a :class:`SweTaskPublic`. A
@@ -267,5 +270,5 @@ def build_task_prompt(
         task_fingerprint=template.fingerprint,
         interface_shown=INTERFACE_SHOWN,
         interface_rule=INTERFACE_RULE,
-        patch_rule_version=PATCH_RULE_VERSION,
+        patch_rule_version=patch_rule,
     )

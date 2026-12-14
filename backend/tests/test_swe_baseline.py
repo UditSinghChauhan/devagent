@@ -383,6 +383,32 @@ def test_quota_pauses_the_attempt_and_it_resumes_in_a_fresh_container(
     assert resumed.quota_limit is None
 
 
+def test_an_attempt_keeps_its_patch_rule_in_its_prompt_record_and_across_a_resume(
+    make_settings, public_task, repo
+):
+    # A W2 checkpoint carries "w2-v2"; stamping the current rule into its
+    # prompt record would refuse the resume and break the replay comparison.
+    quota = QuotaExhausted(
+        "daily limit", model_name=MODEL, limit="requests_per_day", used=450, allowed=450
+    )
+    paused, _ = attempt(
+        public_task, repo, gateway_for(make_settings, [step(EDIT), quota]), patch_rule="w2-v2"
+    )
+    assert paused.patch_rule == "w2-v2"
+    assert paused.prompt["patch_rule_version"] == "w2-v2"
+
+    git(repo[0], "checkout", "-q", "--", ".")  # a fresh container
+    resumed, _ = attempt(
+        public_task,
+        repo,
+        gateway_for(make_settings, [step(SUBMIT)]),
+        state=AttemptState.model_validate_json(paused.model_dump_json()),
+    )
+    assert resumed.status == "submitted"
+    assert resumed.patch_rule == resumed.patch_info["rule_version"] == "w2-v2"
+    assert resumed.prompt["patch_rule_version"] == "w2-v2"
+
+
 def test_provider_failures_after_retries_are_infrastructure(make_settings, public_task, repo):
     failures = [TransientProviderError("503", status_code=503)] * 10
     gateway = gateway_for(make_settings, [step(VIEW)] + failures)

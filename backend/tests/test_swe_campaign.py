@@ -541,6 +541,8 @@ def test_a_record_made_under_an_earlier_patch_rule_replays_under_that_rule(world
     records = world.records()
     assert {r["patch_rule"] for r in records} == {"w2-v2"}
     assert {r["patch"]["info"]["rule_version"] for r in records} == {"w2-v2"}
+    b1 = [r for r in records if r["condition"] == "B1"]
+    assert b1 and {r["prompts"]["task"]["patch_rule_version"] for r in b1} == {"w2-v2"}
 
     world.runners = {
         "B0": partial(run_b0, root=str(world.root)),

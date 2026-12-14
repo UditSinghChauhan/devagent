@@ -315,7 +315,7 @@ def run_b1(
     """
     if gateway.has_fallback:
         raise ValueError("B1 runs on one model; build the gateway with fallback=None")
-    prompt = build_task_prompt(task)
+    prompt = build_task_prompt(task, patch_rule=patch_rule if state is None else state.patch_rule)
     if state is None:
         state = new_state(task, prompt, model_name=model_name, caps=caps, patch_rule=patch_rule)
         state.preexisting = sorted(untracked_files(sandbox, root=root))
