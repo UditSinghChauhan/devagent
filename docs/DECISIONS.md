@@ -2479,9 +2479,15 @@ enforce the pin.
   `open_dataset_copy` refuses a missing copy, a copy of another dataset or
   revision, or one whose bytes changed.
 - Campaigns and the W4 validation load tasks from that copy. The official
-  SWE-rebench fork reads it as a local `.jsonl` (its `--dataset_name` accepts
-  one) with `HF_HUB_OFFLINE=1` and `HF_DATASETS_OFFLINE=1`, so grading needs
-  no network. The run header, every run record and each official verdict
+  SWE-rebench fork is given the task's one row of it as a local `.jsonl`
+  (its `--dataset_name` accepts one), with `HF_HUB_OFFLINE=1` and
+  `HF_DATASETS_OFFLINE=1`, so grading needs no network. One row, because
+  the dataset lists every task twice (its month and `test`: 1,720 rows,
+  860 instances) and the fork ignores the split for a local file: given the
+  whole copy, it would evaluate the instance twice under one run ID.
+  `write_instance_dataset` refuses an unknown instance or rows that differ.
+  The fork's own loader, run with the network namespace removed, reads
+  exactly that row. The run header, every run record and each official verdict
   carry the revision and the copy's sha256. The run's fixed configuration
   includes them, so a resume on another copy is refused. An eval manifest
   pinned to another revision is refused.
