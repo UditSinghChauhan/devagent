@@ -72,6 +72,7 @@ from devagent.swe.baseline import (  # noqa: E402
     limiter_waited,
 )
 from devagent.swe.patch import (  # noqa: E402
+    PATCH_RULE_VERSION,
     PatchExtractionError,
     extract_patch,
     restore_tree,
@@ -129,6 +130,8 @@ class B0State(BaseModel):
     mini_swe_agent_version: str = MINI_SWE_AGENT_VERSION
     config_fingerprint: str
     caps: Caps
+    #: The T2 rule version the attempt's patch is extracted under.
+    patch_rule: str = PATCH_RULE_VERSION
     temperature: str = TEMPERATURE_SETTING
     status: Status = "running"
     cap_hit: Optional[Literal["calls", "tokens", "wall_time"]] = None
@@ -449,11 +452,13 @@ def run_b0(
     caps: Optional[Caps] = None,
     checkpoint: Callable[[B0State], None] = lambda state: None,
     root: str = WORKDIR,
+    patch_rule: str = PATCH_RULE_VERSION,
 ) -> B0State:
     """Run (or resume) one B0 attempt in ``sandbox``, a freshly started container.
 
     ``task`` is the public half only: mini-swe-agent sees ``problem_statement``,
-    as its SWE-bench runner gives it.
+    as its SWE-bench runner gives it. ``patch_rule`` applies to a new attempt;
+    a resumed one keeps its own.
     """
     if type(task) is not SweTaskPublic:
         raise TypeError(f"run_b0 takes SweTaskPublic only, not {type(task).__name__}")
@@ -468,6 +473,7 @@ def run_b0(
             model_name=model_name,
             config_fingerprint=fingerprint,
             caps=caps or Caps(),
+            patch_rule=patch_rule,
         )
         state.preexisting = sorted(untracked_files(sandbox, root=root))
         resume_messages = None
@@ -585,7 +591,9 @@ def run_b0(
     else:
         return _stop(state, "error", f"unexpected mini-swe-agent exit {exit_status!r}", checkpoint)
     try:
-        patch = extract_patch(sandbox, task.base_commit, root=root, preexisting=preexisting)
+        patch = extract_patch(
+            sandbox, task.base_commit, root=root, preexisting=preexisting, rule=state.patch_rule
+        )
     except PatchExtractionError as error:
         state.infrastructure_reason = "harness"
         return _stop(state, "infrastructure", f"patch extraction failed: {error}", checkpoint)

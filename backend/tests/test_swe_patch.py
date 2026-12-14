@@ -188,6 +188,60 @@ def test_artifact_paths(path, artifact):
     assert is_artifact_path(path) is artifact
 
 
+@pytest.mark.parametrize(
+    "path,v2,v3",
+    [
+        ("pkg/api.py.orig", False, True),
+        ("pkg/api.py.rej", False, True),
+        ("setup.cfg.bak", False, True),
+        ("NOTES.ORIG", False, True),
+        ("pkg/original.py", False, False),
+        ("pkg/rejects.py", False, False),
+        ("pkg/backup/api.py", False, False),
+        ("pkg/__pycache__/a.pyc", True, True),
+    ],
+)
+def test_leftover_files_are_artifacts_from_w2_v3_on(path, v2, v3):
+    assert PATCH_RULE_VERSION == "w2-v3"
+    assert is_artifact_path(path, "w2-v2") is v2
+    assert is_artifact_path(path, "w2-v3") is v3
+    assert is_artifact_path(path) is v3
+
+
+def test_an_unknown_rule_version_is_refused_before_any_command(repo):
+    root, base = repo
+    box = _Failing([])  # any command would fail the test
+    with pytest.raises(ValueError, match="unknown patch rule"):
+        extract_patch(box, base, root=str(root), rule="w9-v9")
+    with pytest.raises(ValueError, match="unknown patch rule"):
+        is_artifact_path("a.orig", "w9-v9")
+
+
+def test_leftovers_are_ignored_under_w2_v3_and_kept_under_w2_v2(repo):
+    root, base = repo
+    (root / "pkg/api.py").write_text("def f():\n    return 5\n", encoding="utf-8")
+    (root / "pkg/api.py.orig").write_text("def f():\n    return 1\n", encoding="utf-8")
+    (root / "pkg/api.py.rej").write_text("@@ hunk @@\n", encoding="utf-8")
+    (root / "setup.cfg.bak").write_text("[x]\n", encoding="utf-8")
+    box = LocalShellSandbox(root)
+
+    v3 = extract_patch(box, base, root=str(root))
+    v2 = extract_patch(box, base, root=str(root), rule="w2-v2")
+
+    assert v3.files == ("pkg/api.py",) and v3.rule_version == "w2-v3"
+    assert set(v3.ignored) == {"pkg/api.py.orig", "pkg/api.py.rej", "setup.cfg.bak"}
+    assert ".orig" not in v3.patch and v3.describe()["rule_version"] == "w2-v3"
+    assert set(v2.files) == {"pkg/api.py", "pkg/api.py.orig", "pkg/api.py.rej", "setup.cfg.bak"}
+    assert v2.rule_version == "w2-v2"
+
+
+def test_a_snapshot_keeps_leftover_files_for_the_resumed_agent(repo):
+    root, base = repo
+    (root / "pkg/api.py.orig").write_text("kept\n", encoding="utf-8")
+    snapshot = snapshot_tree(LocalShellSandbox(root), base, root=str(root))
+    assert "pkg/api.py.orig" in snapshot
+
+
 def test_test_run_artifacts_are_ignored_even_without_a_gitignore(repo):
     root, base = repo
     (root / "pkg/__pycache__").mkdir()

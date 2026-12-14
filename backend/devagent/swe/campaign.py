@@ -56,7 +56,6 @@ from devagent.swe.baseline_b0 import B0State, run_b0
 from devagent.swe.grading import Grader, GradingDisagreement, grade_attempt
 from devagent.swe.manifest import draw_order, pools_from_manifest
 from devagent.swe.metrics import outcome_class
-from devagent.swe.patch import PATCH_RULE_VERSION
 from devagent.swe.sandbox import ExecResult, SandboxError
 from devagent.swe.tasks import SweTask
 from devagent.utils.hashing import content_hash
@@ -429,7 +428,7 @@ def build_record(
         },
         "prompts": _prompt_fingerprints(condition, state),
         "interface_shown": False,
-        "patch_rule": PATCH_RULE_VERSION,
+        "patch_rule": state.patch_rule,
         "caps": state.caps.model_dump(),
         "status": state.status,
         "outcome": outcome_class(state.status),
@@ -790,6 +789,8 @@ def replay_record(
         model_name=original["model"]["id"],
         state=None,
         caps=Caps(**original["caps"]),
+        # The rule the record was extracted under, so its patch replays unchanged.
+        patch_rule=original["patch_rule"],
     )
     patch_sha = content_hash(state.patch) if state.patch is not None else None
     grading = original["grading"] if patch_sha == original["patch"]["sha256"] else None

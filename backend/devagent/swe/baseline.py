@@ -42,6 +42,7 @@ from devagent.llm.errors import (
 from devagent.llm.gateway import LLMGateway
 from devagent.schemas import ConversationTurn, LLMResponse, ToolResult
 from devagent.swe.patch import (
+    PATCH_RULE_VERSION,
     PatchExtraction,
     PatchExtractionError,
     extract_patch,
@@ -192,6 +193,8 @@ class AttemptState(BaseModel):
     prompt: dict[str, Any]
     no_tool_prompt: dict[str, Any]
     caps: Caps
+    #: The T2 rule version the attempt's patch is extracted under.
+    patch_rule: str = PATCH_RULE_VERSION
     temperature: str = TEMPERATURE_SETTING
     status: Status = "running"
     cap_hit: Optional[Cap] = None
@@ -235,9 +238,15 @@ class AttemptState(BaseModel):
 
 
 def new_state(
-    task: SweTaskPublic, prompt: TaskPrompt, *, model_name: str, caps: Optional[Caps] = None
+    task: SweTaskPublic,
+    prompt: TaskPrompt,
+    *,
+    model_name: str,
+    caps: Optional[Caps] = None,
+    patch_rule: str = PATCH_RULE_VERSION,
 ) -> AttemptState:
     return AttemptState(
+        patch_rule=patch_rule,
         instance_id=task.instance_id,
         base_commit=task.base_commit,
         model_name=model_name,
@@ -293,11 +302,13 @@ def run_b1(
     checkpoint: Callable[[AttemptState], None] = lambda state: None,
     root: str = WORKDIR,
     clock: Callable[[], float] = time.monotonic,
+    patch_rule: str = PATCH_RULE_VERSION,
 ) -> AttemptState:
     """Run (or resume) one B1 attempt in ``sandbox``, a freshly started container.
 
     ``state`` is the last checkpoint of a paused or interrupted attempt; omit
     it to start a new one. A finished state is returned unchanged.
+    ``patch_rule`` applies to a new attempt; a resumed one keeps its own.
 
     The gateway must have no fallback provider: a fallback would silently
     change the model under test.
@@ -306,7 +317,7 @@ def run_b1(
         raise ValueError("B1 runs on one model; build the gateway with fallback=None")
     prompt = build_task_prompt(task)
     if state is None:
-        state = new_state(task, prompt, model_name=model_name, caps=caps)
+        state = new_state(task, prompt, model_name=model_name, caps=caps, patch_rule=patch_rule)
         state.preexisting = sorted(untracked_files(sandbox, root=root))
     else:
         if state.instance_id != task.instance_id or state.model_name != model_name:
@@ -322,7 +333,12 @@ def run_b1(
         state.infrastructure_reason = None
 
     toolbox = ToolBox(
-        sandbox, task.base_commit, root=root, preexisting=frozenset(state.preexisting), clock=clock
+        sandbox,
+        task.base_commit,
+        root=root,
+        preexisting=frozenset(state.preexisting),
+        clock=clock,
+        patch_rule=state.patch_rule,
     )
     specs = toolbox.specs()
 
@@ -491,7 +507,11 @@ def _finish_with_diff(
     """End at a cap: the current diff is still extracted and graded."""
     try:
         patch = extract_patch(
-            toolbox.sandbox, toolbox.base_commit, root=toolbox.root, preexisting=toolbox.preexisting
+            toolbox.sandbox,
+            toolbox.base_commit,
+            root=toolbox.root,
+            preexisting=toolbox.preexisting,
+            rule=toolbox.patch_rule,
         )
     except PatchExtractionError as error:
         return _harness_failure(state, f"patch extraction failed at the cap: {error}", checkpoint)

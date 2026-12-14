@@ -39,7 +39,7 @@ from typing import AbstractSet, Any, Callable, Literal, Optional, Union
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from devagent.schemas import ToolSpec
-from devagent.swe.patch import PatchExtraction, extract_patch
+from devagent.swe.patch import PATCH_RULE_VERSION, PatchExtraction, extract_patch
 from devagent.swe.sandbox import WORKDIR, ExecResult
 
 __all__ = [
@@ -296,13 +296,18 @@ class ToolBox:
         root: str = WORKDIR,
         preexisting: AbstractSet[str] = frozenset(),
         clock: Callable[[], float] = time.monotonic,
+        patch_rule: str = PATCH_RULE_VERSION,
     ):
-        """``preexisting``: :func:`~devagent.swe.patch.untracked_files` at container start."""
+        """``preexisting``: :func:`~devagent.swe.patch.untracked_files` at container start.
+
+        ``patch_rule``: the T2 rule version ``submit`` extracts under.
+        """
         self.sandbox = sandbox
         self.base_commit = base_commit
         self.root = posixpath.normpath(root)
         self.preexisting = frozenset(preexisting)
         self._clock = clock
+        self.patch_rule = patch_rule
 
     @staticmethod
     def specs() -> list[ToolSpec]:
@@ -336,7 +341,11 @@ class ToolBox:
                 raise _ToolError(f"invalid arguments for {name}: {problems}") from None
             if isinstance(args, SubmitArgs):
                 patch = extract_patch(
-                    self.sandbox, self.base_commit, root=self.root, preexisting=self.preexisting
+                    self.sandbox,
+                    self.base_commit,
+                    root=self.root,
+                    preexisting=self.preexisting,
+                    rule=self.patch_rule,
                 )
                 terminal = "submit"
                 text = f"Submitted. The patch changes {len(patch.files)} file(s)."

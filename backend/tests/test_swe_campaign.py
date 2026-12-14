@@ -39,6 +39,7 @@ from devagent.swe.campaign import (
     select_dev_tasks,
 )
 from devagent.swe.metrics import condition_summary
+from devagent.swe.patch import PATCH_RULE_VERSION
 from devagent.swe.sandbox import ExecResult
 from devagent.swe.tasks import SweTask, normalise_row, read_rows_jsonl
 
@@ -530,6 +531,30 @@ def test_replaying_a_finished_campaign_from_the_cache_reproduces_every_record(wo
         replayed = replay(world, original)
         assert normalise(replayed) == normalise(original)
         assert replayed["grading"] == original["grading"]
+
+
+def test_a_record_made_under_an_earlier_patch_rule_replays_under_that_rule(world):
+    # A W2 record carries "w2-v2"; replaying it under the current rule would
+    # extract a different file list and diverge from its exec log.
+    world.runners = {c: partial(run, patch_rule="w2-v2") for c, run in world.runners.items()}
+    world.campaign(ScriptedModel()).run()
+    records = world.records()
+    assert {r["patch_rule"] for r in records} == {"w2-v2"}
+    assert {r["patch"]["info"]["rule_version"] for r in records} == {"w2-v2"}
+
+    world.runners = {
+        "B0": partial(run_b0, root=str(world.root)),
+        "B1": partial(run_b1, root=str(world.root)),
+    }
+    for original in records:
+        replayed = replay(world, original)
+        assert replayed["patch_rule"] == "w2-v2"
+        assert normalise(replayed) == normalise(original)
+
+
+def test_new_attempts_use_the_current_patch_rule(world):
+    world.campaign(ScriptedModel()).run()
+    assert {r["patch_rule"] for r in world.records()} == {PATCH_RULE_VERSION} == {"w2-v3"}
 
 
 def test_a_replay_that_asks_for_a_different_command_diverges():

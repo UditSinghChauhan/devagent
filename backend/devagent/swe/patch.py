@@ -17,7 +17,10 @@ Left out:
    2026-12-12, "Patch extraction").
 2. **Build and test artifacts** (``ignored``): any path with a ``__pycache__``
    or ``.pytest_cache`` component, and ``*.pyc`` files. Running tests creates
-   them whether or not the repository's ``.gitignore`` names them.
+   them whether or not the repository's ``.gitignore`` names them. From rule
+   ``w2-v3`` on, also the leftovers of patching and editing: ``*.orig``,
+   ``*.rej`` and ``*.bak`` (``docs/DECISIONS.md``, 2026-12-14, "Patch rule
+   w2-v3").
 3. **Files already untracked when the container started** (``ignored``):
    :func:`untracked_files` records them before the agent acts, and the
    extraction drops them, so whatever the image ships outside git is never
@@ -27,6 +30,10 @@ The diff is built in a throwaway git index (``GIT_INDEX_FILE``), so the
 repository's own index is untouched and the extraction can run more than once.
 Files ignored by the repository's ``.gitignore`` are not collected, as with
 ``git add -A``.
+
+Every attempt records the rule version it was extracted under, and the
+extraction takes it as an argument, so an attempt recorded under an earlier
+version is replayed under that version (:data:`LEFTOVER_SUFFIXES`).
 """
 
 from __future__ import annotations
@@ -40,6 +47,7 @@ from typing import AbstractSet, Optional, Protocol
 from devagent.swe.sandbox import WORKDIR, ExecResult, _file_sections
 
 __all__ = [
+    "LEFTOVER_SUFFIXES",
     "PATCH_RULE",
     "PATCH_RULE_VERSION",
     "PatchExtraction",
@@ -47,6 +55,7 @@ __all__ = [
     "changed_paths",
     "extract_patch",
     "is_artifact_path",
+    "is_build_artifact",
     "is_test_path",
     "restore_tree",
     "snapshot_tree",
@@ -54,15 +63,29 @@ __all__ = [
 ]
 
 #: Bumped whenever the rule changes, and recorded on every attempt.
-PATCH_RULE_VERSION = "w2-v2"
+PATCH_RULE_VERSION = "w2-v3"
 PATCH_RULE = (
     "git diff --binary against base_commit, new files included, excluding test files "
     "(a 'tests' directory component, test_*.py, *_test.py, conftest.py), build and test "
-    "artifacts (__pycache__/, .pytest_cache/, *.pyc) and files already untracked when "
-    "the container started"
+    "artifacts (__pycache__/, .pytest_cache/, *.pyc), leftovers of patching and editing "
+    "(*.orig, *.rej, *.bak) and files already untracked when the container started"
 )
 
+#: Per rule version: the file-name suffixes left out besides build artifacts.
+#: Earlier versions stay defined so their records replay unchanged.
+LEFTOVER_SUFFIXES: dict[str, tuple[str, ...]] = {
+    "w2-v2": (),
+    "w2-v3": (".orig", ".rej", ".bak"),
+}
+
 _ARTIFACT_DIRS = ("__pycache__", ".pytest_cache")
+
+
+def _leftover_suffixes(rule: str) -> tuple[str, ...]:
+    try:
+        return LEFTOVER_SUFFIXES[rule]
+    except KeyError:
+        raise ValueError(f"unknown patch rule version {rule!r}") from None
 
 
 class PatchExtractionError(RuntimeError):
@@ -95,12 +118,23 @@ def is_test_path(path: str) -> bool:
     return name.endswith(".py") and (name.startswith("test_") or name.endswith("_test.py"))
 
 
-def is_artifact_path(path: str) -> bool:
-    """Whether ``path`` is a build or test artifact the rule leaves out."""
+def is_build_artifact(path: str) -> bool:
+    """Whether ``path`` is a build or test artifact (every rule version leaves these out)."""
     parts = PurePosixPath(path).parts
     if not parts:
         return False
     return any(p in _ARTIFACT_DIRS for p in parts[:-1]) or parts[-1].endswith(".pyc")
+
+
+def is_artifact_path(path: str, rule: str = PATCH_RULE_VERSION) -> bool:
+    """Whether rule ``rule`` leaves ``path`` out as an artifact or a leftover file.
+
+    Raises:
+        ValueError: ``rule`` is not a known rule version.
+    """
+    suffixes = _leftover_suffixes(rule)
+    name = PurePosixPath(path).name.lower()
+    return is_build_artifact(path) or (bool(suffixes) and name.endswith(suffixes))
 
 
 def changed_paths(patch: str) -> list[str]:
@@ -183,20 +217,29 @@ def extract_patch(
     root: str = WORKDIR,
     preexisting: AbstractSet[str] = frozenset(),
     timeout: float = 300,
+    rule: str = PATCH_RULE_VERSION,
 ) -> PatchExtraction:
-    """Apply the T2 rule to the repository at ``root`` inside ``sandbox``.
+    """Apply the T2 rule, version ``rule``, to the repository at ``root`` inside ``sandbox``.
 
     ``preexisting`` is :func:`untracked_files` as recorded at container start.
+
+    Raises:
+        ValueError: ``rule`` is not a known rule version (before any command runs).
     """
+    _leftover_suffixes(rule)
     changed = _changed(sandbox, base_commit, root=root, timeout=timeout)
-    ignored = tuple(n for n in changed if n in preexisting or is_artifact_path(n))
+    ignored = tuple(n for n in changed if n in preexisting or is_artifact_path(n, rule))
     candidates = [n for n in changed if n not in ignored]
     excluded = tuple(n for n in candidates if is_test_path(n))
     kept = [n for n in candidates if not is_test_path(n)]
     if not kept:
-        return PatchExtraction(patch="", files=(), excluded=excluded, ignored=ignored)
+        return PatchExtraction(
+            patch="", files=(), excluded=excluded, ignored=ignored, rule_version=rule
+        )
     patch = _diff(sandbox, base_commit, kept, root=root, timeout=timeout)
-    return PatchExtraction(patch=patch, files=tuple(kept), excluded=excluded, ignored=ignored)
+    return PatchExtraction(
+        patch=patch, files=tuple(kept), excluded=excluded, ignored=ignored, rule_version=rule
+    )
 
 
 def _changed(sandbox: _Exec, base_commit: str, *, root: str, timeout: float) -> list[str]:
@@ -243,11 +286,12 @@ def snapshot_tree(
     """Everything the agent changed so far, test files included, as one diff.
 
     Not a submission: this is the checkpoint a paused attempt resumes from in
-    a fresh container (:func:`restore_tree`). Artifacts and files untracked at
-    container start are left out, as in :func:`extract_patch`.
+    a fresh container (:func:`restore_tree`). Build artifacts and files untracked
+    at container start are left out. Leftover files (``*.orig`` and the like)
+    are kept: the agent made them and may read them after a resume.
     """
     changed = _changed(sandbox, base_commit, root=root, timeout=timeout)
-    paths = [n for n in changed if n not in preexisting and not is_artifact_path(n)]
+    paths = [n for n in changed if n not in preexisting and not is_build_artifact(n)]
     if not paths:
         return ""
     return _diff(sandbox, base_commit, paths, root=root, timeout=timeout)
