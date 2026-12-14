@@ -293,6 +293,75 @@ class TestDailyLedger:
             limiter(FakeClock(DAY), path).acquire(DEV_MODEL, 1)
 
 
+class TestLedgerLocation:
+    """The ledger lives in state_dir: deleting the cache must not reset a quota."""
+
+    def settings(self, make_settings, tmp_path):
+        return make_settings(
+            DEVAGENT_CACHE_DIR=str(tmp_path / "cache"), DEVAGENT_STATE_DIR=str(tmp_path / "state")
+        )
+
+    def test_deleting_the_cache_keeps_the_ledger(self, make_settings, tmp_path):
+        import shutil
+
+        settings = self.settings(make_settings, tmp_path)
+        RateLimiter.from_settings(settings, clock=FakeClock(DAY)).acquire(DEV_MODEL, 5)
+        (settings.cache_dir / "llm").mkdir(parents=True)
+
+        shutil.rmtree(settings.cache_dir)
+
+        again = RateLimiter.from_settings(settings, clock=FakeClock(DAY))
+        assert again.usage(DEV_MODEL) == {"requests": 1, "tokens": 5}
+        assert again.ledger_path == settings.state_dir / "ratelimit" / "ledger.json"
+
+    def test_a_ledger_under_the_cache_is_adopted_once(self, make_settings, tmp_path):
+        settings = self.settings(make_settings, tmp_path)
+        legacy = settings.cache_dir / "ratelimit" / "ledger.json"
+        limiter(FakeClock(DAY), legacy).acquire(DEV_MODEL, 9)
+
+        rl = RateLimiter.from_settings(settings, clock=FakeClock(DAY))
+
+        assert rl.usage(DEV_MODEL) == {"requests": 1, "tokens": 9}
+        assert not legacy.exists()
+        assert legacy.with_name("ledger.json.adopted").exists()
+        # Nothing left to adopt: a second start reads the same counts.
+        assert RateLimiter.from_settings(settings, clock=FakeClock(DAY)).usage(DEV_MODEL) == {
+            "requests": 1,
+            "tokens": 9,
+        }
+
+    def test_an_existing_ledger_is_never_overwritten_by_a_legacy_one(self, make_settings, tmp_path):
+        settings = self.settings(make_settings, tmp_path)
+        RateLimiter.from_settings(settings, clock=FakeClock(DAY)).acquire(DEV_MODEL, 4)
+        legacy = settings.cache_dir / "ratelimit" / "ledger.json"
+        limiter(FakeClock(DAY), legacy).acquire(DEV_MODEL, 100)
+
+        rl = RateLimiter.from_settings(settings, clock=FakeClock(DAY))
+
+        assert rl.usage(DEV_MODEL) == {"requests": 1, "tokens": 4}
+        assert legacy.exists()
+
+    def test_an_unreadable_legacy_ledger_is_refused(self, make_settings, tmp_path):
+        settings = self.settings(make_settings, tmp_path)
+        legacy = settings.cache_dir / "ratelimit" / "ledger.json"
+        legacy.parent.mkdir(parents=True)
+        legacy.write_text(json.dumps({"version": 99, "models": {}}))
+
+        with pytest.raises(ValueError):
+            RateLimiter.from_settings(settings, clock=FakeClock(DAY))
+        assert legacy.exists()
+
+    @pytest.mark.parametrize("inside", ["", "state"])
+    def test_a_state_dir_inside_the_cache_is_refused(self, make_settings, tmp_path, inside):
+        from devagent.config import ConfigurationError
+
+        with pytest.raises((ConfigurationError, ValueError), match="must not be inside"):
+            make_settings(
+                DEVAGENT_CACHE_DIR=str(tmp_path / "cache"),
+                DEVAGENT_STATE_DIR=str(tmp_path / "cache" / inside),
+            )
+
+
 class TestBudgets:
     BUDGET = RequestBudget("probe", 3, date(2026, 12, 11), date(2026, 12, 13))
 
@@ -528,12 +597,14 @@ class TestGatewayIntegration:
         assert rl.usage("gemini-3.8-flash")["requests"] == 1
 
     def test_a_gateway_that_builds_a_real_provider_is_metered(self, make_settings, tmp_path):
-        settings = make_settings(DEVAGENT_CACHE_DIR=str(tmp_path))
+        settings = make_settings(
+            DEVAGENT_CACHE_DIR=str(tmp_path / "cache"), DEVAGENT_STATE_DIR=str(tmp_path / "state")
+        )
 
         gateway = LLMGateway(settings)
 
         assert isinstance(gateway.rate_limiter, RateLimiter)
-        assert gateway.rate_limiter.ledger_path == tmp_path / "ratelimit" / "ledger.json"
+        assert gateway.rate_limiter.ledger_path == tmp_path / "state" / "ratelimit" / "ledger.json"
 
     def test_rate_limiting_can_be_disabled(self, make_settings):
         gateway = LLMGateway(make_settings(DEVAGENT_RATE_LIMIT_ENABLED="false"))

@@ -12,6 +12,9 @@ secrets.json
 runs/*
 !runs/.gitkeep
 
+# ---- Durable local state (the rate-limit ledger); not a cache ----
+state/
+
 # ---- Caches ----
 .cache/
 cache/

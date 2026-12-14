@@ -9,7 +9,10 @@ and, for RPD, the rest of the day. This module keeps DevAgent under them:
   sleep). Tokens are *estimated* before the call and *corrected* from the
   provider's reported usage afterwards.
 * **Daily ledger.** Requests and tokens per model per day are persisted as JSON
-  under ``.cache/``. The day is the calendar date in ``America/Los_Angeles``,
+  under ``state_dir`` (``state/devagent/ratelimit/``), never under the cache:
+  deleting ``.cache/`` must not reset a quota. A ledger left at the old
+  location (``cache_dir/ratelimit/``) is adopted once, then renamed so it is
+  never read again. The day is the calendar date in ``America/Los_Angeles``,
   because that is when Google resets daily quotas: the count resets at Pacific
   midnight. A request is counted when it is *sent* -- before the answer, and
   whether or not it succeeds -- so a crash can never under-count.
@@ -267,11 +270,35 @@ class RateLimiter:
 
     @classmethod
     def from_settings(cls, settings: Any, **kwargs: Any) -> "RateLimiter":
-        return cls(
+        limiter = cls(
             RateLimitConfig.load(settings.rate_limits_file),
-            ledger_path=settings.cache_dir / "ratelimit" / "ledger.json",
+            ledger_path=settings.state_dir / "ratelimit" / "ledger.json",
             **kwargs,
         )
+        limiter.adopt_legacy_ledger(settings.cache_dir / "ratelimit" / "ledger.json")
+        return limiter
+
+    def adopt_legacy_ledger(self, legacy: Path) -> bool:
+        """Move a ledger from its pre-W2-review place under the cache to ``ledger_path``.
+
+        Only when ``ledger_path`` does not exist yet: an existing ledger is never
+        overwritten. The legacy file is renamed to ``*.adopted`` afterwards, so a
+        later run cannot adopt it a second time. Returns whether it was adopted.
+
+        Raises:
+            ValueError: the legacy file is not a ledger this version can read.
+        """
+        if self.ledger_path is None or not legacy.exists():
+            return False
+        with self._file_lock():
+            if self.ledger_path.exists():
+                return False
+            data = json.loads(legacy.read_text(encoding="utf-8"))
+            if data.get("version") != LEDGER_VERSION or not isinstance(data.get("models"), dict):
+                raise ValueError(f"unrecognised rate-limit ledger format in {legacy}")
+            _atomic_write(self.ledger_path, data)
+        legacy.replace(legacy.with_name(legacy.name + ".adopted"))
+        return True
 
     # ---- public API --------------------------------------------------------
     def acquire(self, model_name: str, estimated_tokens: int) -> Reservation:

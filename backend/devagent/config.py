@@ -188,6 +188,13 @@ class Settings(BaseSettings):
 
     # ---- Filesystem locations ---------------------------------------------
     cache_dir: Path = Field(default=PROJECT_ROOT / ".cache" / "devagent")
+    state_dir: Path = Field(
+        default=PROJECT_ROOT / "state" / "devagent",
+        description=(
+            "Durable state that deleting cache_dir must not touch: the rate-limit "
+            "ledger. Never inside cache_dir."
+        ),
+    )
     run_dir: Path = Field(default=PROJECT_ROOT / "runs")
 
     # ---- Generation limits (Milestone 2) -----------------------------------
@@ -249,7 +256,7 @@ class Settings(BaseSettings):
         default=True,
         description=(
             "Meter real provider calls against per-model RPM/TPM/RPD limits and "
-            "budgets, with a persistent daily ledger under cache_dir/ratelimit."
+            "budgets, with a persistent daily ledger under state_dir/ratelimit."
         ),
     )
     rate_limits_file: Path = Field(
@@ -344,10 +351,18 @@ class Settings(BaseSettings):
             raise ValueError(f"must be one of {', '.join(_VALID_LOG_LEVELS)}")
         return level
 
-    @field_validator("cache_dir", "run_dir", "rate_limits_file")
+    @field_validator("cache_dir", "state_dir", "run_dir", "rate_limits_file")
     @classmethod
     def _absolutise(cls, value: Path) -> Path:
         return value if value.is_absolute() else (PROJECT_ROOT / value).resolve()
+
+    @model_validator(mode="after")
+    def _state_outside_cache(self) -> "Settings":
+        # Deleting the cache must never delete the ledger with it.
+        state, cache = self.state_dir.resolve(), self.cache_dir.resolve()
+        if state == cache or cache in state.parents:
+            raise ValueError(f"state_dir ({state}) must not be inside cache_dir ({cache})")
+        return self
 
     # ---- Helpers -----------------------------------------------------------
     def to_run_config(self, run_id: str, **overrides: Any) -> RunConfig:
