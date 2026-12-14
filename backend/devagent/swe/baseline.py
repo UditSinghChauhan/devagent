@@ -6,9 +6,13 @@ tools until it calls ``submit`` or ``abstain``, or a cap is hit.
 
 **Caps** (plan §3.2 decision 6), checked before every model call:
 
-- 60 model calls,
-- 1.5M tokens (input + output, summed over calls as the provider reports them),
-- 30 minutes of active wall time (time spent paused on quota is not counted).
+- 60 model calls, the study's budget;
+- 30 minutes of active wall time (time spent paused on quota is not counted);
+- a token safety ceiling of 4M (input + output, summed over calls as the
+  provider reports them). Tokens are a reported metric, not a budget: the
+  ceiling is 60 calls at the largest single call seen in W2 (65,438 tokens,
+  rounded up), so it only stops a runaway context. W2 ran under a 1.5M token
+  cap; its records keep that value and replay under it.
 
 Hitting one ends the attempt with status ``budget_exhausted``; the cap is
 recorded and the current diff is still extracted by the T2 rule and graded.
@@ -59,6 +63,7 @@ __all__ = [
     "AttemptState",
     "B1_CONDITION",
     "Caps",
+    "TOKEN_SAFETY_CEILING",
     "ModelCall",
     "ProviderEvent",
     "SWE_B1_NO_TOOL_V1",
@@ -147,9 +152,14 @@ Cap = Literal["calls", "tokens", "wall_time"]
 _MUTATING = frozenset({"edit", "create", "run"})
 
 
+#: Safety ceiling, not a budget: 60 calls x 65,438 tokens (W2's largest call).
+TOKEN_SAFETY_CEILING = 4_000_000
+
+
 class Caps(BaseModel):
     calls: int = 60
-    tokens: int = 1_500_000
+    #: The token safety ceiling (W2 records carry their 1.5M cap).
+    tokens: int = TOKEN_SAFETY_CEILING
     wall_time_s: float = 1800.0
 
 

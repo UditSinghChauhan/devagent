@@ -4,10 +4,10 @@ mini-swe-agent's agent loop (:class:`DefaultAgent`), its SWE-bench prompts and
 its ``swebench.yaml`` config run **unchanged**, except:
 
 - ``agent.step_limit`` is 60, B1's call cap; ``agent.cost_limit`` is 0
-  (disabled: calls and tokens are capped instead); and
-  ``agent.wall_time_limit_seconds`` is 1800, B1's time cap. The 1.5M-token cap
-  is enforced by the model class, which ends the run with mini-swe-agent's own
-  ``LimitsExceeded``.
+  (disabled: calls are capped instead); and
+  ``agent.wall_time_limit_seconds`` is 1800, B1's time cap. B1's token safety
+  ceiling is enforced by the model class, which ends the run with
+  mini-swe-agent's own ``LimitsExceeded``.
 
 Two classes replace mini-swe-agent's I/O, and nothing else:
 

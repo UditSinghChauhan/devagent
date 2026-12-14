@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import shutil
 from pathlib import Path
 from typing import Any
@@ -18,6 +19,7 @@ from devagent.schemas import LLMRequest, LLMResponse, TokenUsage, ToolCall
 from devagent.swe.baseline import (
     SWE_B1_NO_TOOL_V2,
     SWE_B1_TRUNCATED_V1,
+    TOKEN_SAFETY_CEILING,
     AttemptState,
     Caps,
     run_b1,
@@ -313,6 +315,23 @@ def test_the_call_cap_ends_the_attempt_and_the_diff_is_still_extracted(
     assert state.cap_hit == "calls"
     assert len(state.calls) == 3
     assert state.patch_info["files"] == ["pkg/mod.py"]
+
+
+def test_calls_are_the_budget_and_tokens_only_a_ceiling_above_60_of_w2s_largest_calls():
+    # DECISIONS: 60 calls is the only budget; the token ceiling must not bind
+    # before it at the largest call W2 actually made.
+    records = Path(__file__).parents[2] / "experiments" / "w2"
+    largest = max(
+        (c["input_tokens"] or 0) + (c["output_tokens"] or 0)
+        for name in ("dev_records.jsonl", "smoke_records.jsonl")
+        for line in (records / name).read_text(encoding="utf-8").splitlines()
+        if line.strip()
+        for c in json.loads(line)["calls"]
+    )
+    caps = Caps()
+    assert (caps.calls, caps.wall_time_s) == (60, 1800.0)
+    assert caps.tokens == TOKEN_SAFETY_CEILING == 4_000_000
+    assert caps.tokens >= caps.calls * largest
 
 
 def test_the_token_cap_counts_input_and_output(make_settings, public_task, repo):
