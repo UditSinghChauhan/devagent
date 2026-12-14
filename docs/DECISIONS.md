@@ -1416,7 +1416,9 @@ guarantee byte-identical parts. The owner's live two-turn test passed on the
 
 - `devagent/llm/ratelimit.py` enforces per-model requests/min and tokens/min
   over a sliding 60 s window, and requests/day plus fixed request budgets
-  through a JSON ledger at `.cache/devagent/ratelimit/ledger.json`.
+  through a JSON ledger at `.cache/devagent/ratelimit/ledger.json` (moved
+  to `state/devagent/ratelimit/ledger.json` on 2026-12-14; see "The
+  rate-limit ledger lives outside the cache").
 - Limits live in the tracked `config/rate_limits.json` (overridable by
   `DEVAGENT_RATE_LIMITS_FILE`); defaults are the measured 15 / 250,000 / 500.
 - The quota day is the calendar date in `America/Los_Angeles` (via
@@ -2130,7 +2132,9 @@ the only existing package it changes is `certifi` (2026.7.22 → 2026.11.20).
 
 - caps are checked before every model call: 60 calls, 1.5M tokens (input +
   output as reported, cached calls included), 1,800 s of active time (time
-  paused on quota is not counted). At a cap the T2 patch is extracted;
+  paused on quota is not counted). At a cap the T2 patch is extracted.
+  Amended 2026-12-14: tokens are now a 4M safety ceiling, not a budget
+  (see "Calls are the only budget");
 - temperature is omitted on the wire (`temperature=None`), so the provider's
   default applies; every call records `temperature_applied`;
 - the gateway must have no fallback provider (a fallback would change the
@@ -2383,3 +2387,128 @@ the number of no-tool replies is in each record.
 The replay check needs the persistent response cache and the exec logs on
 the machine that ran the campaign; neither is committed. Its result is
 written to `<stem>_replay.json`.
+
+---
+
+## 2026-12-14 — Scratch files in the graded patch: the rule stays uniform, W4 reports them; patch rule `w2-v3`
+
+**Status:** Accepted (owner, PR #4 review)
+**Milestone:** v1 W2 — review; W4 reporting
+
+### Context
+
+Under `w2-v2` the uniform patch keeps every non-test file the agent left:
+reproduction scripts, `fix_*.py` helpers, generated data, `.orig` and
+`.rej` files (W2 report, decision needed 1). None changed a W2 verdict, but
+an untracked script can break test collection for any condition.
+
+### Decision
+
+- **Option (a):** the rule stays uniform and needs no per-repository
+  knowledge. W4's summary reports, per condition, how many graded patches
+  add files that were not tracked at the base commit (test files already
+  excluded), and how many such files there are in all. Option (b),
+  narrowing the rule to source directories, is rejected: it needs a
+  per-repository source rule that the gold-patch check would have to
+  validate on every task.
+- **Rule `w2-v3`** also leaves out `*.orig`, `*.rej` and `*.bak` (matched on
+  the lower-cased file name), the leftovers of `patch` and of editors. Every
+  attempt records the rule it was extracted under, and the extraction and
+  the B1 prompt record take that version, so the W2 records (`w2-v2`)
+  replay under `w2-v2`. Working-tree snapshots (resume) keep these files.
+- The 14-task gold check, re-run under `w2-v3`: 37 gold files, **0
+  dropped**, and no gold file has one of the three suffixes
+  (`experiments/w2/gold_patch_rule.json`).
+
+---
+
+## 2026-12-14 — Calls are the only budget; tokens are a reported metric with a safety ceiling
+
+**Status:** Accepted (owner, PR #4 review); amends plan §3.2 decision 6
+**Milestone:** v1 W2 — review
+
+### Context
+
+In W2 the 1.5M token cap bound first: 4 of the 8 cap endings were on tokens,
+at 51–59 calls, because the whole conversation is resent each turn. A token
+budget therefore depends on each repository's context size, and the call
+budget the README states would not be the one that binds.
+
+### Decision
+
+- The budget per attempt is **60 model calls** and 1,800 s of active time,
+  identical for B0, B1 and P.
+- Tokens are a reported metric (input and output, per call and per
+  attempt), not a budget.
+- A **safety ceiling of 4,000,000 tokens** (`TOKEN_SAFETY_CEILING`) stays,
+  so that a runaway context cannot exhaust the per-minute token limit for a
+  whole campaign. It is 60 calls at the largest single call measured in W2
+  (65,438 tokens: 3,926,280, rounded up). A test recomputes that maximum
+  from the committed W2 records. The ceiling cannot bind before the call cap
+  unless the average call exceeds 66,666 tokens; W2's largest single call
+  was 65,438. That can change on 3.5, so ceiling hits are reported.
+- A ceiling hit is still recorded as `budget_exhausted` with
+  `cap_hit: "tokens"`, and the report lists every such attempt.
+- Records keep the caps they ran under: W2's records carry 1.5M and replay
+  under 1.5M. A resumed W2 campaign is refused, because its caps changed.
+
+---
+
+## 2026-12-14 — The dataset revision is pinned and graded from a verified local copy
+
+**Status:** Accepted (owner, PR #4 review)
+**Milestone:** v1 W2 — review
+
+### Context
+
+Our loader passed the pinned revision (`34d5a58864acf91613740a09ec5d205228dcfa39`),
+but the official grader was given the dataset's Hub name and read its main
+branch. In offline mode `datasets.load_dataset` falls back to the newest
+cached snapshot whatever revision is asked for, so the cache alone does not
+enforce the pin.
+
+### Decision
+
+- `tasks.require_pinned` refuses any revision that is not a full 40-character
+  commit SHA (for example `main` or a short SHA). The loader, the manifest's
+  pools, `OfficialGrader` and the W4 validation grader all call it. Tests
+  check that grading refuses an unpinned revision.
+- `scripts/snapshot_dataset.py` writes the pinned revision once to
+  `state/devagent/datasets/<revision>.jsonl` (rows sorted by split, keys
+  sorted) with a sidecar recording dataset, revision, row count and sha256.
+  `open_dataset_copy` refuses a missing copy, a copy of another dataset or
+  revision, or one whose bytes changed.
+- Campaigns and the W4 validation load tasks from that copy. The official
+  SWE-rebench fork reads it as a local `.jsonl` (its `--dataset_name` accepts
+  one) with `HF_HUB_OFFLINE=1` and `HF_DATASETS_OFFLINE=1`, so grading needs
+  no network. The run header, every run record and each official verdict
+  carry the revision and the copy's sha256. The run's fixed configuration
+  includes them, so a resume on another copy is refused. An eval manifest
+  pinned to another revision is refused.
+- The preflight's Hub check (`hub_main_sha`) is removed: it needed the
+  network and checked the wrong thing (main, not the pin).
+- Copy made on 2026-12-14 from the cached snapshot of that revision: 1,720
+  rows, sha256 `66eef490d24761523b804de04af773cfec6c26e2c70057bf5a047db9a44bce3d`.
+- `scripts/smoke_attempt.py` (W1 T8) still reads the Hub by name. It is
+  superseded by `run_campaign.py` and is not used for graded runs.
+
+---
+
+## 2026-12-14 — The rate-limit ledger lives outside the cache
+
+**Status:** Accepted (owner, PR #4 review)
+**Milestone:** v1 W2 — review
+
+### Decision
+
+- A new setting, `state_dir` (`DEVAGENT_STATE_DIR`, default
+  `state/devagent`, git-ignored), holds state that must outlive the cache.
+  The ledger is `state/devagent/ratelimit/ledger.json`. Settings refuse a
+  `state_dir` equal to or inside `cache_dir`, so deleting the cache cannot
+  delete the ledger; a test deletes the cache and checks the ledger.
+- On first use, a ledger at the old path is adopted under the ledger's file
+  lock. It is copied only when the new file is absent, a malformed legacy
+  file is refused, and the old file is renamed `ledger.json.adopted`. The
+  real ledger was adopted with identical per-day counts.
+- The response cache and the exec logs stay under `.cache/`: the replay
+  check still needs them (W2 report, risks).
