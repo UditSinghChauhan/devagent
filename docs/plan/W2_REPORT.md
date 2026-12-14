@@ -14,7 +14,9 @@ development numbers are development results, not evaluation results.
   failures. Replay from the cache reproduces all 18 records, with 0 provider
   calls.
 - **Development result: 0 of 16 attempts resolved.** Every miss fails at
-  least one FAIL_TO_PASS test, so this is the model, not the harness.
+  least one FAIL_TO_PASS test. No harness fault found in grading, patch
+  application or replay; agent-side behaviour audited below (§2, "Agent-side
+  audit").
 - **W4 batch A projection: 9–10 days at 500 requests/day; 9–11 days with a
   10% buffer; at most 11 days if every attempt hits the call cap.**
 - Quota: 410 and 424 requests on 3.1 on the two W2 Pacific days, both under
@@ -63,6 +65,8 @@ Source: [`dev_summary.md`](../../experiments/w2/dev_summary.md) and
 - **Model:** `gemini-3.1-flash-lite`, with the provider's default
   temperature.
 - **Caps:** 60 calls, 1.5M tokens and 1,800 s of active time per attempt.
+  After the review, calls are the only budget and tokens a reported metric
+  with a 4M safety ceiling (§6); W2's records keep the caps they ran under.
 
 | | B0 | B1 |
 |---|---|---|
@@ -96,6 +100,8 @@ Source: [`dev_summary.md`](../../experiments/w2/dev_summary.md) and
   that broke the suite: 140 failures on `schemathesis__schemathesis-3778`
   and 123 on `cs-si__eodag-2176`.
 - The patches applied in every case, and both graders agree.
+- No harness fault found in grading, patch application or replay;
+  agent-side behaviour audited below.
 
 **Other observations:**
 
@@ -126,6 +132,92 @@ resolved.
 | T7 fields missing | none | none |
 
 Tool schemas were accepted, and there were 0 requests to 3.5.
+
+### Agent-side audit (added after review, 0 model calls)
+
+Source: [`dev_audit.json`](../../experiments/w2/dev_audit.json), written by
+`scripts/audit_campaign.py` from the records, each attempt's final state in
+the campaign cache and the pinned dataset copy. The file gives each
+definition and every attempt's row.
+
+| | B0 | B1 |
+|---|---|---|
+| Actions (bash commands / tool calls) | 397 | 382 |
+| Tool errors | 0 (no format errors, exceptions or timeouts) | 5 (1.3%) |
+| Truncated output | 17 (4.3%) | 12 (3.1%): 6 `run`, 6 `view` |
+| Non-zero exits | 32 | 73 (46 are one repeated `search`, below) |
+| Attempts that invoked a test runner | 2/8 | 0/8 |
+| … ran a whole suite | 1/8 (`macbre__sql-metadata-625_interface`) | 0/8 |
+| … named a FAIL_TO_PASS file or test | 1/8 (`pyinfra-dev__pyinfra-1679_interface`) | 0/8 |
+
+- **B1's 5 tool errors** are all on `celestoai__smolvm-172`, and all are
+  correct refusals. Two `edit` calls had an empty `old` and failed argument
+  validation; in three, the `old` text was not in the file (its indentation
+  did not match).
+- **Did any attempt run a FAIL_TO_PASS test?** Only one test could have been
+  run. On these 8 tasks the FAIL_TO_PASS lists hold 22 tests with 21
+  distinct names, and 20 of those names are added by the hidden test patch,
+  so they do not exist at the base commit. The one that does is on pyinfra,
+  and B0's attempt there ran its file
+  (`tests/test_connectors/test_sshuserclient.py`, on the unpatched tests).
+  The agents could still have written or run tests of their own. B1 never
+  invoked a test runner: its checks were ad hoc scripts run with `python`.
+  B0 did so on 2 of 8 attempts. The test runner pattern counts `pytest`,
+  `python -m pytest|unittest`, `tox` and `nox` at command position only, so
+  `import pytest` in a heredoc does not count.
+- **`ultraplot__ultraplot-696`, B1** spent 46 of its 60 calls on the same
+  `search` for `def add\(self,` in `ultraplot/legend.py`. The exec log shows
+  each exited 1 with empty stderr: no match, not a tool fault. The agent
+  repeated it until the call cap.
+- **One harness defect, not in grading.** When B1's `view` output exceeds
+  16,000 characters, the harness keeps the first and last 8,000 and puts a
+  `[... N characters truncated by the harness ...]` marker between them. The
+  header still says, for example, "lines 1-400 of 551". That is 6 of 382 B1
+  calls. On `lsdb` and `docsight` the agent then re-ran the same view. It
+  affects what B1 saw, not grading, patch application or replay. It is not
+  fixed: changing B1's tool mid-study needs the owner's decision (§5,
+  decision needed 1).
+
+Three transcripts:
+
+1. **`celestoai__smolvm-172`, B1** (submitted at 40 calls and 1.33M tokens;
+   2 of 8 FAIL_TO_PASS pass, 1 PASS_TO_PASS fails). It read the CLI, the
+   setup module and the shell script, edited all three, and submitted. It
+   never ran a test or the CLI. At one point it wrote its reasoning into the
+   code (`# Wait, let's look at system-setup.sh and install-firecracker.sh
+   again.` followed by `pass`) and replaced it later. It also rewrote
+   `run_setup`, the function that the failing PASS_TO_PASS test
+   (`test_run_setup_inherits_stdio_and_does_not_capture_output`) covers.
+2. **`itsdnns__docsight-437`, B1, ended by the token cap** (51 calls, 1.52M
+   tokens; 0 of 5 FAIL_TO_PASS, PASS_TO_PASS intact). 41 of the 51 calls
+   were reads and searches before the first edit: `grep -r` sweeps over
+   `app/` and two full views of `main.js`. Input per call grew from about
+   2,000 to 44,800 tokens. It then edited through `sed -i` (including
+   `s/false/False/` over `routes.py`) and three `fix_*.py` scripts, adding an
+   `errors_supported` flag. The FAIL_TO_PASS tests (for example
+   `test_unsupported_error_counters_remain_none`) ask instead that
+   unsupported counters stay `None`. The cap ended it mid-edit, without a
+   test run, and the three scripts are in its graded patch.
+3. **`schemathesis__schemathesis-3778`, B0**, the scored fourth run (token
+   cap at 59 calls and 1.51M tokens; 0 of 1 FAIL_TO_PASS, 140 PASS_TO_PASS
+   failures). It wrote a Flask server and a reproduction script, then
+   rewrote `utils.py` with a heredoc to change `is_binary_format`. To debug,
+   it inserted `print("DEBUG ...")` lines with `sed`. One landed inside
+   `change_type`'s parameter list in `mutations.py`. It saw the damage and
+   ran `git checkout` on the file, then, in the same command, inserted the
+   print the same way again (with `sed`, then `fix_mutations.py`). The cap
+   ended the attempt there. The graded `mutations.py` has two `print` calls
+   inside `def change_type(`, which Python cannot parse. The 140
+   PASS_TO_PASS failures are consistent with that module failing to import;
+   the record keeps no test log to confirm it. The patch also carries
+   `fix_is_binary_format.py`, `fix_mutations.py`, `reproduce_issue.py`,
+   `run_schemathesis.py` and `swagger.yml`.
+
+**Read:** the misses come from the agents' behaviour on this model. They
+rarely tested; one looped on a search; edits were made with shell
+one-liners and left a module unparsable; and several attempts submitted, or
+were capped, without checking. The tools refused only malformed calls. The
+one harness defect found (the `view` header) is listed for decision.
 
 ## 3. Updated W4 projection
 
@@ -222,7 +314,23 @@ Three caveats:
 
 ### Decisions needed
 
-1. **Scratch files in the graded patch.**
+After the PR #4 review, decisions 1 and 2 of the first version are
+approved and recorded (§6). Decision 3 is deferred: the 3.5 probe is its own
+reviewed change in W3. One item is new:
+
+1. **B1's `view` header after harness truncation** (§2, "Agent-side
+   audit"). When a view exceeds 16,000 characters, the header still names
+   the full line range although the middle was cut. Options: (a) leave B1's
+   tool unchanged for the rest of the study and report it, as here; (b) fix
+   the header (name the lines actually shown) before W4, as a versioned tool
+   change recorded per attempt. W2's records would keep the old tool.
+   **Recommendation: (b)**, before any evaluation run, since it is a
+   harness error in what B1 is told.
+
+Resolved at the review (kept for the record):
+
+1. **Scratch files in the graded patch.** Approved: option (a), with W4
+   counts per condition; rule `w2-v3` also drops `*.orig`, `*.rej`, `*.bak`.
    - What happens: under rule `w2-v2` the uniform patch keeps every
      non-test file the agent left. Graded patches carried reproduction
      scripts, `fix_*.py` helpers, generated catalog data, `.png`, `.orig` and
@@ -241,14 +349,16 @@ Three caveats:
    - **Recommendation: (a).** It stays uniform and needs no per-repository
      knowledge. (b) needs a source-directory rule that the gold-patch check
      would have to validate for all 50 tasks.
-2. **The token cap binds before the call cap.** 4 of the 8 cap endings were
+2. **The token cap binds before the call cap.** Approved: calls are the
+   only budget; tokens a reported metric with a 4M safety ceiling. 4 of the 8 cap endings were
    on tokens, at 51–59 calls, because the whole conversation is resent each
    turn.
    - Options: keep 1.5M tokens and 60 calls (current), or make calls the
      only cap.
    - This is a methodology choice about what "budget" means; it changes no
      code beyond the `Caps` defaults.
-3. **0/16 on 3.1 gives no signal about prompts.**
+3. **0/16 on 3.1 gives no signal about prompts.** Deferred: the 3.5 probe
+   will be its own reviewed change in W3; nothing was run.
    - If 3.5 also resolves close to nothing, the study has a floor effect.
    - Option: in W4, before batch A, run 2–3 development tasks on 3.5 to see
      the resolve rate. That needs the 3.5 budget lifted in its own reviewed
@@ -258,9 +368,9 @@ Three caveats:
 
 - **Network on the campaign machine.** Two DNS outages in two days. The
   runner handled both: superseded re-runs, a refused preflight, and resume.
-  But a W4 day can lose hours to them. The preflight's Hub check needs the
-  network, and the official grader reads the dataset's main branch from the
-  Hub.
+  But a W4 day can lose hours to them. (Fixed after the review: the Hub
+  check is gone, and tasks and the official grader read the pinned local
+  copy offline.)
 - **Model change.** Every development number is from 3.1. Calls per attempt
   on 3.5 may differ, and so may the projection.
 - **The cache misses a little on re-runs.** A re-run from scratch hits the
@@ -268,5 +378,31 @@ Three caveats:
   left the cached path after 8 calls. Re-runs can cost close to a full
   attempt.
 - **The replay check needs local state.** It depends on the persistent
-  response cache and the exec logs under `.cache/`. Deleting `.cache/` also
-  deletes the ledger.
+  response cache and the exec logs under `.cache/`. (Fixed after the
+  review: the ledger now lives in `state/devagent/`, and deleting `.cache/`
+  leaves it.)
+
+## 6. Changes after the PR #4 review (14 Dec 2026)
+
+0 model calls. The rate-limit ledger is unchanged by every step below.
+
+| Change | Commits |
+|---|---|
+| Ledger in `state_dir` (`state/devagent/ratelimit/ledger.json`), refused inside the cache; the old ledger adopted once, per-day counts identical | `17608ef` |
+| Patch rule `w2-v3`: also leaves out `*.orig`, `*.rej`, `*.bak`. Gold check re-run first: 14 tasks, 37 gold files, 0 dropped | `8fafc62` |
+| Dataset pinned to `34d5a58864acf91613740a09ec5d205228dcfa39`: loader, manifest and both official graders refuse an unpinned revision; tasks and grading read a verified local copy offline (1,720 rows, sha256 `66eef490…`); recorded in the run header, each record and each official verdict | `feb8765` |
+| Fix: the official grader gets the task's one row of the copy. The dataset lists each task twice (month and `test`), and the fork would have evaluated it twice. Found while checking the pin against the fork's own loader | `744b7a7` |
+| Fix: a B1 attempt records its own patch rule in its prompt record. Found by the replay: after `w2-v3`, every W2 B1 record replayed as "different" | `4357e18` |
+| Calls are the only budget; tokens a metric with a 4,000,000 safety ceiling (60 × W2's largest call, 65,438) | `6cf70dd` |
+| Agent-side audit (`scripts/audit_campaign.py`, `dev_audit.json`, `smoke_audit.json`) | `0e25361` |
+| Replays re-run at the review head: w2-dev 16/16 and w2-smoke 2/2 identical, 0 provider calls | `ce4557f` |
+| `DECISIONS.md` entries; plan §3.2 decision 6 updated | `e1100d3`, `77a3933` |
+
+**Tests** after the review: offline suite **1,900 passed** (21
+deselected); Docker-marked tests **13 passed, 8 skipped** (the same skips:
+pruned images). Every fix has a test that failed before it.
+
+**Not verified end to end:** a full official grading run from the local
+copy. The fork's loader was run on the one-row file with the network
+namespace removed and read exactly the task's row. A Docker evaluation
+needs a task image, and W2 pruned them all.
