@@ -269,7 +269,7 @@ class TestOfficialGrader:
     @staticmethod
     def _fake_run(calls, tmp_path, model="gold"):
         def fake_run(argv, cwd, **kw):
-            calls.update(argv=argv, cwd=cwd)
+            calls.update(argv=argv, cwd=cwd, env=kw.get("env"))
             report = tmp_path / f"logs/run_evaluation/rid/{model}/x__y-1/report.json"
             report.parent.mkdir(parents=True)
             report.write_text(json.dumps({"x__y-1": {"resolved": True}}))
@@ -280,15 +280,41 @@ class TestOfficialGrader:
     def test_it_runs_the_fork_and_reads_its_report(self, tmp_path, monkeypatch):
         calls = {}
         monkeypatch.setattr(validation.subprocess, "run", self._fake_run(calls, tmp_path))
-        grade = script.official_grader(Path("/venv/python"), tmp_path, "rid", 900)
+        copy = self._copy(tmp_path)
+        grade = script.official_grader(Path("/venv/python"), tmp_path, "rid", 900, copy)
         assert grade("x__y-1")["resolved"] is True
         argv = calls["argv"]
         assert argv[:3] == ["/venv/python", "-m", "swebench.harness.run_evaluation"]
         assert argv[argv.index("--predictions_path") + 1] == "gold"
         assert argv[argv.index("--namespace") + 1] == "swerebench"
         assert argv[argv.index("--instance_ids") + 1] == "x__y-1"
-        assert argv[argv.index("--dataset_name") + 1] == "nebius/SWE-rebench-leaderboard"
+        # The pinned local copy, never the Hub's moving main.
+        assert argv[argv.index("--dataset_name") + 1] == str(copy.path)
+        assert calls["env"]["HF_DATASETS_OFFLINE"] == "1"
         assert calls["cwd"] == tmp_path
+
+    @staticmethod
+    def _copy(tmp_path):
+        from devagent.swe.dataset_copy import write_dataset_copy
+
+        return write_dataset_copy(tmp_path / "datasets", read_rows_jsonl(FIXTURE))
+
+    def test_the_validation_grader_refuses_an_unpinned_revision(self, tmp_path):
+        from dataclasses import replace
+
+        from devagent.swe.dataset_copy import UnpinnedRevision
+
+        unpinned = replace(self._copy(tmp_path), revision="main")
+        with pytest.raises(UnpinnedRevision):
+            script.official_grader(Path("p"), tmp_path, "rid", 900, unpinned)
+
+    def test_validation_without_a_dataset_copy_is_refused(self, tmp_path, capsys):
+        pools = tmp_path / "p.json"
+        pools.write_text(json.dumps({"development": [{"instance_id": "alpha__alpha-1"}]}))
+        argv = ["--pools-file", str(pools), "--dataset-dir", str(tmp_path / "none"),
+                "--out", str(tmp_path / "o.json")]  # fmt: skip
+        assert script.main(argv) == 2
+        assert "snapshot_dataset.py" in capsys.readouterr().err
 
     def test_a_predictions_file_is_read_from_its_model_directory(self, tmp_path, monkeypatch):
         calls = {}
@@ -307,12 +333,34 @@ class TestOfficialGrader:
         assert out["resolved"] is True and "agent_x" in out["report_path"]
         assert calls["argv"][calls["argv"].index("--predictions_path") + 1] == "/tmp/preds.json"
 
+    @pytest.mark.parametrize("offline", [False, True])
+    def test_offline_keeps_the_process_off_the_hub(self, tmp_path, monkeypatch, offline):
+        seen = {}
+
+        def fake_run(argv, cwd, **kw):
+            seen.update(kw)
+            report = tmp_path / "logs/run_evaluation/rid/gold/x__y-1/report.json"
+            report.parent.mkdir(parents=True)
+            report.write_text(json.dumps({"x__y-1": {"resolved": False}}))
+            return subprocess.CompletedProcess(argv, 0, "", "")
+
+        monkeypatch.setattr(validation.subprocess, "run", fake_run)
+        validation.run_official_grader(
+            "x__y-1", python=Path("p"), workdir=tmp_path, run_id="rid", dataset="d.jsonl",
+            offline=offline,
+        )  # fmt: skip
+        if offline:
+            assert seen["env"]["HF_HUB_OFFLINE"] == "1"
+            assert seen["env"]["HF_DATASETS_OFFLINE"] == "1"
+        else:
+            assert seen["env"] is None
+
     def test_a_missing_report_raises_with_the_output(self, tmp_path, monkeypatch):
         monkeypatch.setattr(
             validation.subprocess,
             "run",
             lambda argv, cwd, **kw: subprocess.CompletedProcess(argv, 1, "", "boom"),
         )
-        grade = script.official_grader(Path("p"), tmp_path, "rid", 900)
+        grade = script.official_grader(Path("p"), tmp_path, "rid", 900, self._copy(tmp_path))
         with pytest.raises(RuntimeError, match="boom"):
             grade("x__y-1")

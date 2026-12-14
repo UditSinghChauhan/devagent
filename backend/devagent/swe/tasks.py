@@ -23,6 +23,7 @@ works on plain row mappings, so tests run from a fixture file with no network.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -39,11 +40,13 @@ __all__ = [
     "SweTaskEval",
     "SweTaskPublic",
     "SweTaskError",
+    "UnpinnedRevision",
     "load_split_rows",
     "normalise_row",
     "parse_created_at",
     "parse_cutoff",
     "read_rows_jsonl",
+    "require_pinned",
     "tasks_from_splits",
 ]
 
@@ -61,6 +64,26 @@ EVAL_ONLY_INSTALL_KEYS = ("test_cmd", "old_test_cmd")
 
 class SweTaskError(ValueError):
     """A dataset row could not be normalised."""
+
+
+class UnpinnedRevision(SweTaskError):
+    """A dataset revision that is not a full commit SHA (a branch, a tag, nothing)."""
+
+
+_COMMIT_SHA = re.compile(r"[0-9a-f]{40}")
+
+
+def require_pinned(revision: Any) -> str:
+    """``revision`` if it is a full 40-character commit SHA.
+
+    Raises:
+        UnpinnedRevision: anything else, ``"main"`` included: a branch moves.
+    """
+    if not isinstance(revision, str) or not _COMMIT_SHA.fullmatch(revision):
+        raise UnpinnedRevision(
+            f"dataset revision {revision!r} is not pinned: a 40-character commit SHA is required"
+        )
+    return revision
 
 
 class _SweBase(BaseModel):
@@ -326,7 +349,12 @@ def read_rows_jsonl(path: Path) -> dict[str, list[dict[str, Any]]]:
 def load_split_rows(
     *, name: str = DATASET_NAME, revision: str = DATASET_REVISION
 ) -> dict[str, list[dict[str, Any]]]:  # pragma: no cover - network
-    """Download every split of the pinned revision (needs the ``[swe]`` extra)."""
+    """Download every split of the pinned revision (needs the ``[swe]`` extra).
+
+    Campaigns read :mod:`devagent.swe.dataset_copy` instead; this is how a copy
+    is first written.
+    """
+    require_pinned(revision)
     try:
         from datasets import load_dataset
     except ImportError as exc:

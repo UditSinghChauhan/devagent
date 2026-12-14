@@ -16,6 +16,7 @@ pruning are recorded per task.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import time
 from dataclasses import dataclass, field
@@ -63,13 +64,15 @@ def run_official_grader(
     predictions: str = "gold",
     model_name: str = "gold",
     timeout: int = 1800,
+    offline: bool = False,
 ) -> dict:
     """Run the SWE-rebench fork on one instance and return its report entry.
 
     The fork lives in its own venv and is run as a process, never imported.
     ``predictions`` is ``"gold"`` or a path to a predictions JSON file whose
     ``model_name_or_path`` is ``model_name`` (no ``/``, so it is the log
-    directory name as is).
+    directory name as is). ``dataset`` is a Hub name or a local ``.jsonl``
+    file; with ``offline`` the process may not reach the Hugging Face Hub.
     """
     workdir.mkdir(parents=True, exist_ok=True)
     argv = [
@@ -84,8 +87,17 @@ def run_official_grader(
         "--run_id", run_id,
         "--report_dir", str(workdir / "reports"),
     ]  # fmt: skip
+    env = None
+    if offline:
+        env = {**os.environ, "HF_HUB_OFFLINE": "1", "HF_DATASETS_OFFLINE": "1"}
     done = subprocess.run(
-        argv, cwd=workdir, capture_output=True, text=True, timeout=timeout + 1800, check=False
+        argv,
+        cwd=workdir,
+        capture_output=True,
+        text=True,
+        timeout=timeout + 1800,
+        check=False,
+        env=env,
     )
     report = workdir / "logs" / "run_evaluation" / run_id / model_name / instance_id
     report = report / "report.json"

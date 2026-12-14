@@ -135,6 +135,18 @@ class TestPools:
         with pytest.raises(ManifestError, match="duplicate"):
             build_pools(tasks + tasks[:1], CUTOFF, seed=0)
 
+    @pytest.mark.parametrize("revision", ["main", "", "34d5a58"])
+    def test_a_pool_on_an_unpinned_dataset_revision_is_refused(self, template, revision):
+        with pytest.raises(ManifestError, match="not pinned"):
+            build_pools(make_tasks(template, 65), CUTOFF, seed=0, revision=revision)
+
+    def test_the_manifest_records_the_pinned_revision(self, template):
+        from devagent.swe.tasks import DATASET_REVISION
+
+        assert build_pools(make_tasks(template, 65), CUTOFF, seed=0).describe()["revision"] == (
+            DATASET_REVISION
+        )
+
     def test_the_manifest_describes_itself(self, template):
         d = build_pools(make_tasks(template, 66), CUTOFF, seed=0).describe()
         assert d["status"] == "draft"

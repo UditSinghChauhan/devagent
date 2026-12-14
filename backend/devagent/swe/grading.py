@@ -7,7 +7,10 @@ image is still present:
   official apply commands, the test patch, the official log parser and the
   official resolution rule (``devagent.swe.sandbox.grade``);
 - **official**: the SWE-rebench fork of SWE-bench (W1's isolated venv), run as
-  a process on a one-entry ``preds.json``; never imported.
+  a process on a one-entry ``preds.json``; never imported. It reads the task
+  from the verified local copy of the pinned dataset revision
+  (:mod:`devagent.swe.dataset_copy`), offline: an unpinned revision is
+  refused, so the grader can no longer follow the Hub's moving ``main``.
 
 The two verdicts must agree. A disagreement is a hard error
 (:class:`GradingDisagreement`): the campaign records it and stops.
@@ -28,8 +31,9 @@ import json
 from pathlib import Path
 from typing import Any, Callable, Optional
 
+from devagent.swe.dataset_copy import DatasetCopy
 from devagent.swe.sandbox import DockerSandbox, TestPlan, grade
-from devagent.swe.tasks import DATASET_NAME, SweTask
+from devagent.swe.tasks import SweTask, require_pinned
 from devagent.swe.validation import run_official_grader
 
 __all__ = [
@@ -117,15 +121,29 @@ def write_predictions(path: Path, instance_id: str, model_name: str, patch: str)
 
 
 class OfficialGrader:
-    """The official SWE-rebench grader on one patch, as a process."""
+    """The official SWE-rebench grader on one patch, as a process.
 
-    def __init__(self, *, python: Path, workdir: Path, run_prefix: str, timeout: int = 1800):
+    Raises:
+        UnpinnedRevision: ``dataset`` is not of a pinned commit SHA.
+    """
+
+    def __init__(
+        self,
+        *,
+        python: Path,
+        workdir: Path,
+        run_prefix: str,
+        dataset: DatasetCopy,
+        timeout: int = 1800,
+    ):
+        require_pinned(dataset.revision)
         self.python, self.workdir, self.run_prefix, self.timeout = (
             python,
             workdir,
             run_prefix,
             timeout,
         )
+        self.dataset = dataset
 
     def __call__(self, task: SweTask, patch: str, label: str) -> dict[str, Any]:
         if _empty(patch):
@@ -141,12 +159,19 @@ class OfficialGrader:
             python=self.python,
             workdir=self.workdir,
             run_id=run_id,
-            dataset=DATASET_NAME,
+            dataset=str(self.dataset.path),
             predictions=str(preds),
             model_name=model,
             timeout=self.timeout,
+            offline=True,
         )
-        return {**out, "empty_patch": False, "run_id": run_id}
+        return {
+            **out,
+            "empty_patch": False,
+            "run_id": run_id,
+            "dataset_revision": self.dataset.revision,
+            "dataset_sha256": self.dataset.sha256,
+        }
 
 
 def grade_attempt(

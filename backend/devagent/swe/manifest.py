@@ -27,7 +27,14 @@ from datetime import datetime
 from typing import Any, Mapping, Optional, Sequence
 
 from devagent.experiment.errors import ManifestError
-from devagent.swe.tasks import DATASET_NAME, DATASET_REVISION, Cutoff, SweTask
+from devagent.swe.tasks import (
+    DATASET_NAME,
+    DATASET_REVISION,
+    Cutoff,
+    SweTask,
+    UnpinnedRevision,
+    require_pinned,
+)
 from devagent.utils.hashing import combined_hash, content_hash
 
 __all__ = [
@@ -96,6 +103,15 @@ class SwePools:
     dataset: str = DATASET_NAME
     revision: str = DATASET_REVISION
     status: str = "draft"
+
+    def __post_init__(self) -> None:
+        # A pool drawn from a moving branch could change under a frozen manifest.
+        try:
+            require_pinned(self.revision)
+        except UnpinnedRevision as error:
+            raise ManifestError(
+                "the manifest's dataset revision is not pinned", detail=str(error)
+            ) from error
 
     @property
     def required(self) -> int:

@@ -639,6 +639,20 @@ def test_eval_mode_refuses_a_draft_a_changed_task_and_a_dirty_tree(manifest, fix
         eval_task_ids(manifest, changed, clean)
 
 
+def test_eval_mode_refuses_a_dataset_copy_of_another_revision(manifest, fixture_tasks):
+    manifest["status"] = "frozen"
+    clean = {"commit": "abc", "dirty": False}
+    pinned = manifest["revision"]
+
+    assert eval_task_ids(manifest, fixture_tasks, clean, dataset_revision=pinned)
+    with pytest.raises(ModeError, match="pins dataset revision"):
+        eval_task_ids(manifest, fixture_tasks, clean, dataset_revision="f" * 40)
+
+    manifest["revision"] = "main"  # a hand-edited manifest
+    with pytest.raises(ModeError, match="not pinned"):
+        eval_task_ids(manifest, fixture_tasks, clean)
+
+
 def test_t9_holds_back_one_task_by_seed_and_drops_the_smoke_task():
     validated = [f"t{i}" for i in range(10)]
 

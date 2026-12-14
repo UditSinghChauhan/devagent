@@ -27,8 +27,8 @@ def no_loading(monkeypatch):
     def refuse(*args, **kwargs):
         raise AssertionError("a task was loaded")
 
-    monkeypatch.setattr(script, "load_split_rows", refuse)
-    monkeypatch.setattr(script, "hub_main_sha", refuse)
+    monkeypatch.setattr(script, "open_dataset_copy", refuse)
+    monkeypatch.setattr(script, "read_dataset_copy", refuse)
     monkeypatch.setattr(script, "GeminiProvider", refuse)
 
 
@@ -109,6 +109,50 @@ def test_a_resumed_campaign_may_not_change_its_configuration(tmp_path):
 
     with pytest.raises(script.ModeError, match="tasks"):
         script.check_header(path, {**header, "tasks": ["a", "b"]})
+
+
+def test_tasks_are_loaded_from_the_verified_copy_and_its_revision_is_fixed(tmp_path):
+    from devagent.swe.dataset_copy import write_dataset_copy
+    from devagent.swe.tasks import read_rows_jsonl
+
+    rows = read_rows_jsonl(ROOT / "backend" / "tests" / "fixtures" / "swe_rebench_rows.jsonl")
+    write_dataset_copy(tmp_path, rows)
+    args = script.argparse.Namespace(dataset_dir=str(tmp_path))
+    copy = script.dataset_copy(args, settings=None)
+    wanted = next(iter(rows.values()))[0]["instance_id"]
+
+    tasks = script.load_tasks([wanted], copy)
+
+    assert list(tasks) == [wanted]
+    assert copy.describe()["local_copy_sha256"] == copy.sha256
+    assert "dataset" in script.FIXED  # a resume may not switch copies
+    with pytest.raises(script.ModeError, match="not in the dataset"):
+        script.load_tasks(["nobody__nothing-1"], copy)
+
+
+def test_a_missing_dataset_copy_stops_the_run_before_any_model(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(script, "GeminiProvider", None)
+    settings = script.argparse.Namespace(state_dir=tmp_path / "state")
+    args = script.argparse.Namespace(dataset_dir=None)
+
+    with pytest.raises(script.DatasetCopyError, match="snapshot_dataset.py"):
+        script.dataset_copy(args, settings)
+
+
+def test_snapshot_dataset_writes_a_copy_campaigns_can_open(tmp_path, capsys):
+    spec = importlib.util.spec_from_file_location(
+        "devagent_snapshot_dataset", ROOT / "scripts" / "snapshot_dataset.py"
+    )
+    snapshot = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(snapshot)
+    fixture = ROOT / "backend" / "tests" / "fixtures" / "swe_rebench_rows.jsonl"
+
+    assert snapshot.main(["--out", str(tmp_path), "--rows-jsonl", str(fixture)]) == 0
+
+    copy = script.dataset_copy(script.argparse.Namespace(dataset_dir=str(tmp_path)), None)
+    assert copy.sha256 in capsys.readouterr().out
+    with pytest.raises(Exception, match="not pinned"):
+        snapshot.main(["--out", str(tmp_path), "--rows-jsonl", str(fixture), "--revision", "main"])
 
 
 def test_no_evaluation_pool_id_appears_in_experiments_w2():

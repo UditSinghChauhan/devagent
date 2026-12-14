@@ -49,6 +49,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping, Optional, Protocol, Sequence
 
+from devagent.experiment.errors import ManifestError
 from devagent.llm.errors import ProviderError
 from devagent.llm.gateway import LLMGateway
 from devagent.swe.baseline import AttemptState, Caps, run_b1
@@ -161,14 +162,26 @@ def eval_task_ids(
     git: Mapping[str, Any],
     *,
     batch: Optional[str] = None,
+    dataset_revision: Optional[str] = None,
 ) -> list[str]:
     """``--mode eval``: a frozen manifest whose hash matches, and a clean tree.
+
+    ``dataset_revision`` is the revision of the dataset copy the campaign
+    loads and grades from; it must be the manifest's.
 
     Returns the evaluation list (or one batch of it) in manifest order.
     """
     if manifest.get("status") != "frozen":
         raise ModeError(f"--mode eval needs a frozen manifest, not {manifest.get('status')!r}")
-    rebuilt = pools_from_manifest(manifest, tasks)
+    if dataset_revision is not None and manifest.get("revision") != dataset_revision:
+        raise ModeError(
+            f"the manifest pins dataset revision {manifest.get('revision')!r}, "
+            f"but the campaign reads {dataset_revision!r}"
+        )
+    try:
+        rebuilt = pools_from_manifest(manifest, tasks)
+    except ManifestError as error:
+        raise ModeError(str(error)) from error
     if rebuilt.manifest_hash != manifest.get("manifest_hash"):
         raise ModeError(
             "the manifest hash does not match its tasks: "

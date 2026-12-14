@@ -19,6 +19,11 @@ and a resume with a different configuration is refused.
 
 ``--mode eval`` needs a frozen manifest (``--manifest``) whose hash matches its
 tasks and a clean git tree. It is built and tested in W2 and not run.
+
+Tasks are loaded, and the official grader reads them, from the verified local
+copy of the pinned dataset revision (``scripts/snapshot_dataset.py`` writes it;
+``--dataset-dir``, default ``<state_dir>/datasets``). Neither touches the Hub
+during a campaign; the copy's revision and sha256 go into every record.
 """
 
 from __future__ import annotations
@@ -62,16 +67,17 @@ from devagent.swe.campaign import (  # noqa: E402
     replay_record,
     select_dev_tasks,
 )
+from devagent.swe.dataset_copy import (  # noqa: E402
+    DatasetCopy,
+    DatasetCopyError,
+    open_dataset_copy,
+    read_dataset_copy,
+)
 from devagent.swe.grading import OfficialGrader, grade_ours  # noqa: E402
 from devagent.swe.patch import PATCH_RULE_VERSION  # noqa: E402
 from devagent.swe.prompting import SWE_B1_SYSTEM_V2, SWE_TASK_V2  # noqa: E402
 from devagent.swe.sandbox import DockerSandbox, pull_image, remove_image  # noqa: E402
-from devagent.swe.tasks import (  # noqa: E402
-    DATASET_NAME,
-    DATASET_REVISION,
-    load_split_rows,
-    tasks_from_splits,
-)
+from devagent.swe.tasks import tasks_from_splits  # noqa: E402
 
 POOLS = ROOT / "experiments" / "w1" / "swe_pools_draft.json"
 VALIDATION = ROOT / "experiments" / "w1" / "harness_validation.json"
@@ -80,26 +86,33 @@ OFFICIAL_COMMIT = "e4907b7a90eafaa1f0a6428fd04fe31cdd8b4284"
 SMOKE_TASK = "huggingface__huggingface_hub-4056"
 DEV_MODEL = "gemini-3.1-flash-lite"
 #: The keys a resumed campaign must not change.
-FIXED = ("mode", "seed", "model", "conditions", "tasks", "caps", "prompts", "patch_rule")
-
-
-def hub_main_sha() -> Optional[str]:  # pragma: no cover - network
-    try:
-        from huggingface_hub import HfApi
-
-        return HfApi().dataset_info(DATASET_NAME).sha
-    except Exception:  # noqa: BLE001
-        return None
+FIXED = (
+    "mode",
+    "seed",
+    "model",
+    "conditions",
+    "tasks",
+    "caps",
+    "prompts",
+    "patch_rule",
+    "dataset",
+)
 
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def load_tasks(ids: Sequence[str]) -> dict[str, Any]:
+def dataset_copy(args: argparse.Namespace, settings) -> DatasetCopy:
+    """The verified copy of the pinned revision (no network)."""
+    directory = Path(args.dataset_dir) if args.dataset_dir else settings.state_dir / "datasets"
+    return open_dataset_copy(directory)
+
+
+def load_tasks(ids: Sequence[str], copy: DatasetCopy) -> dict[str, Any]:
     """Only the rows of ``ids`` are normalised; nothing else is kept."""
     wanted = set(ids)
-    rows = load_split_rows()
+    rows = read_dataset_copy(copy)
     rows = {s: [r for r in items if r["instance_id"] in wanted] for s, items in rows.items()}
     tasks = {t.instance_id: t for t in tasks_from_splits(rows)}
     missing = sorted(wanted - set(tasks))
@@ -179,19 +192,15 @@ def gateway(settings, *, replay: bool) -> tuple[LLMGateway, Optional[RateLimiter
 
 def run(args: argparse.Namespace, settings, ids: list[str], held: list[str]) -> int:
     git = git_revision(ROOT)
+    copy = dataset_copy(args, settings)
     if args.mode == "dev":
-        tasks = load_tasks(ids)
+        tasks = load_tasks(ids, copy)
     else:
         manifest = json.loads(Path(args.manifest).read_text(encoding="utf-8"))
         every = [e["instance_id"] for p in ("evaluation", "development") for e in manifest[p]]
-        tasks = load_tasks(every)
-        ids = eval_task_ids(manifest, tasks, git, batch=args.batch)
+        tasks = load_tasks(every, copy)
+        ids = eval_task_ids(manifest, tasks, git, batch=args.batch, dataset_revision=copy.revision)
 
-    sha = hub_main_sha()
-    if sha != DATASET_REVISION:
-        # The official grader reads the dataset's main branch, not our pinned revision.
-        print(f"error: the Hub's main is {sha}, not {DATASET_REVISION}", file=sys.stderr)
-        return 2
     official_python = Path(args.official_python)
     if not official_python.exists():
         print(f"error: no official grader at {official_python}", file=sys.stderr)
@@ -220,7 +229,7 @@ def run(args: argparse.Namespace, settings, ids: list[str], held: list[str]) -> 
         "prompts": prompts(),
         "interface_shown": False,
         "patch_rule": PATCH_RULE_VERSION,
-        "dataset": {"name": DATASET_NAME, "revision": DATASET_REVISION, "hub_main_sha": sha},
+        "dataset": copy.describe(),
         "official_harness": {
             "repo": "github.com/SWE-rebench/SWE-bench-fork",
             "commit": OFFICIAL_COMMIT,
@@ -231,7 +240,10 @@ def run(args: argparse.Namespace, settings, ids: list[str], held: list[str]) -> 
     check_header(records.with_name(f"{records.stem}_campaign.json"), header)
 
     official = OfficialGrader(
-        python=official_python, workdir=Path(args.official_workdir), run_prefix=args.name
+        python=official_python,
+        workdir=Path(args.official_workdir),
+        run_prefix=args.name,
+        dataset=copy,
     )
     reports = records.parent / f"{records.stem}_official_reports"
     campaign = Campaign(
@@ -270,7 +282,7 @@ def run(args: argparse.Namespace, settings, ids: list[str], held: list[str]) -> 
 def replay(args: argparse.Namespace, settings) -> int:
     records = RecordStore(Path(args.records)).load()
     final = [r for r in records if not r.get("superseded") and r.get("outcome")]
-    tasks = load_tasks(sorted({r["task_id"] for r in final}))
+    tasks = load_tasks(sorted({r["task_id"] for r in final}), dataset_copy(args, settings))
     built, _, offline = gateway(settings, replay=True)
     work = Path(args.work_dir) / args.name
     results = []
@@ -332,6 +344,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--work-dir", default=str(ROOT / ".cache" / "devagent" / "campaigns"))
     parser.add_argument("--official-python", default=str(TOOLS / "venv" / "bin" / "python"))
     parser.add_argument("--official-workdir", default=str(TOOLS / "runs"))
+    parser.add_argument(
+        "--dataset-dir", help="the pinned dataset copy (default <state_dir>/datasets)"
+    )
     parser.add_argument("--replay", action="store_true")
     args = parser.parse_args(argv)
 
@@ -351,7 +366,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             print("error: the response cache must be on and persistent (replay)", file=sys.stderr)
             return 2
         return replay(args, settings) if args.replay else run(args, settings, ids, held)
-    except ModeError as error:
+    except (ModeError, DatasetCopyError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
 

@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from devagent.swe.dataset_copy import DatasetCopy, UnpinnedRevision, write_dataset_copy
 from devagent.swe.grading import (
     GradingDisagreement,
     OfficialGrader,
@@ -14,7 +15,7 @@ from devagent.swe.grading import (
     grade_ours,
 )
 from devagent.swe.sandbox import PatchResult, TestRunResult
-from devagent.swe.tasks import normalise_row, read_rows_jsonl
+from devagent.swe.tasks import DATASET_REVISION, normalise_row, read_rows_jsonl
 
 FIXTURE = Path(__file__).parent / "fixtures" / "swe_rebench_rows.jsonl"
 
@@ -24,6 +25,11 @@ def task():
     rows = read_rows_jsonl(FIXTURE)
     split, items = next(iter(rows.items()))
     return normalise_row(items[0], split=split)
+
+
+@pytest.fixture
+def copy(tmp_path) -> DatasetCopy:
+    return write_dataset_copy(tmp_path / "datasets", read_rows_jsonl(FIXTURE))
 
 
 def fixed(resolved: bool):
@@ -85,14 +91,25 @@ def test_a_native_verdict_that_differs_from_the_uniform_one_is_flagged(task):
     assert grading["native"]["verdict_differs_from_uniform"] is True
 
 
-def test_an_empty_patch_is_unresolved_without_running_a_grader(task, tmp_path):
+def test_an_empty_patch_is_unresolved_without_running_a_grader(task, tmp_path, copy):
     assert grade_ours(task, "  \n", sandbox_factory=_never) == {
         "resolved": False,
         "empty_patch": True,
         "patch_applied": None,
     }
-    official = OfficialGrader(python=tmp_path / "no-python", workdir=tmp_path, run_prefix="x")
+    official = OfficialGrader(
+        python=tmp_path / "no-python", workdir=tmp_path, run_prefix="x", dataset=copy
+    )
     assert official(task, "", "B1") == {"resolved": False, "empty_patch": True}
+
+
+@pytest.mark.parametrize("revision", ["main", "", "34d5a58"])
+def test_the_official_grader_refuses_an_unpinned_dataset_revision(tmp_path, copy, revision):
+    unpinned = DatasetCopy(
+        path=copy.path, dataset=copy.dataset, revision=revision, sha256=copy.sha256, rows=copy.rows
+    )
+    with pytest.raises(UnpinnedRevision):
+        OfficialGrader(python=Path("/py"), workdir=tmp_path, run_prefix="x", dataset=unpinned)
 
 
 def _never(image):  # pragma: no cover - must not be called
@@ -170,7 +187,7 @@ def test_a_test_patch_that_no_longer_applies_is_unresolved(task):
     assert verdict["resolved"] is False and verdict["test_patch_applied"] is False
 
 
-def test_the_official_grader_gets_a_one_entry_predictions_file(task, tmp_path, monkeypatch):
+def test_the_official_grader_gets_a_one_entry_predictions_file(task, tmp_path, monkeypatch, copy):
     seen = {}
 
     def fake_run(instance_id, **kwargs):
@@ -178,7 +195,7 @@ def test_the_official_grader_gets_a_one_entry_predictions_file(task, tmp_path, m
         return {"resolved": True, "patch_successfully_applied": True, "report_path": "r"}
 
     monkeypatch.setattr("devagent.swe.grading.run_official_grader", fake_run)
-    grader = OfficialGrader(python=Path("/py"), workdir=tmp_path, run_prefix="w2dev")
+    grader = OfficialGrader(python=Path("/py"), workdir=tmp_path, run_prefix="w2dev", dataset=copy)
 
     verdict = grader(task, "diff --git a/x b/x\n", "B1/run")
 
@@ -191,5 +208,9 @@ def test_the_official_grader_gets_a_one_entry_predictions_file(task, tmp_path, m
         }
     ]
     assert "/" not in seen["model_name"] and "/" not in seen["run_id"]
-    assert seen["dataset"] == "nebius/SWE-rebench-leaderboard"
+    # The pinned local copy, offline: never the Hub's moving main.
+    assert seen["dataset"] == str(copy.path) and seen["dataset"].endswith(".jsonl")
+    assert seen["offline"] is True
     assert verdict["resolved"] is True and verdict["empty_patch"] is False
+    assert verdict["dataset_revision"] == DATASET_REVISION == copy.revision
+    assert verdict["dataset_sha256"] == copy.sha256
