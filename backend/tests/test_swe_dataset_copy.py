@@ -14,6 +14,7 @@ from devagent.swe.dataset_copy import (
     read_dataset_copy,
     require_pinned,
     write_dataset_copy,
+    write_instance_dataset,
 )
 from devagent.swe.tasks import DATASET_REVISION, load_split_rows, read_rows_jsonl
 
@@ -95,6 +96,42 @@ def test_a_copy_of_another_revision_is_refused(tmp_path, rows):
 def test_a_missing_copy_says_how_to_write_one(tmp_path):
     with pytest.raises(DatasetCopyError, match="snapshot_dataset.py"):
         open_dataset_copy(tmp_path, revision=SHA)
+
+
+def test_the_grader_gets_one_row_for_a_task_the_dataset_lists_in_two_splits(tmp_path, rows):
+    # SWE-rebench lists every task twice (its month and "test"). The fork
+    # ignores the split for a local .jsonl, so the full copy would have it
+    # evaluate the instance twice under one run ID.
+    splits = [s for s, items in rows.items() for r in items if r["instance_id"] == "alpha__alpha-1"]
+    assert len(splits) == 2
+    copy = write_dataset_copy(tmp_path / "d", rows, revision=SHA)
+
+    one = write_instance_dataset(copy, "alpha__alpha-1", tmp_path / "g" / "one.jsonl")
+
+    lines = one.read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 1
+    row = json.loads(lines[0])
+    assert row == next(r for r in rows[splits[0]] if r["instance_id"] == "alpha__alpha-1")
+    assert "_split" not in row
+
+
+def test_an_instance_not_in_the_copy_is_refused(tmp_path, rows):
+    copy = write_dataset_copy(tmp_path, rows, revision=SHA)
+    with pytest.raises(DatasetCopyError, match="not in"):
+        write_instance_dataset(copy, "nope__nope-1", tmp_path / "one.jsonl")
+
+
+def test_differing_rows_for_one_instance_are_refused(tmp_path, rows):
+    split = next(
+        s for s, items in rows.items() if any(r["instance_id"] == "alpha__alpha-1" for r in items)
+    )
+    rows[split] = [
+        {**r, "problem_statement": "changed"} if r["instance_id"] == "alpha__alpha-1" else r
+        for r in rows[split]
+    ]
+    copy = write_dataset_copy(tmp_path, rows, revision=SHA)
+    with pytest.raises(DatasetCopyError, match="differ"):
+        write_instance_dataset(copy, "alpha__alpha-1", tmp_path / "one.jsonl")
 
 
 @pytest.mark.parametrize("call", ["write", "open"])

@@ -208,8 +208,12 @@ def test_the_official_grader_gets_a_one_entry_predictions_file(task, tmp_path, m
         }
     ]
     assert "/" not in seen["model_name"] and "/" not in seen["run_id"]
-    # The pinned local copy, offline: never the Hub's moving main.
-    assert seen["dataset"] == str(copy.path) and seen["dataset"].endswith(".jsonl")
+    # The task's one row of the pinned copy, offline: never the Hub's moving
+    # main, and never the task twice (it is listed in two splits).
+    dataset = Path(seen["dataset"])
+    assert dataset.suffix == ".jsonl" and dataset.parent.parent == tmp_path
+    rows = [json.loads(line) for line in dataset.read_text().splitlines()]
+    assert [r["instance_id"] for r in rows] == [task.instance_id]
     assert seen["offline"] is True
     assert verdict["resolved"] is True and verdict["empty_patch"] is False
     assert verdict["dataset_revision"] == DATASET_REVISION == copy.revision

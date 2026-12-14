@@ -31,7 +31,7 @@ import json
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-from devagent.swe.dataset_copy import DatasetCopy
+from devagent.swe.dataset_copy import DatasetCopy, write_instance_dataset
 from devagent.swe.sandbox import DockerSandbox, TestPlan, grade
 from devagent.swe.tasks import SweTask, require_pinned
 from devagent.swe.validation import run_official_grader
@@ -154,12 +154,16 @@ class OfficialGrader:
         preds = write_predictions(
             self.workdir / "preds" / f"{run_id}.json", task.instance_id, model, patch
         )
+        # One row: the dataset lists each task twice, and the fork would run both.
+        rows = write_instance_dataset(
+            self.dataset, task.instance_id, self.workdir / "instances" / f"{run_id}.jsonl"
+        )
         out = run_official_grader(
             task.instance_id,
             python=self.python,
             workdir=self.workdir,
             run_id=run_id,
-            dataset=str(self.dataset.path),
+            dataset=str(rows),
             predictions=str(preds),
             model_name=model,
             timeout=self.timeout,

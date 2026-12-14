@@ -18,7 +18,6 @@ offline. ``--rows-jsonl`` (tests) replaces the rows but not the grader's copy.
 from __future__ import annotations
 
 import argparse
-import functools
 import json
 import sys
 from datetime import datetime, timezone
@@ -34,6 +33,7 @@ from devagent.swe.dataset_copy import (  # noqa: E402
     open_dataset_copy,
     read_dataset_copy,
     require_pinned,
+    write_instance_dataset,
 )
 from devagent.swe.tasks import (  # noqa: E402
     DATASET_NAME,
@@ -62,19 +62,29 @@ def select(pools_file: Path, pool: str, n: int) -> list[str]:
 def official_grader(python: Path, workdir: Path, run_id: str, timeout: int, dataset: DatasetCopy):
     """The official grader on one instance with the gold patch, from the pinned copy.
 
+    The fork is given the instance's one row: the dataset lists every task in
+    two splits, and the fork would evaluate both.
+
     Raises:
         UnpinnedRevision: ``dataset`` is not of a pinned commit SHA.
     """
     require_pinned(dataset.revision)
-    return functools.partial(
-        run_official_grader,
-        python=python,
-        workdir=workdir,
-        run_id=run_id,
-        dataset=str(dataset.path),
-        timeout=timeout,
-        offline=True,
-    )
+
+    def grade(instance_id: str) -> dict:
+        rows = write_instance_dataset(
+            dataset, instance_id, workdir / "instances" / f"{run_id}-{instance_id}.jsonl"
+        )
+        return run_official_grader(
+            instance_id,
+            python=python,
+            workdir=workdir,
+            run_id=run_id,
+            dataset=str(rows),
+            timeout=timeout,
+            offline=True,
+        )
+
+    return grade
 
 
 def copy_dir(args: argparse.Namespace) -> Path:

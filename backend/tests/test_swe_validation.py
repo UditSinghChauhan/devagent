@@ -267,29 +267,34 @@ class TestScript:
 
 class TestOfficialGrader:
     @staticmethod
-    def _fake_run(calls, tmp_path, model="gold"):
+    def _fake_run(calls, tmp_path, model="gold", instance="x__y-1"):
         def fake_run(argv, cwd, **kw):
             calls.update(argv=argv, cwd=cwd, env=kw.get("env"))
-            report = tmp_path / f"logs/run_evaluation/rid/{model}/x__y-1/report.json"
+            report = tmp_path / f"logs/run_evaluation/rid/{model}/{instance}/report.json"
             report.parent.mkdir(parents=True)
-            report.write_text(json.dumps({"x__y-1": {"resolved": True}}))
+            report.write_text(json.dumps({instance: {"resolved": True}}))
             return subprocess.CompletedProcess(argv, 0, "", "")
 
         return fake_run
 
     def test_it_runs_the_fork_and_reads_its_report(self, tmp_path, monkeypatch):
         calls = {}
-        monkeypatch.setattr(validation.subprocess, "run", self._fake_run(calls, tmp_path))
+        task = "alpha__alpha-1"  # listed in two splits, like every SWE-rebench task
+        monkeypatch.setattr(
+            validation.subprocess, "run", self._fake_run(calls, tmp_path, instance=task)
+        )
         copy = self._copy(tmp_path)
         grade = script.official_grader(Path("/venv/python"), tmp_path, "rid", 900, copy)
-        assert grade("x__y-1")["resolved"] is True
+        assert grade(task)["resolved"] is True
         argv = calls["argv"]
         assert argv[:3] == ["/venv/python", "-m", "swebench.harness.run_evaluation"]
         assert argv[argv.index("--predictions_path") + 1] == "gold"
         assert argv[argv.index("--namespace") + 1] == "swerebench"
-        assert argv[argv.index("--instance_ids") + 1] == "x__y-1"
-        # The pinned local copy, never the Hub's moving main.
-        assert argv[argv.index("--dataset_name") + 1] == str(copy.path)
+        assert argv[argv.index("--instance_ids") + 1] == task
+        # The task's one row of the pinned copy, never the Hub's moving main.
+        dataset = Path(argv[argv.index("--dataset_name") + 1])
+        rows = [json.loads(line) for line in dataset.read_text().splitlines()]
+        assert [r["instance_id"] for r in rows] == [task]
         assert calls["env"]["HF_DATASETS_OFFLINE"] == "1"
         assert calls["cwd"] == tmp_path
 
@@ -363,4 +368,4 @@ class TestOfficialGrader:
         )
         grade = script.official_grader(Path("p"), tmp_path, "rid", 900, self._copy(tmp_path))
         with pytest.raises(RuntimeError, match="boom"):
-            grade("x__y-1")
+            grade("alpha__alpha-1")

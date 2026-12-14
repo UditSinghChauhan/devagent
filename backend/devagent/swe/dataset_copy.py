@@ -1,8 +1,8 @@
 """A pinned, verified local copy of the SWE-rebench dataset (W2 review).
 
 Our task loader and the official grader both read this one file during a
-campaign, so neither reaches the network and both read exactly the pinned
-revision. (Offline, ``datasets.load_dataset`` falls back to "the latest cached
+campaign (the grader through a one-row extract, :func:`write_instance_dataset`),
+so neither reaches the network and both read exactly the pinned revision. (Offline, ``datasets.load_dataset`` falls back to "the latest cached
 version" whatever ``revision`` says, so the Hugging Face cache alone does not
 enforce the pin.)
 
@@ -45,6 +45,7 @@ __all__ = [
     "read_dataset_copy",
     "require_pinned",
     "write_dataset_copy",
+    "write_instance_dataset",
 ]
 
 
@@ -156,3 +157,32 @@ def open_dataset_copy(
 def read_dataset_copy(copy: DatasetCopy) -> dict[str, list[dict[str, Any]]]:
     """Every row of the copy, by split (the shape :func:`load_split_rows` returns)."""
     return read_rows_jsonl(copy.path)
+
+
+def write_instance_dataset(copy: DatasetCopy, instance_id: str, path: Path) -> Path:
+    """Write the one row of ``instance_id`` as the official grader's ``.jsonl`` dataset.
+
+    SWE-rebench lists every task in two splits (its month and ``test``). The
+    fork ignores the split for a local file, so given the whole copy it would
+    evaluate the instance once per row, under one run ID.
+
+    Raises:
+        DatasetCopyError: the instance is not in the copy, or its rows differ.
+    """
+    needle = json.dumps(instance_id)
+    rows = []
+    with Path(copy.path).open(encoding="utf-8") as lines:
+        for line in lines:
+            if needle in line:
+                row = json.loads(line)
+                if row.get("instance_id") == instance_id:
+                    row.pop("_split", None)
+                    rows.append(row)
+    if not rows:
+        raise DatasetCopyError(f"{instance_id} is not in {copy.path}")
+    if any(row != rows[0] for row in rows[1:]):
+        raise DatasetCopyError(f"the {len(rows)} rows of {instance_id} in {copy.path} differ")
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    _write_atomic(path, (json.dumps(rows[0], sort_keys=True, ensure_ascii=False) + "\n").encode())
+    return path
