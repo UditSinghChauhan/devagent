@@ -2518,3 +2518,143 @@ enforce the pin.
   real ledger was adopted with identical per-day counts.
 - The response cache and the exec logs stay under `.cache/`: the replay
   check still needs them (W2 report, risks).
+
+---
+
+## 2026-12-17 — Pre-registration: the W3 floor probe on `gemini-3.5-flash-lite`
+
+**Status:** Accepted (owner, 17 Dec 2026). Registered and pushed before any
+W3 request to `gemini-3.5-flash-lite`.
+**Milestone:** v1 W3 — T1
+
+### Purpose
+
+W2 resolved 0 of 16 development attempts on `gemini-3.1-flash-lite`. The
+probe asks whether the evaluation model clears a floor on the same tasks
+before Stage 2 builds P. It is a development probe, not the evaluation: its
+tasks are development-pool tasks, and none of its numbers is pooled with
+any evaluation result.
+
+### Probe date
+
+**2026-12-17 (Pacific).** Owner rule: if the pre-registration and the
+allowance commit are pushed by 2026-12-18 00:00 UTC, the probe runs on
+2026-12-17 (Pacific); otherwise on 2026-12-18 (Pacific). The push time is
+reported in the Stage 1 report. Every probe request is sent on the probe
+date; none on any other date.
+
+### What runs (fixed; nothing changes between the first and the last probe request)
+
+| Item | Value |
+|---|---|
+| Condition | B1 only (`devagent/swe/baseline.py`) |
+| Model | `gemini-3.5-flash-lite`; every `modelVersion` recorded |
+| Temperature | provider default (not sent) |
+| Prompts | `swe_b1.system@v2` (`f7a93a747fb95c5a`), `swe.task@v2` (`064d04b105714ad3`), `swe_b1.no_tool@v2` (`18c32989b8f49ce8`), `swe_b1.truncated@v1` (`7173e1f9997742aa`) |
+| Tools | the W2 tool layer as merged in `1431b3f` (tools v1: the `view` header defect of the W2 audit is not fixed) |
+| Patch rule | `w2-v3` |
+| Caps | 60 model calls (the only budget), 1,800 s active time, 4,000,000-token safety ceiling |
+| Tasks | the 8 W2 development tasks, in W2's order: `astronomy-commons__lsdb-1349`, `macbre__sql-metadata-625_interface`, `ultraplot__ultraplot-696`, `schemathesis__schemathesis-3778`, `pyinfra-dev__pyinfra-1679_interface`, `itsdnns__docsight-437`, `celestoai__smolvm-172`, `cs-si__eodag-2176` |
+| Mode, seed | `--mode dev`, seed 0, `scripts/run_campaign.py --select w3-probe` |
+| Dataset | the verified local copy of revision `34d5a58864acf91613740a09ec5d205228dcfa39` |
+| Grading | ours and the official SWE-rebench grader (`e4907b7a`), on the uniform patch; a disagreement stops the campaign (W2 rule) |
+| Interface | not shown (`interface_shown: false`) |
+
+No prompt, tool, cap or B1 code change is made during the probe. If one
+becomes necessary, the probe stops and the change goes to the owner.
+
+### Allowance (amends the brief's 450; owner decision)
+
+- `gemini-3.5-flash-lite` may make at most **480 requests** (8 attempts ×
+  60 calls) on 2026-12-17 (Pacific), and **0 on every other date** from
+  2026-12-12 to 2027-12-31. The allowance lapses at the next Pacific
+  midnight by its date window, with no further change. Under the
+  free-tier limit of 500/day.
+- `config/rate_limits.json`: the W1 probe budget and the W2 zero budget
+  end on 2026-12-16 (neither has a request after 2026-12-11), the probe
+  budget covers 2026-12-17 only, and a zero budget covers 2026-12-18 to
+  2027-12-31. W4 replaces that one with the evaluation allowance by its own
+  reviewed change. A test checks every date in the range.
+- With 480 and the 60-call floor, all 8 attempts can start, provided no
+  request is spent on retries: a retried 429 or 503 is a request on the
+  ledger. If the remaining allowance falls under 60 before an attempt, or an
+  attempt pauses on the allowance, or an `infrastructure` ending cannot be
+  re-run within the allowance, that task is reported as **not completed**
+  and counts as **not resolved** for the decision rule. It is not run on
+  another date.
+
+### Outputs
+
+`experiments/w3/probe_records.jsonl` (with its `_campaign.json` header and
+official reports) and `experiments/w3/probe_summary.md`, headed
+"Development probe: not the evaluation". Per task: resolved (official
+grader), outcome class, calls, tokens per call, whether the agent ran any
+test command (the W2 audit's definition: `pytest`, `python -m
+pytest|unittest`, `tox` or `nox` at command position), and the paired W2
+`gemini-3.1-flash-lite` B1 result from `experiments/w2/dev_records.jsonl`.
+
+### Decision rule (a planning heuristic, not a statistical test)
+
+- **≥ 2 of 8 resolved → GO:** proceed to Stage 2.
+- **0–1 of 8 resolved → NO-GO:** stop and report; the owner re-plans
+  before Stage 2.
+
+---
+
+## 2026-12-17 — Pre-registration: T3 validation of the evaluation candidates and the remaining development tasks
+
+**Status:** Accepted (owner, 17 Dec 2026). Recorded before the first T3 run.
+**Milestone:** v1 W3 — T3
+
+### Scope
+
+- The 50 evaluation candidates of `experiments/w1/swe_pools_draft.json`,
+  in draw order. T3 is the only code this week allowed to load them, with
+  gold and empty patches only: no model, no agent, no prompt.
+- The 4 development-pool tasks not validated in W1, under the same rule
+  (owner addition), so that T8 can draw from them.
+
+### Procedure, per task
+
+Pull the image; apply the gold patch and grade it **3 times with both
+graders**; grade the empty patch (test patch only) **once with both
+graders**. Apply patch rule `w2-v3` to every gold file and record any gold
+file it would drop, and any gold file that touches pytest configuration
+(`pytest.ini`, `pyproject.toml` `[tool.pytest*]`, `setup.cfg`, `tox.ini`,
+`conftest.py`).
+
+### Exclusion rule (pre-declared)
+
+A candidate is **invalid** if any of these holds:
+
+1. any of the 3 gold runs is unresolved (by either grader);
+2. the empty patch resolves (by either grader);
+3. the two graders disagree on any run;
+4. the image fails to pull or the container fails to start.
+
+Invalid candidates are excluded, with the reason recorded, and **never
+replaced**. A gold file the patch rule would drop is reported for the
+owner's decision at the freeze (the W2 entry "Gold patches under the patch
+rule"), not resolved here.
+
+### Batches and images
+
+Batch A = the first 30 valid evaluation candidates in draw order; batch B =
+the remaining valid ones. Batch A's images stay on disk for Week 4; the
+others are pruned. The frozen manifest is not created; the owner freezes it
+in Week 4 after review. Output: `experiments/w3/validation_report.json` and
+`.md` (per task: status, reason, gold run times, image size).
+
+---
+
+## 2026-12-17 — Pre-registration: T8 dry-run task selection
+
+**Status:** Accepted (owner, 17 Dec 2026)
+**Milestone:** v1 W3 — T8
+
+T8's 5 development tasks are a seeded draw (seed 0, the pools' draw-order
+rule, `sha256("<seed>:<task>")`) from the **validated** development tasks
+(W1's 10 plus any of the 4 that T3 validates), **excluding the 8 probe
+tasks**. Only if fewer than 5 remain is the set filled from the probe tasks,
+in the same draw order. The overlap with the probe is recorded in the T8
+campaign header and the W3 report.
