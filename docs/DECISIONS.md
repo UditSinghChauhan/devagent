@@ -2637,6 +2637,31 @@ replaced**. A gold file the patch rule would drop is reported for the
 owner's decision at the freeze (the W2 entry "Gold patches under the patch
 rule"), not resolved here.
 
+### Method details (recorded before the first T3 run)
+
+- **The official grader cannot grade an empty patch.** The fork drops an
+  empty prediction before running anything
+  (`swebench/harness/run_evaluation.py`, lines 214–226, `empty_patch_ids`),
+  so it would report "unresolved" without running a test. For the empty
+  check, **both graders are given the same one-line sentinel patch**
+  (`devagent/swe/candidates.py`, `EMPTY_CHECK_PATCH`): it adds
+  `.devagent-empty-check` at the repository root, a non-Python, non-test
+  file that nothing imports, and changes no code. The test patch is then
+  applied and the tests run as for any prediction.
+- **The empty check is also held to W1's rule** (2026-12-12, "Every task is
+  validated"): the run is invalid if it passes any `FAIL_TO_PASS` test, by
+  either grader (our report, or the official report's `tests_status`), as
+  well as if it resolves.
+- **Infrastructure failures are not validation outcomes.** Before each task
+  the script checks that DNS resolves the registry and Docker answers; if
+  not, it stops without recording the task. A grader that crashes without a
+  verdict marks the task `error`, which is not classified and is re-run on
+  resume. Rule 4 (image fails) applies to a pull failure or a container that
+  will not start while the infrastructure check passes.
+- Order: the 4 development tasks first, then the 50 candidates in draw
+  order. Every run's raw verdict is kept in the report, so the owner can
+  re-apply a changed rule without re-running.
+
 ### Batches and images
 
 Batch A = the first 30 valid evaluation candidates in draw order; batch B =
