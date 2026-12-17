@@ -85,6 +85,13 @@ TOOLS = Path.home() / ".cache" / "devagent" / "tools" / "swebench-fork"
 OFFICIAL_COMMIT = "e4907b7a90eafaa1f0a6428fd04fe31cdd8b4284"
 SMOKE_TASK = "huggingface__huggingface_hub-4056"
 DEV_MODEL = "gemini-3.1-flash-lite"
+#: W3 T1 (DECISIONS.md, 2026-12-17 pre-registration): B1 on the evaluation model,
+#: on the 8 W2 development tasks in W2's order. The only way this script sends a
+#: request to gemini-3.5; the date allowance in config/rate_limits.json does the rest.
+PROBE_SELECTION = "w3-probe"
+PROBE_MODEL = "gemini-3.5-flash-lite"
+PROBE_CONDITIONS = ["B1"]
+W2_DEV_HEADER = ROOT / "experiments" / "w2" / "dev_records_campaign.json"
 #: The keys a resumed campaign must not change.
 FIXED = (
     "mode",
@@ -141,6 +148,8 @@ def select(args: argparse.Namespace) -> tuple[list[str], list[str]]:
         validation = json.loads(Path(args.validation_file).read_text(encoding="utf-8"))
         validated = [t["instance_id"] for t in validation["tasks"] if t["valid"]]
         ids, held = select_dev_tasks(validated, exclude=[SMOKE_TASK], hold_back=1, seed=args.seed)
+    elif args.select == PROBE_SELECTION:
+        ids = list(json.loads(W2_DEV_HEADER.read_text(encoding="utf-8"))["tasks"])
     else:
         ids = list(args.tasks)
     return dev_task_ids(pools, ids), held
@@ -331,7 +340,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--records", required=True)
     chosen = parser.add_mutually_exclusive_group()
     chosen.add_argument("--tasks", nargs="+")
-    chosen.add_argument("--select", choices=("w2-dev",))
+    chosen.add_argument("--select", choices=("w2-dev", PROBE_SELECTION))
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--model", default=DEV_MODEL)
     parser.add_argument("--conditions", nargs="+", choices=CONDITIONS, default=list(CONDITIONS))
@@ -350,7 +359,19 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--replay", action="store_true")
     args = parser.parse_args(argv)
 
-    if args.model.startswith("gemini-3.5"):
+    if args.select == PROBE_SELECTION:
+        if (
+            args.mode != "dev"
+            or args.model != PROBE_MODEL
+            or list(args.conditions) != PROBE_CONDITIONS
+        ):
+            print(
+                f"error: --select {PROBE_SELECTION} runs only B1 on {PROBE_MODEL} in --mode dev"
+                " (DECISIONS.md, 2026-12-17 pre-registration)",
+                file=sys.stderr,
+            )
+            return 2
+    elif args.model.startswith("gemini-3.5"):
         print("error: no requests to gemini-3.5 before W4", file=sys.stderr)
         return 2
     if not args.replay:

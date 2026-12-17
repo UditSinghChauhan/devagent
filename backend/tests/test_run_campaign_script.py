@@ -61,6 +61,39 @@ def test_gemini_3_5_is_refused(no_loading, pools, tmp_path, capsys):
     assert code == 2 and "gemini-3.5" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize(
+    "extra",
+    [
+        ["--model", "gemini-3.5-flash-lite"],  # B0 and B1 by default
+        ["--model", "gemini-3.5-flash-lite", "--conditions", "B0"],
+        ["--model", "gemini-3.1-flash-lite", "--conditions", "B1"],
+        ["--model", "gemini-3.5-flash", "--conditions", "B1"],
+        ["--model", "gemini-3.5-flash-lite", "--conditions", "B1", "--mode", "eval",
+         "--manifest", "m.json"],
+    ],
+)  # fmt: skip
+def test_the_w3_probe_runs_only_b1_on_gemini_3_5_flash_lite_in_dev_mode(
+    no_loading, tmp_path, capsys, extra
+):
+    code = script.main(
+        ["--name", "t", "--records", str(tmp_path / "r.jsonl"), "--select", "w3-probe", *extra]
+    )
+
+    assert code == 2 and "w3-probe" in capsys.readouterr().err
+    assert not (tmp_path / "r.jsonl").exists()
+
+
+def test_the_w3_probe_selection_is_the_eight_w2_development_tasks_in_w2_order():
+    w2 = json.loads((ROOT / "experiments" / "w2" / "dev_records_campaign.json").read_text())
+    args = script.argparse.Namespace(
+        select="w3-probe", tasks=None, seed=0, pools_file=str(script.POOLS)
+    )
+
+    tasks, held = script.select(args)
+
+    assert tasks == w2["tasks"] and len(tasks) == 8 and held == []
+
+
 def test_eval_mode_needs_a_manifest(no_loading, tmp_path):
     with pytest.raises(SystemExit):
         script.main(["--mode", "eval", "--name", "t", "--records", str(tmp_path / "r.jsonl")])
