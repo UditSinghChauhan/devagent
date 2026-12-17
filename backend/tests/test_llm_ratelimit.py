@@ -453,21 +453,53 @@ class TestRepositoryConfig:
             rl.acquire(DEV_MODEL, 1)
         assert raised.value.limit == "requests_per_day" and raised.value.allowed == 450
 
-    def test_the_evaluation_model_is_capped_at_zero_from_w2_until_w4(self):
-        budget = next(
-            b for b in self.CONFIG.for_model(EVAL_MODEL).budgets if b.name.startswith("w2-")
-        )
-        assert budget.max_requests == 0
-        assert budget.start <= date(2026, 12, 12) and budget.end >= date(2027, 1, 31)
+    #: The W3 probe date (DECISIONS.md, 2026-12-17 pre-registration) and its allowance.
+    PROBE_DATE = date(2026, 12, 17)
+    PROBE_ALLOWANCE = 480
+
+    def test_the_evaluation_model_allowance_is_480_on_the_probe_date_and_0_on_every_other(self):
+        day, last = date(2026, 12, 12), date(2027, 12, 31)
+        wrong = []
+        while day <= last:
+            for hour, minute in ((0, 0), (12, 0), (23, 59)):
+                clock = FakeClock(pacific(day.year, day.month, day.day, hour, minute, 0))
+                room = RateLimiter(self.CONFIG, clock=clock).remaining_today(EVAL_MODEL)
+                expected = self.PROBE_ALLOWANCE if day == self.PROBE_DATE else 0
+                if room != expected:
+                    wrong.append((day.isoformat(), hour, minute, room))
+            day += timedelta(days=1)
+        assert wrong == []
+
+    def test_the_probe_allowance_stops_at_480_and_lapses_at_the_next_pacific_midnight(self):
+        clock = FakeClock(pacific(2026, 12, 17, 0, 0, 30))
+        rl = RateLimiter(self.CONFIG, clock=clock)
+        for _ in range(self.PROBE_ALLOWANCE):
+            rl.acquire(EVAL_MODEL, 1)
+            clock.advance(5)  # stay under 15 requests a minute
+        with pytest.raises(QuotaExhausted) as raised:
+            rl.acquire(EVAL_MODEL, 1)
+        assert raised.value.allowed == self.PROBE_ALLOWANCE
+        assert raised.value.limit.startswith("budget:w3-probe")
+
+        clock.advance((pacific(2026, 12, 18, 0, 0, 1) - clock.now()).total_seconds())
+        with pytest.raises(QuotaExhausted) as raised:
+            rl.acquire(EVAL_MODEL, 1)
+        assert raised.value.allowed == 0
 
     @pytest.mark.parametrize(
-        "moment", [pacific(2026, 12, 12, 9, 0, 0), pacific(2026, 12, 25, 23, 59, 0)]
+        ("moment", "budget"),
+        [
+            (pacific(2026, 12, 12, 9, 0, 0), "w2-to-w4-no-evaluation-model"),
+            (pacific(2026, 12, 16, 23, 59, 59), "w2-to-w4-no-evaluation-model"),
+            (pacific(2026, 12, 18, 0, 0, 0), "w3-after-probe-no-evaluation-model"),
+            (pacific(2026, 12, 25, 23, 59, 0), "w3-after-probe-no-evaluation-model"),
+        ],
     )
-    def test_any_evaluation_model_request_is_refused_before_it_is_sent(self, moment):
+    def test_any_evaluation_model_request_off_the_probe_date_is_refused(self, moment, budget):
         rl = RateLimiter(self.CONFIG, clock=FakeClock(moment))
         with pytest.raises(QuotaExhausted) as raised:
             rl.acquire(EVAL_MODEL, 1)
-        assert raised.value.limit == "budget:w2-to-w4-no-evaluation-model"
+        assert raised.value.limit == f"budget:{budget}"
         assert raised.value.allowed == 0
         rl.acquire(DEV_MODEL, 1)  # the development model is unaffected
 
