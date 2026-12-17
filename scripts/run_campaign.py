@@ -75,6 +75,7 @@ from devagent.swe.dataset_copy import (  # noqa: E402
 )
 from devagent.swe.grading import OfficialGrader, grade_ours  # noqa: E402
 from devagent.swe.patch import PATCH_RULE_VERSION  # noqa: E402
+from devagent.swe.preflight import first_problem  # noqa: E402
 from devagent.swe.prompting import SWE_B1_SYSTEM_V2, SWE_TASK_V2  # noqa: E402
 from devagent.swe.sandbox import DockerSandbox, pull_image, remove_image  # noqa: E402
 from devagent.swe.tasks import tasks_from_splits  # noqa: E402
@@ -106,8 +107,65 @@ FIXED = (
 )
 
 
+#: Stops a later run may resume without review (quota, outage, container); any
+#: other stop (an error, a grader disagreement, grading failure, repeated
+#: infrastructure endings) halts the campaign until the owner has looked.
+RESUMABLE_STOPS = frozenset(
+    {"daily call floor", "ledger quota", "server quota", "preflight", "sandbox"}
+)
+#: Exit code when the preflight finds DNS or Docker down before anything runs.
+PREFLIGHT_EXIT = 4
+
+
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def status_line(
+    *,
+    name: str,
+    state: str,
+    records: Sequence[dict[str, Any]],
+    total: int,
+    model: str,
+    remaining: Optional[int],
+    usage: dict[str, int],
+    last_error: Optional[str],
+) -> str:
+    """One line: when, state, attempts done, today's room and ledger, last error."""
+    done = len({(r["task_id"], r["condition"]) for r in records if not r.get("superseded")})
+    error = " ".join((last_error or "-").split())[:300]
+    return (
+        f"{_now()} campaign={name} state={state} done={done}/{total} "
+        f"remaining_today={remaining} ledger={model}:{usage.get('requests', 0)}req/"
+        f"{usage.get('tokens', 0)}tok last_error={error}"
+    )
+
+
+def write_status(path: Path, line: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(line + "\n", encoding="utf-8")
+    tmp.replace(path)
+
+
+def last_error_of(record: dict[str, Any]) -> Optional[str]:
+    if record.get("status") in ("infrastructure", "error"):
+        why = record.get("infrastructure_reason") or record.get("error") or ""
+        return f"{record.get('attempt_id')}: {record['status']} {why}".strip()
+    return None
+
+
+class StatusRecordStore(RecordStore):
+    """A record store that reports after every appended attempt."""
+
+    def __init__(self, path: Path, on_append):
+        super().__init__(path)
+        self.on_append = on_append
+
+    def append(self, record) -> None:
+        super().append(record)
+        self.on_append(dict(record))
 
 
 def dataset_copy(args: argparse.Namespace, settings) -> DatasetCopy:
@@ -222,6 +280,35 @@ def run(args: argparse.Namespace, settings, ids: list[str], held: list[str]) -> 
         return 2
 
     records = Path(args.records)
+    status_path = (
+        Path(args.status_file)
+        if args.status_file
+        else settings.state_dir / "campaigns" / f"{args.name}.status"
+    )
+    total = len(ids) * len(args.conditions)
+    last_error: dict[str, Optional[str]] = {"value": None}
+
+    def report(state: str) -> None:
+        write_status(
+            status_path,
+            status_line(
+                name=args.name, state=state, records=RecordStore(records).load(), total=total,
+                model=args.model, remaining=limiter.remaining_today(args.model),
+                usage=limiter.usage(args.model), last_error=last_error["value"],
+            ),
+        )  # fmt: skip
+
+    problem = first_problem()
+    if problem:
+        last_error["value"] = f"preflight: {problem}"
+        report("waiting")
+        print(f"error: preflight: {problem} (no call was made)", file=sys.stderr)
+        return PREFLIGHT_EXIT
+
+    def on_append(record: dict[str, Any]) -> None:
+        last_error["value"] = last_error_of(record) or last_error["value"]
+        report("running")
+
     caps = Caps()
     header = {
         "schema": RECORD_SCHEMA,
@@ -266,7 +353,7 @@ def run(args: argparse.Namespace, settings, ids: list[str], held: list[str]) -> 
         sandbox_factory=DockerSandbox,
         ours=grade_ours,
         official=with_report_copy(official, reports),
-        records=RecordStore(records),
+        records=StatusRecordStore(records, on_append),
         work_dir=Path(args.work_dir) / args.name,
         git=git,
         remaining_today=lambda: limiter.remaining_today(args.model) or 0,
@@ -277,13 +364,17 @@ def run(args: argparse.Namespace, settings, ids: list[str], held: list[str]) -> 
         min_calls_remaining=args.min_calls,
         dataset=header["dataset"],
         log=functools.partial(print, flush=True),
+        preflight=first_problem,
     )
     try:
         result = campaign.run()
     except CampaignStop as stop:
+        last_error["value"] = f"{stop.reason}: {stop.detail}"
+        report("waiting" if stop.reason in RESUMABLE_STOPS else "halted")
         print(f"stopped: {stop}", flush=True)
         print(f"ledger: {args.model} {limiter.usage(args.model)}", flush=True)
         return 3
+    report("done")
     print(f"done: {result}; ledger: {args.model} {limiter.usage(args.model)}", flush=True)
     return 0
 
@@ -357,6 +448,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "--dataset-dir", help="the pinned dataset copy (default <state_dir>/datasets)"
     )
     parser.add_argument("--replay", action="store_true")
+    parser.add_argument(
+        "--status-file", help="one-line status, rewritten after every attempt "
+        "(default <state_dir>/campaigns/<name>.status)"
+    )  # fmt: skip
     args = parser.parse_args(argv)
 
     if args.select == PROBE_SELECTION:

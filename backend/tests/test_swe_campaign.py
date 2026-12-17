@@ -301,6 +301,27 @@ def test_no_attempt_starts_below_the_daily_call_floor(world):
     assert provider.requests == [] and world.containers == 0
 
 
+def test_a_failing_preflight_stops_before_any_pull_container_or_call(world):
+    provider = ScriptedModel()
+
+    with pytest.raises(CampaignStop) as stop:
+        world.campaign(provider, preflight=lambda: "DNS cannot resolve x").run()
+
+    assert stop.value.reason == "preflight" and "DNS" in stop.value.detail
+    assert provider.requests == [] and world.containers == 0 and world.pulled == []
+
+
+def test_the_preflight_runs_again_before_every_attempt(world):
+    checks = iter([None, None, "docker is not answering"])  # task, attempt 1, attempt 2
+    provider = ScriptedModel()
+
+    with pytest.raises(CampaignStop) as stop:
+        world.campaign(provider, preflight=lambda: next(checks)).run()
+
+    assert stop.value.reason == "preflight"
+    assert len(world.records()) == 1  # the first attempt finished and was recorded
+
+
 def seed_with_first(task_id: str, first: str) -> int:
     """A seed whose condition order for ``task_id`` starts with ``first``."""
     return next(s for s in range(100) if condition_order(s, task_id)[0] == first)

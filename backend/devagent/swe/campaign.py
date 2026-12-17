@@ -559,6 +559,14 @@ class Campaign:
     dataset: Optional[Mapping[str, Any]] = None
     runners: Mapping[str, Runner] = field(default_factory=lambda: dict(RUNNERS))
     log: Callable[[str], None] = print
+    #: Returns why the infrastructure cannot run now (DNS, Docker), or ``None``.
+    #: Checked before each task's pull and before each attempt; costs no call.
+    preflight: Callable[[], Optional[str]] = lambda: None
+
+    def _check_preflight(self) -> None:
+        problem = self.preflight()
+        if problem:
+            raise CampaignStop("preflight", problem)
 
     @property
     def context(self) -> dict[str, Any]:
@@ -593,6 +601,7 @@ class Campaign:
                 continue
             task = self.load_task(task_id)
             image = task.public.docker_image
+            self._check_preflight()
             self.log(f"[{number}/{len(self.task_ids)}] {task_id}: {', '.join(pending)}")
             self.pull(image)
             for condition in pending:
@@ -675,6 +684,7 @@ class Campaign:
         state: Optional[State],
         supersedes: Optional[str],
     ) -> State:
+        self._check_preflight()
         remaining = self.remaining_today()
         if remaining < self.min_calls_remaining:
             raise CampaignStop(
