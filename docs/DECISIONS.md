@@ -1416,7 +1416,9 @@ guarantee byte-identical parts. The owner's live two-turn test passed on the
 
 - `devagent/llm/ratelimit.py` enforces per-model requests/min and tokens/min
   over a sliding 60 s window, and requests/day plus fixed request budgets
-  through a JSON ledger at `.cache/devagent/ratelimit/ledger.json`.
+  through a JSON ledger at `.cache/devagent/ratelimit/ledger.json` (moved
+  to `state/devagent/ratelimit/ledger.json` on 2026-12-14; see "The
+  rate-limit ledger lives outside the cache").
 - Limits live in the tracked `config/rate_limits.json` (overridable by
   `DEVAGENT_RATE_LIMITS_FILE`); defaults are the measured 15 / 250,000 / 500.
 - The quota day is the calendar date in `America/Los_Angeles` (via
@@ -1797,3 +1799,722 @@ container.
   every one.
 - How B0 runs in W4 (network, rate limiting and ledger accounting) is not
   decided here.
+
+---
+
+## 2026-12-12 — Patch extraction: one harness-side rule for every condition, test files left out
+
+**Status:** Accepted
+**Milestone:** v1 W2 — T2
+
+### What the official protocols do (read 2026-12-12)
+
+- **SWE-rebench leaderboard** (<https://swe-rebench.com/about>, system
+  prompts): the agent ends with a `submit` command, which "only submits
+  currently unstaged changes because it uses git diff". No filter on the
+  submission is described. The agent is told instead: "UNDER NO
+  CIRCUMSTANCES should you modify existing tests or add new tests to the
+  repository. This will lead to an error in the system that evaluates your
+  performance", and to remove temporary scripts before submitting. Because
+  `git diff` of unstaged changes does not list untracked files, new files
+  appear only if the agent stages them; the page does not discuss this.
+- **mini-swe-agent 2.4.6**, `config/benchmarks/swebench.yaml` (the config
+  W1 ran): the agent writes the patch itself, `git diff -- path/to/file1 ...
+  > patch.txt`, then submits it with `echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT
+  && cat patch.txt`. It is told not to include "test and reproduction files",
+  helper scripts, or build and configuration files. The environment
+  (`environments/docker.py`) takes the output after the sentinel verbatim;
+  nothing filters it.
+- **Official grader** (SWE-bench-fork `e4907b7a`): `harness/eval.py` writes
+  `model_patch` to the container unchanged and applies it with the three
+  `GIT_APPLY_CMDS`. The eval script then runs
+  `git checkout <base> <files the test patch modifies>` and applies the test
+  patch (`harness/test_spec/python.py`). So agent edits to those files are
+  overwritten, edits to any other test file (a `conftest.py`, say) stay, and
+  an agent-created file at a path the test patch *adds* makes the test patch
+  fail to apply.
+
+No official harness-side exclusion rule exists. Both official scaffolds rely
+on instructions to the agent.
+
+### Decision
+
+The brief's fallback, applied by the harness after the attempt, identically
+to B0, B1 and P (`devagent/swe/patch.py`, rule version `w2-v1`):
+
+- the patch is `git diff --binary --no-renames` of the working tree against
+  `base_commit`, **new files included**, built in a throwaway index so the
+  repository's own index is untouched; `.gitignore`d files are not collected;
+- left out: any path with a directory component named `tests`, and files
+  named `test_*.py`, `*_test.py` or `conftest.py`. The rule names `tests`,
+  not `test`, as the brief does;
+- the changed files the rule left out are listed on the record, and patches
+  that fail to apply at grading are counted (W2 T6).
+
+### Consequences
+
+- B0 is graded on the T2 patch, not on the `patch.txt` its agent cats. Its
+  own submission is recorded beside it, so the difference can be measured.
+- New files count, unlike SWE-rebench's unstaged `git diff`: a fix that adds
+  a module is graded whole. A reproduction script left at the repository
+  root is collected too; it is inert unless it collides with the test patch,
+  and that shows up as a patch that does not apply.
+- A non-UTF-8 text file in a patch would be decoded lossily by the sandbox.
+  None is expected in these Python repositories; if one appears, the patch
+  fails to apply and is counted.
+
+---
+
+## 2026-12-12 — Interface rule: no condition is shown `interface` (resolves the open question)
+
+**Status:** Accepted (supersedes the 2026-12-12 "Open question" entry)
+**Milestone:** v1 W2 — T3
+
+### Context
+
+Plan revision 3, §6: if the official SWE-rebench protocol shows a task's
+`interface` specification to agents, every condition sees it; otherwise none
+does.
+
+### Facts (read 2026-12-12)
+
+- <https://swe-rebench.com/about>: the agent receives "an issue description"
+  under the heading `# ISSUE DESCRIPTION`. Neither published system prompt
+  mentions an interface or a function specification.
+- mini-swe-agent 2.4.6 `run/benchmarks/swebench.py`:
+  `task = instance["problem_statement"]`; no other field reaches the agent.
+- Neither the official grader nor mini-swe-agent reads `interface` (W1).
+- arXiv 2505.20411, sections 1–3.2 (read verbatim): the task is the issue;
+  no `interface` field is described. Its appendices and the dataset card's
+  body could not be read in full, so they are not cited.
+
+### Decision
+
+`interface` is **not shown** to any condition. Agents see `problem_statement`,
+which already contains the spec in 16 of the 20 eligible tasks that have
+one. `devagent/swe/prompting.py` records `interface_shown = false` and the
+rule's name on every attempt.
+
+### Consequences
+
+The 4 eligible tasks whose `problem_statement` lacks the spec
+(`reframe-hpc__reframe-3660_interface`, `nesquena__hermes-webui-330_interface`,
+`macbre__sql-metadata-625_interface`,
+`cpp-linter__cpp-linter-hooks-206_interface`) are harder for every condition
+alike. If the dataset card turns out to say otherwise, this is revisited
+before the W4 freeze, not after.
+
+---
+
+## 2026-12-12 — Tool output limits and path containment
+
+**Status:** Accepted
+**Milestone:** v1 W2 — T1
+
+### Decision
+
+`devagent/swe/tools.py`:
+
+| Limit | Value | Notes |
+|---|---|---|
+| Model-facing output per call | 16,000 characters | first 8,000 and last 8,000, with `[... N characters truncated by the harness ...]` between |
+| `view` | 400 lines per call | the header says when a range was cut |
+| `search` | 100 matching lines | then `[N matching lines; showing the first 100 ...]` |
+| `run` timeout | default 120 s, maximum 600 s | enforced in the container (coreutils `timeout`) |
+| Captured bytes per stream | 1,000,000 | before the character cap; a cut is noted in the output |
+| `edit` file size | 2,000,000 bytes | the file is read whole; non-UTF-8 files are refused |
+
+16,000 characters is about 4,000 tokens, under 1% of a 1.5M-token attempt
+budget per call, and keeps both a command's start and its end (pytest's
+summary). mini-swe-agent shows the first and last 5,000 characters of an
+output over 10,000. The limits differ by design: B0 runs unchanged.
+
+Paths are refused twice: lexically before anything runs (`..`, absolute
+paths outside `/testbed`), and inside the container with `realpath -m`,
+so a symlink cannot lead out (exit 98). `edit` changes nothing unless `old`
+occurs exactly once; `create` never overwrites. A bad call is returned to
+the model as an error, recorded, and never raised. `run` uses the activated
+`testbed` environment (W1 T7 correction); the file tools do not need it.
+
+### Consequences
+
+Every call produces one record: tool, arguments, ok, error, exit code,
+result size, truncated flag and duration.
+
+---
+
+## 2026-12-12 — Patch rule `w2-v2`: files untracked at container start and test-run artifacts are ignored
+
+**Status:** Accepted (owner review of Stage 1; amends the `w2-v1` rule above)
+**Milestone:** v1 W2 — T2
+
+### Context
+
+`w2-v1` collected every untracked, non-ignored file. On a real SWE-rebench
+image that would credit the agent with files the image already had
+untracked, and with `__pycache__/`, `*.pyc` and `.pytest_cache/` from any
+test run, in a repository whose `.gitignore` does not cover them.
+
+### Decision
+
+`devagent/swe/patch.py`, rule version `w2-v2`:
+
+- `git ls-files --others --exclude-standard` is recorded when the container
+  starts, before the agent's first step; those paths are **ignored** by the
+  extraction;
+- paths with a `__pycache__` or `.pytest_cache` component, and `*.pyc`
+  files, are **ignored**;
+- the diff is built with `git diff --cached --binary --no-renames` over the
+  kept paths only, in a throwaway index;
+- ignored paths are counted on the record (with a sample of 20), apart from
+  the test files the rule *excludes*, which are listed in full.
+
+A `@pytest.mark.docker` test (`tests/test_swe_patch_docker.py`) starts each
+of the 10 W1-validated development images, runs pytest on the task's
+existing test files, extracts, and requires an empty patch.
+
+### Consequences
+
+A file present but untracked at start that the agent then edits is not
+collected. No W1-validated image has one in the code under change (see the
+docker test's report); if a task needs it, it shows up as a missing change
+at grading, not as a silent extra.
+
+---
+
+## 2026-12-12 — Owner decisions on the patch rule, B0's grading and `interface`
+
+**Status:** Accepted (owner, Stage 1 review)
+**Milestone:** v1 W2 — T2, T3, T9
+
+1. **New files are included.** This is a recorded **deviation** from
+   SWE-rebench's own `submit`, which sends only unstaged `git diff` output
+   and so leaves untracked files out unless the agent stages them
+   (<https://swe-rebench.com/about>). A fix that adds a module is graded
+   whole under our rule; under SWE-rebench's submit it would not be.
+2. **B0 is graded on the uniform (T2) patch**, like every condition. In T9,
+   B0's native submission (the `patch.txt` its agent cats after
+   `COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT`) is **also graded**, and every
+   task where the two verdicts disagree is reported with both patches'
+   file lists. B0's `patch.txt` sits at the repository root, so the uniform
+   patch collects it as a new file; it is inert unless the test patch adds
+   the same path.
+3. **`interface` is not shown** to any condition (confirms the T3 entry).
+   Additional source: the Hugging Face dataset card for `nebius/SWE-rebench-leaderboard`
+   at the pinned revision `34d5a58`. Its "Dataset Structure" table ("The
+   complete schema is detailed in the table below", `README.md` lines
+   203–221) describes 16 fields and **does not describe `interface`**; the
+   field appears only in the YAML `dataset_info.features` header (line 74).
+   Nothing in the card says an agent is shown it.
+
+---
+
+## 2026-12-12 — Gold patches under the patch rule; the same check is part of W4 validation
+
+**Status:** Accepted
+**Milestone:** v1 W2 — T2; W4 validation plan
+
+### Decision
+
+`scripts/check_gold_patch_rule.py` applies the patch rule's path filters
+(`is_test_path`, `is_artifact_path`) to every file a gold `patch` touches
+(both sides of renames). A gold file the rule would drop means the rule, not
+the agent, would make the task unsolvable.
+
+### Result (`experiments/w2/gold_patch_rule.json`)
+
+Development pool, 14 tasks, 37 gold files: **0 dropped.**
+
+### W4 validation plan (addition)
+
+Before the evaluation manifest freezes, run
+`scripts/check_gold_patch_rule.py --pool evaluation --w4-validation` on the
+50 candidates. Any task with a dropped gold file is either excluded (with
+the reason recorded, as for validation failures) or the rule is revised and
+re-run on every pool before any graded run. The script refuses the
+evaluation pool without `--w4-validation`, so nothing in W2 or W3 loads it.
+
+---
+
+## 2026-12-12 — W2 quota configuration
+
+**Status:** Accepted
+**Milestone:** v1 W2
+
+### Decision
+
+`config/rate_limits.json`:
+
+- `gemini-3.5-flash-lite` (evaluation model): budget
+  `w2-to-w4-no-evaluation-model`, `max_requests: 0`, 2026-12-12 to
+  2027-12-31. Every request is refused before it is sent. W4 replaces this
+  budget with the evaluation allowance by an explicit, recorded change.
+- `gemini-3.1-flash-lite` (development model): `requests_per_day: 450`
+  (Pacific day), below the 500 free-tier limit, leaving room for manual
+  checks.
+
+`LLMGateway` gains `attempt_sink`, called with the error of every failed
+provider attempt, so B0 and B1 count 429s and 503s the same way, including
+those a retry absorbed.
+
+---
+
+## 2026-12-12 — B0 runs mini-swe-agent in-process, through our gateway and sandbox
+
+**Status:** Accepted
+**Milestone:** v1 W2 — T5
+
+### Context
+
+The owner allowed a Python 3.11 subprocess only if mini-swe-agent could not
+join our environment.
+
+### Facts
+
+`mini-swe-agent==2.4.6` declares `Requires-Python >=3.10`. Installed into
+the project's Python 3.10.12 environment as the `baseline` extra, it adds
+litellm 1.113.3, openai, textual, tiktoken, boto3 and their dependencies;
+the only existing package it changes is `certifi` (2026.7.22 → 2026.11.20).
+`pip check` is clean.
+
+### Decision
+
+- mini-swe-agent is the `[baseline]` extra, pinned at 2.4.6, in the same
+  3.10 environment. No 3.11 subprocess.
+- `devagent/swe/baseline_b0.py` is the only module that imports
+  `minisweagent`. Before importing it sets `MSWEA_SILENT_STARTUP=1` and
+  `MSWEA_GLOBAL_CONFIG_DIR` to an empty DevAgent-controlled directory, so
+  mini-swe-agent loads no `.env` of its own.
+- The model calls go through `LLMGateway` (cache, rate limiter, ledger,
+  records) via a model adapter; commands run through `DockerSandbox` with
+  the `testbed` environment activated. litellm is installed but never
+  called.
+- `swebench.yaml` is used unchanged except the brief's caps:
+  `step_limit: 60`, `cost_limit: 0` (cost is not the cap; tokens are), and
+  `wall_time_limit_seconds: 1800`.
+- mini-swe-agent's `DefaultAgent` loop, templates, `bash` tool,
+  `parse_toolcall_actions` and submission check run as shipped. Our model
+  class maps the provider's stop reason to the OpenAI-style `finish_reason`
+  its format-error template reads (`max_tokens` → `length`); it enforces the
+  1.5M-token cap by raising mini-swe-agent's own `LimitsExceeded`.
+- Our environment class runs each command as mini-swe-agent's docker
+  environment does (the config's `env` exported, `cwd /testbed`, stderr
+  merged into stdout, 60 s timeout), through `DockerSandbox` with `testbed`
+  activated. A timeout is reported as mini-swe-agent reports one
+  (`returncode -1` and an `exception_info` line).
+- Resume after a quota pause starts a fresh container, applies the
+  working-tree snapshot, and gives `DefaultAgent` the stored conversation
+  (its opening messages must render identically) and the number of calls
+  already made, so the step cap counts across the pause.
+
+### Consequences
+
+- B0's statuses: `submitted`, `budget_exhausted` (cap recorded: calls,
+  tokens or wall time), `quota_paused`, `infrastructure`, `error`, and
+  `format_error_exit` (mini-swe-agent's own `RepeatedFormatError` exit after
+  three responses without a valid tool call). For `format_error_exit` the
+  uniform patch is extracted and recorded; whether it is graded is listed
+  under "Decisions needed" in the Stage 2 report.
+- Two docker-marked tests run B0 and B1 with a scripted model in the T8
+  smoke task's real image: both see `/opt/conda/envs/testbed` and
+  `/testbed`, and both patches come out as expected.
+
+---
+
+## 2026-12-12 — B1's loop: caps, resume and the no-tool reply
+
+**Status:** Accepted
+**Milestone:** v1 W2 — T4
+
+### Decision
+
+`devagent/swe/baseline.py`:
+
+- caps are checked before every model call: 60 calls, 1.5M tokens (input +
+  output as reported, cached calls included), 1,800 s of active time (time
+  paused on quota is not counted). At a cap the T2 patch is extracted.
+  Amended 2026-12-14: tokens are now a 4M safety ceiling, not a budget
+  (see "Calls are the only budget");
+- temperature is omitted on the wire (`temperature=None`), so the provider's
+  default applies; every call records `temperature_applied`;
+- the gateway must have no fallback provider (a fallback would change the
+  model under test);
+- several tool calls in one response run in order; a `submit` or `abstain`
+  ends the attempt, and calls after it in the same response do not run;
+- a response with no tool call gets a fixed, versioned reply
+  (`swe_b1.no_tool@v1`, fingerprinted and recorded), the counterpart of
+  mini-swe-agent's format-error message;
+- after every turn the attempt is checkpointed: the conversation, call and
+  tool records, provider failures (via `attempt_sink`), and a working-tree
+  snapshot (`snapshot_tree`: every change, test files included). Resume
+  applies the snapshot to a fresh container and continues the conversation;
+  commands are not re-run.
+
+### Consequences
+
+A resumed attempt has the same files as before the pause, not necessarily the
+same process state (a background process or a file outside `/testbed` is not
+restored). Pauses are rare at 450 calls a day and are recorded per attempt
+(`resumes`).
+
+---
+
+## 2026-12-12 — B1's prompt v2: mini-swe-agent's guidance plus tool mechanics only
+
+**Status:** Accepted (owner instruction after Stage 2)
+**Milestone:** v1 W2 — before T9
+
+### Context
+
+`swe.task@v1` told B1 two things B0 is not told (item 1: the repository's
+name; item 2: that the `testbed` environment is activated) and stated the
+test-file exclusion of the patch rule (item 5). It also lacked most of
+mini-swe-agent's guidance. The owner's rule: **B1 = B0's guidance + tool
+mechanics only.**
+
+### Decision
+
+- `swe_b1.system@v2` (`f7a93a747fb95c5a`) is mini-swe-agent's
+  `system_template` with "a computer shell" → "a computer through tools".
+- `swe.task@v2` (`064d04b105714ad3`) is mini-swe-agent's `swebench.yaml`
+  `instance_template`, section by section, with only the tool mechanics
+  changed: the `<pr_description>` framing, the THOUGHT requirement, the
+  boundaries (`{workdir}` = `/testbed`), the recommended workflow (steps
+  1–5), the command/tool-call rules, the critical requirements, the
+  example, the environment details (kept verbatim, including "If a tool
+  isn't available, you can also install it", although the sandbox has no
+  network; the agent finds that out as B0's does), and the submission
+  rules. Repository name and "environment activated" are removed. Item 5
+  is mini-swe-agent's general wording: "Before submitting, remove any file
+  creations or changes to the following files" (test and reproduction
+  files, helper scripts, installation and build files); the patch rule's
+  exclusion list is not shown.
+- v1 templates are kept for the W1/T4 records; v2 is the default.
+- The complete line-level difference is pinned by
+  `test_b1_v2_is_mini_swe_agents_prompt_plus_tool_mechanics_only`
+  (rendered `swebench.yaml` vs. `swe.task@v2`; a change to either fails the
+  test). Lines only in mini-swe-agent's template, and what replaces them:
+
+| mini-swe-agent (B0) | B1 v2 | Why |
+|---|---|---|
+| "…interacting continuously with a computer by submitting commands." | "…by calling tools." | mechanics |
+| "…think and issue AT LEAST ONE command, see the result, then think and issue your next command(s)." | "…make AT LEAST ONE tool call… make your next tool call(s)." | mechanics |
+| "2. Provide one or more bash tool calls to execute" | "2. Provide one or more tool calls" | mechanics |
+| "## Command Execution Rules"; "1. You issue at least one command"; "2. The system executes the command(s) in a subshell"; "4. You write your next command(s)" | "## Tool Call Rules"; "1. You make at least one tool call"; "2. The system executes the tool call(s); `run` executes its command in a subshell"; "4. You make your next tool call(s)" | mechanics |
+| "2. At least one tool call with your command" | "2. At least one tool call" | mechanics |
+| "MUST include AT LEAST ONE bash tool call…" | "MUST include AT LEAST ONE tool call…" | mechanics |
+| "Every action is executed in a new subshell."; "you can prefix any action with…" | "Every `run` command is executed in a new subshell."; "you can prefix any command with…" | mechanics |
+| example: three `bash` calls (`ls`, `find … \| grep`, `cat README.md \| head`) | example: `run` `ls -la`, `search` `Builder`, `view` `README.md` to line 50 | mechanics |
+| "you MUST submit your changes as a git patch." + Steps 1–3 (`git diff > patch.txt`, inspect it, `echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT && cat patch.txt`, "If the command fails… it will not submit", "MUST be separate commands", "verify again") | "call `submit`. Your changes are collected from the repository automatically." | mechanics: B1 submits with a tool; the patch is extracted by T2 for both |
+| "The patch must only contain changes to the specific source files…"; "Do not submit file creations or changes to any of the following files:" | "The submission must only contain changes…"; "Before submitting, remove any file creations or changes to the following files:" | same guidance, no patch file |
+| step 2's check of `patch.txt` | "Before submitting, check your changes (for example with `git status` and `git diff`) to confirm they only contain your intended changes." | the same check without a patch file |
+| — | "If you cannot resolve the issue, call `abstain` and give the reason." | mechanics: B1's abstain tool |
+| "…after submitting." | "…after submitting or abstaining." | mechanics |
+
+  "Do NOT commit your changes." is carried verbatim. Every other line of
+  mini-swe-agent's template is in B1's prompt verbatim.
+- The reply to a response with no tool call is `swe_b1.no_tool@v2`
+  (`18c32989b8f49ce8`): mini-swe-agent's `format_error_template`, no-tool
+  branch, with "Every response needs to use at least one tool. … to
+  execute commands" → "Every response needs to use at least one tool." and
+  the bash example → "Call a tool with its arguments, for example: - Tool:
+  run - Arguments: {"command": …}". When the response was cut off at the
+  output-token limit, the reply is `swe_b1.truncated@v1`
+  (`7173e1f9997742aa`), mini-swe-agent's length branch with "exactly one
+  bash tool call" → "exactly one tool call".
+
+### Consequences
+
+T4 records made with v1 are not comparable to v2 records; no v1 record is
+scored. The `{workdir}` and the environment's facts are the same for both
+conditions.
+
+---
+
+## 2026-12-12 — Outcome classes, and B1's behaviour on a response with no tool call
+
+**Status:** Accepted (owner instruction after Stage 2)
+**Milestone:** v1 W2 — T8
+
+### Decision
+
+Every scored attempt has exactly one outcome class (`devagent/swe/metrics.py`,
+`outcome_class`):
+
+| Class | Statuses |
+|---|---|
+| `submitted` | B1's `submit` tool; B0's completion signal (`COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT`) |
+| `abstained` | B1's `abstain` tool (B0 has no abstain) |
+| `no_decision` | `budget_exhausted` (any cap: calls, tokens, active time) and `format_error_exit` (B0's three consecutive format errors) |
+
+- Every scored attempt's uniform patch is graded, `no_decision` included,
+  and the resolved rate is resolved / all scored attempts.
+- Precision (resolved / submitted) and the false-fix rate (submitted and
+  unresolved / submitted) use `submitted` only. `no_decision` attempts are
+  reported in their own column: count, resolved, and which caps were hit.
+- `quota_paused` and `running` are not outcomes (the attempt is resumed);
+  `infrastructure` endings are re-run and never scored (below); `error`
+  stops the campaign for review and is never scored.
+
+**B1's behaviour on a response with no tool call:** it sends
+`swe_b1.no_tool@v2` (or `swe_b1.truncated@v1` after an output-token cut-off)
+and the loop continues; the response still counts towards the call and
+token caps. B1 has no three-strike exit: an agent that never calls a tool
+ends at a cap, as `no_decision`. B0 exits after three consecutive format
+errors (mini-swe-agent as shipped), also `no_decision`. Both land in the
+same class, so the difference cannot move a resolved or precision number;
+the number of no-tool replies is in each record.
+
+---
+
+## 2026-12-12 — One time cap for both conditions: active time; temperature is the provider default
+
+**Status:** Accepted (owner instruction after Stage 2)
+**Milestone:** v1 W2 — T4, T5
+
+### Decision
+
+- The 1,800 s time cap measures **active time: wall time minus
+  rate-limiter waits and quota pauses**, in both conditions. B1 subtracts
+  the limiter's waits (`RateLimiter.waited`) around every model call. B0
+  measures each call's limiter wait and moves mini-swe-agent's
+  `_start_time` forward by it, so its own wall-time check measures active
+  time. Each record has `limiter_wait_s`. Tests: three 600 s limiter waits
+  do not end a B1 attempt with a 1,000 s cap, and a B0 attempt with a 1 s
+  cap survives 3.6 s of limiter waits and submits.
+- Temperature: neither condition sends one (`temperature` is omitted from
+  the request); the provider's default applies. Both record
+  `temperature: "provider default"`. Confirmed for B0 by a test on the
+  request it sends.
+
+---
+
+## 2026-12-12 — Campaign quota rules: the 60-call floor, server quota, infrastructure endings
+
+**Status:** Accepted (owner instruction after Stage 2)
+**Milestone:** v1 W2 — T7
+
+### Decision
+
+- An attempt does not start unless at least **60 calls** (one attempt's
+  call cap) remain on today's ledger for the model
+  (`RateLimiter.remaining_today`). Otherwise the campaign stops and is
+  resumed after the Pacific-day reset.
+- A **server-side daily quota 429** (Gemini's `QuotaFailure` with a
+  per-day quota id → `ServerQuotaExhausted`: not retried, no fallback) ends
+  the attempt as `infrastructure` (`infrastructure_reason: server_quota`).
+  A per-minute 429 stays a retryable `RateLimitError`. The local ledger's
+  `QuotaExhausted` still pauses and resumes the attempt (`quota_paused`).
+- One rule for every condition: an `infrastructure` ending (server quota,
+  provider failure after retries, harness failure) is **re-run from
+  scratch with the gateway cache on**. The interrupted record is kept and
+  marked `superseded`, it is never scored, and it counts as a reliability
+  event in the summary. After a server-quota ending the campaign stops
+  until the next day.
+- An `error` ending (a bug in our code) stops the campaign for review.
+- Grading: an empty patch is unresolved for both graders and runs neither
+  (the official harness has no defined behaviour for an empty patch).
+  A disagreement between our grader and the official grader stops the
+  campaign. B0's native `patch.txt` is graded beside the uniform patch
+  when they differ.
+
+---
+
+## 2026-12-12 — The campaign runner: files, resume, modes and the replay check
+
+**Status:** Accepted
+**Milestone:** v1 W2 — T7
+
+### Decision
+
+`devagent/swe/campaign.py` and `scripts/run_campaign.py`:
+
+- **Order.** Task by task: pull the image, run the conditions in the order
+  `sorted(conditions, key=sha256("<seed>:<task>:<condition>"))` (the pools'
+  draw-order rule), grade each attempt while the image is present, prune
+  the image once the task's attempts are all recorded. A stop leaves the
+  image in place for the resume.
+- **Files.** Run records go to one JSONL file (`experiments/w2/…`), one
+  line per finished attempt, written with a single `write` and an `fsync`;
+  a torn last line is cut off on load. The campaign's configuration goes
+  next to it (`<stem>_campaign.json`) and a resume that changes the mode,
+  seed, model, conditions, tasks, caps, prompts or patch rule is refused.
+  Checkpoints and exec logs are working files under
+  `.cache/devagent/campaigns/<name>/` (git-ignored). Copies of the official
+  grader's reports go to `<stem>_official_reports/`.
+- **Resume.** A checkpoint is rewritten atomically after every turn, so a
+  kill loses at most the current turn. B0's checkpoint is skipped when
+  mini-swe-agent's `finally: save()` runs mid-step (an interrupt between
+  the model's reply and its observations); without this, a resume after
+  Ctrl-C would have sent two model turns in a row. A container that fails
+  to start or stop stops the campaign; the checkpoint is kept and the next
+  run resumes the attempt.
+- **Modes.** `--mode dev` checks every ID against the pools before any
+  settings, dataset row or model is touched and refuses evaluation-pool IDs.
+  `--mode eval` rebuilds the manifest's hash from the tasks
+  (`pools_from_manifest`), requires `status: frozen`, a matching hash and a
+  clean tree, and records the git revision. It is unit-tested, not run. The
+  CLI also refuses any `gemini-3.5` model and refuses to start without a
+  configured daily request limit or with the response cache off.
+- **T9's tasks** (`--select w2-dev`): the 10 tasks validated in W1, minus
+  the smoke task `huggingface__huggingface_hub-4056`, minus the first task
+  of the seed-0 draw order (held back); the 8 others run in draw order.
+- **Record.** Task, condition, mode, seed, condition order; model ID, the
+  `modelVersion`s reported, temperature; prompt fingerprints and
+  `interface_shown: false`; calls, tokens and every call (latency, provider
+  latency, limiter wait); the tool-call log; the patch, its hash and the
+  patch rule; cap hit, status and outcome class; both graders' verdicts
+  (and B0's native submission's); reliability (429s, 503s, other provider
+  failures, turns whose provider latency is over 60 s, limiter waits);
+  resumes; `superseded`/`supersedes`; git revision and timestamps.
+- **Replay.** Every `sandbox.exec` of an attempt is logged with its result.
+  A replay re-runs the attempt with a gateway whose provider fails on any
+  call (so every answer comes from the response cache) and a sandbox that
+  answers from the log, checking each command. Commands a straight-through
+  replay cannot ask for (the snapshot at a pause and the restore after it)
+  are skipped across the log's `resume` line. The recorded grading is
+  reused when the replayed patch is identical. The records must then be
+  equal apart from `campaign_id`, `started_at`, `finished_at`,
+  `timestamp`, `request_id`, `latency_ms`, `seconds`, `elapsed_s`,
+  `cached`, `attempts` (retries), `limiter_wait_s`, `resumes`,
+  `provider_events`, the 429/503/other counts and `git_revision`: the
+  timings, IDs and the provider-side events a replay cannot see. An
+  attempt that ended on the time cap is reported as not replayable (active
+  time is not reproduced).
+
+### Consequences
+
+The replay check needs the persistent response cache and the exec logs on
+the machine that ran the campaign; neither is committed. Its result is
+written to `<stem>_replay.json`.
+
+---
+
+## 2026-12-14 — Scratch files in the graded patch: the rule stays uniform, W4 reports them; patch rule `w2-v3`
+
+**Status:** Accepted (owner, PR #4 review)
+**Milestone:** v1 W2 — review; W4 reporting
+
+### Context
+
+Under `w2-v2` the uniform patch keeps every non-test file the agent left:
+reproduction scripts, `fix_*.py` helpers, generated data, `.orig` and
+`.rej` files (W2 report, decision needed 1). None changed a W2 verdict, but
+an untracked script can break test collection for any condition.
+
+### Decision
+
+- **Option (a):** the rule stays uniform and needs no per-repository
+  knowledge. W4's summary reports, per condition, how many graded patches
+  add files that were not tracked at the base commit (test files already
+  excluded), and how many such files there are in all. Option (b),
+  narrowing the rule to source directories, is rejected: it needs a
+  per-repository source rule that the gold-patch check would have to
+  validate on every task.
+- **Rule `w2-v3`** also leaves out `*.orig`, `*.rej` and `*.bak` (matched on
+  the lower-cased file name), the leftovers of `patch` and of editors. Every
+  attempt records the rule it was extracted under, and the extraction and
+  the B1 prompt record take that version, so the W2 records (`w2-v2`)
+  replay under `w2-v2`. Working-tree snapshots (resume) keep these files.
+- The 14-task gold check, re-run under `w2-v3`: 37 gold files, **0
+  dropped**, and no gold file has one of the three suffixes
+  (`experiments/w2/gold_patch_rule.json`).
+
+---
+
+## 2026-12-14 — Calls are the only budget; tokens are a reported metric with a safety ceiling
+
+**Status:** Accepted (owner, PR #4 review); amends plan §3.2 decision 6
+**Milestone:** v1 W2 — review
+
+### Context
+
+In W2 the 1.5M token cap bound first: 4 of the 8 cap endings were on tokens,
+at 51–59 calls, because the whole conversation is resent each turn. A token
+budget therefore depends on each repository's context size, and the call
+budget the README states would not be the one that binds.
+
+### Decision
+
+- The budget per attempt is **60 model calls** and 1,800 s of active time,
+  identical for B0, B1 and P.
+- Tokens are a reported metric (input and output, per call and per
+  attempt), not a budget.
+- A **safety ceiling of 4,000,000 tokens** (`TOKEN_SAFETY_CEILING`) stays,
+  so that a runaway context cannot exhaust the per-minute token limit for a
+  whole campaign. It is 60 calls at the largest single call measured in W2
+  (65,438 tokens: 3,926,280, rounded up). A test recomputes that maximum
+  from the committed W2 records. The ceiling cannot bind before the call cap
+  unless the average call exceeds 66,666 tokens; W2's largest single call
+  was 65,438. That can change on 3.5, so ceiling hits are reported.
+- A ceiling hit is still recorded as `budget_exhausted` with
+  `cap_hit: "tokens"`, and the report lists every such attempt.
+- Records keep the caps they ran under: W2's records carry 1.5M and replay
+  under 1.5M. A resumed W2 campaign is refused, because its caps changed.
+
+---
+
+## 2026-12-14 — The dataset revision is pinned and graded from a verified local copy
+
+**Status:** Accepted (owner, PR #4 review)
+**Milestone:** v1 W2 — review
+
+### Context
+
+Our loader passed the pinned revision (`34d5a58864acf91613740a09ec5d205228dcfa39`),
+but the official grader was given the dataset's Hub name and read its main
+branch. In offline mode `datasets.load_dataset` falls back to the newest
+cached snapshot whatever revision is asked for, so the cache alone does not
+enforce the pin.
+
+### Decision
+
+- `tasks.require_pinned` refuses any revision that is not a full 40-character
+  commit SHA (for example `main` or a short SHA). The loader, the manifest's
+  pools, `OfficialGrader` and the W4 validation grader all call it. Tests
+  check that grading refuses an unpinned revision.
+- `scripts/snapshot_dataset.py` writes the pinned revision once to
+  `state/devagent/datasets/<revision>.jsonl` (rows sorted by split, keys
+  sorted) with a sidecar recording dataset, revision, row count and sha256.
+  `open_dataset_copy` refuses a missing copy, a copy of another dataset or
+  revision, or one whose bytes changed.
+- Campaigns and the W4 validation load tasks from that copy. The official
+  SWE-rebench fork is given the task's one row of it as a local `.jsonl`
+  (its `--dataset_name` accepts one), with `HF_HUB_OFFLINE=1` and
+  `HF_DATASETS_OFFLINE=1`, so grading needs no network. One row, because
+  the dataset lists every task twice (its month and `test`: 1,720 rows,
+  860 instances) and the fork ignores the split for a local file: given the
+  whole copy, it would evaluate the instance twice under one run ID.
+  `write_instance_dataset` refuses an unknown instance or rows that differ.
+  The fork's own loader, run with the network namespace removed, reads
+  exactly that row. The run header, every run record and each official verdict
+  carry the revision and the copy's sha256. The run's fixed configuration
+  includes them, so a resume on another copy is refused. An eval manifest
+  pinned to another revision is refused.
+- The preflight's Hub check (`hub_main_sha`) is removed: it needed the
+  network and checked the wrong thing (main, not the pin).
+- Copy made on 2026-12-14 from the cached snapshot of that revision: 1,720
+  rows, sha256 `66eef490d24761523b804de04af773cfec6c26e2c70057bf5a047db9a44bce3d`.
+- `scripts/smoke_attempt.py` (W1 T8) still reads the Hub by name. It is
+  superseded by `run_campaign.py` and is not used for graded runs.
+
+---
+
+## 2026-12-14 — The rate-limit ledger lives outside the cache
+
+**Status:** Accepted (owner, PR #4 review)
+**Milestone:** v1 W2 — review
+
+### Decision
+
+- A new setting, `state_dir` (`DEVAGENT_STATE_DIR`, default
+  `state/devagent`, git-ignored), holds state that must outlive the cache.
+  The ledger is `state/devagent/ratelimit/ledger.json`. Settings refuse a
+  `state_dir` equal to or inside `cache_dir`, so deleting the cache cannot
+  delete the ledger; a test deletes the cache and checks the ledger.
+- On first use, a ledger at the old path is adopted under the ledger's file
+  lock. It is copied only when the new file is absent, a malformed legacy
+  file is refused, and the old file is renamed `ledger.json.adopted`. The
+  real ledger was adopted with identical per-day counts.
+- The response cache and the exec logs stay under `.cache/`: the replay
+  check still needs them (W2 report, risks).

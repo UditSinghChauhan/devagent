@@ -42,16 +42,26 @@ memory = [
 swe = [
     "datasets==5.2.0",
 ]
+# Condition B0: mini-swe-agent, pinned exactly so its agent loop, prompts and
+# SWE-bench config are the ones recorded. Imported only by
+# devagent/swe/baseline_b0.py; its model calls go through DevAgent's gateway.
+baseline = [
+    "mini-swe-agent==2.4.6",
+]
 dev = [
     "pytest>=8.0",
     "pytest-cov>=5.0",
     # Pinned exactly so local runs, pre-commit and CI format identically.
     "ruff==0.17.7",
+    # Pinned for the same reason; the nodejs extra ships Node as a wheel, so
+    # no Node install or download is needed to type-check.
+    "pyright[nodejs]==1.1.414",
     "pre-commit>=4.0",
     "anthropic>=1.0,<2",
     "chromadb>=1.0,<2",
     "onnxruntime>=1.17",
     "tokenizers>=0.15",
+    "mini-swe-agent==2.4.6",
 ]
 
 # The importable package lives under backend/, while packaging and tooling

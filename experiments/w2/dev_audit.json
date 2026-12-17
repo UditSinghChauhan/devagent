@@ -1,0 +1,446 @@
+{
+  "generated_at": "2026-12-14T10:46:48+00:00",
+  "records": "experiments/w2/dev_records.jsonl",
+  "dataset": {
+    "name": "nebius/SWE-rebench-leaderboard",
+    "revision": "34d5a58864acf91613740a09ec5d205228dcfa39",
+    "local_copy_sha256": "66eef490d24761523b804de04af773cfec6c26e2c70057bf5a047db9a44bce3d",
+    "local_copy_rows": 1720
+  },
+  "model_calls": 0,
+  "definitions": {
+    "tool_error": "B1: tool result ok=false; B0: <exception> observation or format error",
+    "truncated": "B1: harness truncation flag; B0: output over 10,000 characters",
+    "test_run": "(?:^|[;&|(\\n]|\\$\\()\\s*(?:\\w+=\\S*\\s+)*(?:timeout\\s+\\S+\\s+)?(?:\\S*/)?(?P<runner>pytest|py\\.test|tox|nox|python[\\d.]*\\s+-m\\s+(?:pytest|unittest))(?![\\w.])(?P<args>[^;&|\\n]*)"
+  },
+  "by_condition": {
+    "B0": {
+      "attempts": 8,
+      "actions": 397,
+      "tool_errors": 0,
+      "tool_error_rate": 0.0,
+      "truncated": 17,
+      "truncated_rate": 0.0428,
+      "truncated_by_tool": {
+        "bash": 17
+      },
+      "nonzero_exits": 32,
+      "attempts_that_ran_tests": 2,
+      "attempts_that_ran_a_whole_suite": 1,
+      "attempts_that_ran_an_f2p_file_or_test": 1
+    },
+    "B1": {
+      "attempts": 8,
+      "actions": 382,
+      "tool_errors": 5,
+      "tool_error_rate": 0.0131,
+      "truncated": 12,
+      "truncated_rate": 0.0314,
+      "truncated_by_tool": {
+        "run": 6,
+        "view": 6
+      },
+      "nonzero_exits": 73,
+      "attempts_that_ran_tests": 0,
+      "attempts_that_ran_a_whole_suite": 0,
+      "attempts_that_ran_an_f2p_file_or_test": 0
+    }
+  },
+  "attempts": [
+    {
+      "attempt_id": "astronomy-commons__lsdb-1349__B0__1",
+      "task_id": "astronomy-commons__lsdb-1349",
+      "condition": "B0",
+      "outcome": "no_decision",
+      "cap_hit": "calls",
+      "actions": 60,
+      "tool_errors": 0,
+      "format_errors": 0,
+      "truncated": 3,
+      "truncated_by_tool": {
+        "bash": 3
+      },
+      "nonzero_exits": 0,
+      "test_runs": 0,
+      "ran_tests": false,
+      "ran_whole_suite": false,
+      "ran_f2p_file_or_test": false,
+      "f2p_tests": 1,
+      "f2p_files": [
+        "tests/lsdb/io/test_to_hats.py"
+      ],
+      "f2p_names_added_by_test_patch": 1,
+      "f2p_names": 1
+    },
+    {
+      "attempt_id": "celestoai__smolvm-172__B0__1",
+      "task_id": "celestoai__smolvm-172",
+      "condition": "B0",
+      "outcome": "no_decision",
+      "cap_hit": "tokens",
+      "actions": 51,
+      "tool_errors": 0,
+      "format_errors": 0,
+      "truncated": 3,
+      "truncated_by_tool": {
+        "bash": 3
+      },
+      "nonzero_exits": 7,
+      "test_runs": 0,
+      "ran_tests": false,
+      "ran_whole_suite": false,
+      "ran_f2p_file_or_test": false,
+      "f2p_tests": 8,
+      "f2p_files": [
+        "tests/test_cli.py",
+        "tests/test_setup.py"
+      ],
+      "f2p_names_added_by_test_patch": 8,
+      "f2p_names": 8
+    },
+    {
+      "attempt_id": "cs-si__eodag-2176__B0__1",
+      "task_id": "cs-si__eodag-2176",
+      "condition": "B0",
+      "outcome": "no_decision",
+      "cap_hit": "calls",
+      "actions": 60,
+      "tool_errors": 0,
+      "format_errors": 0,
+      "truncated": 0,
+      "truncated_by_tool": {},
+      "nonzero_exits": 2,
+      "test_runs": 0,
+      "ran_tests": false,
+      "ran_whole_suite": false,
+      "ran_f2p_file_or_test": false,
+      "f2p_tests": 1,
+      "f2p_files": [
+        "tests/units/test_search_plugins.py"
+      ],
+      "f2p_names_added_by_test_patch": 1,
+      "f2p_names": 1
+    },
+    {
+      "attempt_id": "itsdnns__docsight-437__B0__1",
+      "task_id": "itsdnns__docsight-437",
+      "condition": "B0",
+      "outcome": "submitted",
+      "cap_hit": null,
+      "actions": 47,
+      "tool_errors": 0,
+      "format_errors": 0,
+      "truncated": 2,
+      "truncated_by_tool": {
+        "bash": 2
+      },
+      "nonzero_exits": 9,
+      "test_runs": 0,
+      "ran_tests": false,
+      "ran_whole_suite": false,
+      "ran_f2p_file_or_test": false,
+      "f2p_tests": 5,
+      "f2p_files": [
+        "tests/test_comparison_module.py",
+        "tests/test_correlation.py"
+      ],
+      "f2p_names_added_by_test_patch": 5,
+      "f2p_names": 5
+    },
+    {
+      "attempt_id": "macbre__sql-metadata-625_interface__B0__1",
+      "task_id": "macbre__sql-metadata-625_interface",
+      "condition": "B0",
+      "outcome": "submitted",
+      "cap_hit": null,
+      "actions": 28,
+      "tool_errors": 0,
+      "format_errors": 0,
+      "truncated": 3,
+      "truncated_by_tool": {
+        "bash": 3
+      },
+      "nonzero_exits": 3,
+      "test_runs": 2,
+      "ran_tests": true,
+      "ran_whole_suite": true,
+      "ran_f2p_file_or_test": false,
+      "f2p_tests": 1,
+      "f2p_files": [
+        "test/test_mssql_server.py"
+      ],
+      "f2p_names_added_by_test_patch": 1,
+      "f2p_names": 1
+    },
+    {
+      "attempt_id": "pyinfra-dev__pyinfra-1679_interface__B0__1",
+      "task_id": "pyinfra-dev__pyinfra-1679_interface",
+      "condition": "B0",
+      "outcome": "submitted",
+      "cap_hit": null,
+      "actions": 32,
+      "tool_errors": 0,
+      "format_errors": 0,
+      "truncated": 0,
+      "truncated_by_tool": {},
+      "nonzero_exits": 6,
+      "test_runs": 1,
+      "ran_tests": true,
+      "ran_whole_suite": false,
+      "ran_f2p_file_or_test": true,
+      "f2p_tests": 3,
+      "f2p_files": [
+        "tests/test_connectors/test_sshuserclient.py"
+      ],
+      "f2p_names_added_by_test_patch": 2,
+      "f2p_names": 3
+    },
+    {
+      "attempt_id": "schemathesis__schemathesis-3778__B0__4",
+      "task_id": "schemathesis__schemathesis-3778",
+      "condition": "B0",
+      "outcome": "no_decision",
+      "cap_hit": "tokens",
+      "actions": 59,
+      "tool_errors": 0,
+      "format_errors": 0,
+      "truncated": 4,
+      "truncated_by_tool": {
+        "bash": 4
+      },
+      "nonzero_exits": 2,
+      "test_runs": 0,
+      "ran_tests": false,
+      "ran_whole_suite": false,
+      "ran_f2p_file_or_test": false,
+      "f2p_tests": 1,
+      "f2p_files": [
+        "test/coverage/test_phase.py"
+      ],
+      "f2p_names_added_by_test_patch": 1,
+      "f2p_names": 1
+    },
+    {
+      "attempt_id": "ultraplot__ultraplot-696__B0__1",
+      "task_id": "ultraplot__ultraplot-696",
+      "condition": "B0",
+      "outcome": "no_decision",
+      "cap_hit": "calls",
+      "actions": 60,
+      "tool_errors": 0,
+      "format_errors": 0,
+      "truncated": 2,
+      "truncated_by_tool": {
+        "bash": 2
+      },
+      "nonzero_exits": 3,
+      "test_runs": 0,
+      "ran_tests": false,
+      "ran_whole_suite": false,
+      "ran_f2p_file_or_test": false,
+      "f2p_tests": 2,
+      "f2p_files": [
+        "ultraplot/tests/test_subplots.py"
+      ],
+      "f2p_names_added_by_test_patch": 1,
+      "f2p_names": 1
+    },
+    {
+      "attempt_id": "astronomy-commons__lsdb-1349__B1__1",
+      "task_id": "astronomy-commons__lsdb-1349",
+      "condition": "B1",
+      "outcome": "no_decision",
+      "cap_hit": "tokens",
+      "actions": 54,
+      "tool_errors": 0,
+      "format_errors": 0,
+      "truncated": 3,
+      "truncated_by_tool": {
+        "run": 1,
+        "view": 2
+      },
+      "nonzero_exits": 6,
+      "test_runs": 0,
+      "ran_tests": false,
+      "ran_whole_suite": false,
+      "ran_f2p_file_or_test": false,
+      "f2p_tests": 1,
+      "f2p_files": [
+        "tests/lsdb/io/test_to_hats.py"
+      ],
+      "f2p_names_added_by_test_patch": 1,
+      "f2p_names": 1
+    },
+    {
+      "attempt_id": "celestoai__smolvm-172__B1__1",
+      "task_id": "celestoai__smolvm-172",
+      "condition": "B1",
+      "outcome": "submitted",
+      "cap_hit": null,
+      "actions": 40,
+      "tool_errors": 5,
+      "format_errors": 0,
+      "truncated": 0,
+      "truncated_by_tool": {},
+      "nonzero_exits": 0,
+      "test_runs": 0,
+      "ran_tests": false,
+      "ran_whole_suite": false,
+      "ran_f2p_file_or_test": false,
+      "f2p_tests": 8,
+      "f2p_files": [
+        "tests/test_cli.py",
+        "tests/test_setup.py"
+      ],
+      "f2p_names_added_by_test_patch": 8,
+      "f2p_names": 8
+    },
+    {
+      "attempt_id": "cs-si__eodag-2176__B1__1",
+      "task_id": "cs-si__eodag-2176",
+      "condition": "B1",
+      "outcome": "submitted",
+      "cap_hit": null,
+      "actions": 56,
+      "tool_errors": 0,
+      "format_errors": 0,
+      "truncated": 1,
+      "truncated_by_tool": {
+        "run": 1
+      },
+      "nonzero_exits": 3,
+      "test_runs": 0,
+      "ran_tests": false,
+      "ran_whole_suite": false,
+      "ran_f2p_file_or_test": false,
+      "f2p_tests": 1,
+      "f2p_files": [
+        "tests/units/test_search_plugins.py"
+      ],
+      "f2p_names_added_by_test_patch": 1,
+      "f2p_names": 1
+    },
+    {
+      "attempt_id": "itsdnns__docsight-437__B1__1",
+      "task_id": "itsdnns__docsight-437",
+      "condition": "B1",
+      "outcome": "no_decision",
+      "cap_hit": "tokens",
+      "actions": 51,
+      "tool_errors": 0,
+      "format_errors": 0,
+      "truncated": 3,
+      "truncated_by_tool": {
+        "view": 3
+      },
+      "nonzero_exits": 4,
+      "test_runs": 0,
+      "ran_tests": false,
+      "ran_whole_suite": false,
+      "ran_f2p_file_or_test": false,
+      "f2p_tests": 5,
+      "f2p_files": [
+        "tests/test_comparison_module.py",
+        "tests/test_correlation.py"
+      ],
+      "f2p_names_added_by_test_patch": 5,
+      "f2p_names": 5
+    },
+    {
+      "attempt_id": "macbre__sql-metadata-625_interface__B1__1",
+      "task_id": "macbre__sql-metadata-625_interface",
+      "condition": "B1",
+      "outcome": "submitted",
+      "cap_hit": null,
+      "actions": 37,
+      "tool_errors": 0,
+      "format_errors": 0,
+      "truncated": 4,
+      "truncated_by_tool": {
+        "run": 4
+      },
+      "nonzero_exits": 2,
+      "test_runs": 0,
+      "ran_tests": false,
+      "ran_whole_suite": false,
+      "ran_f2p_file_or_test": false,
+      "f2p_tests": 1,
+      "f2p_files": [
+        "test/test_mssql_server.py"
+      ],
+      "f2p_names_added_by_test_patch": 1,
+      "f2p_names": 1
+    },
+    {
+      "attempt_id": "pyinfra-dev__pyinfra-1679_interface__B1__1",
+      "task_id": "pyinfra-dev__pyinfra-1679_interface",
+      "condition": "B1",
+      "outcome": "submitted",
+      "cap_hit": null,
+      "actions": 45,
+      "tool_errors": 0,
+      "format_errors": 0,
+      "truncated": 0,
+      "truncated_by_tool": {},
+      "nonzero_exits": 12,
+      "test_runs": 0,
+      "ran_tests": false,
+      "ran_whole_suite": false,
+      "ran_f2p_file_or_test": false,
+      "f2p_tests": 3,
+      "f2p_files": [
+        "tests/test_connectors/test_sshuserclient.py"
+      ],
+      "f2p_names_added_by_test_patch": 2,
+      "f2p_names": 3
+    },
+    {
+      "attempt_id": "schemathesis__schemathesis-3778__B1__1",
+      "task_id": "schemathesis__schemathesis-3778",
+      "condition": "B1",
+      "outcome": "submitted",
+      "cap_hit": null,
+      "actions": 39,
+      "tool_errors": 0,
+      "format_errors": 0,
+      "truncated": 1,
+      "truncated_by_tool": {
+        "view": 1
+      },
+      "nonzero_exits": 0,
+      "test_runs": 0,
+      "ran_tests": false,
+      "ran_whole_suite": false,
+      "ran_f2p_file_or_test": false,
+      "f2p_tests": 1,
+      "f2p_files": [
+        "test/coverage/test_phase.py"
+      ],
+      "f2p_names_added_by_test_patch": 1,
+      "f2p_names": 1
+    },
+    {
+      "attempt_id": "ultraplot__ultraplot-696__B1__1",
+      "task_id": "ultraplot__ultraplot-696",
+      "condition": "B1",
+      "outcome": "no_decision",
+      "cap_hit": "calls",
+      "actions": 60,
+      "tool_errors": 0,
+      "format_errors": 0,
+      "truncated": 0,
+      "truncated_by_tool": {},
+      "nonzero_exits": 46,
+      "test_runs": 0,
+      "ran_tests": false,
+      "ran_whole_suite": false,
+      "ran_f2p_file_or_test": false,
+      "f2p_tests": 2,
+      "f2p_files": [
+        "ultraplot/tests/test_subplots.py"
+      ],
+      "f2p_names_added_by_test_patch": 1,
+      "f2p_names": 1
+    }
+  ]
+}

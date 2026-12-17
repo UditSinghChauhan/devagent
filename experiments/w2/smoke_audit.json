@@ -1,0 +1,96 @@
+{
+  "generated_at": "2026-12-14T10:46:48+00:00",
+  "records": "experiments/w2/smoke_records.jsonl",
+  "dataset": {
+    "name": "nebius/SWE-rebench-leaderboard",
+    "revision": "34d5a58864acf91613740a09ec5d205228dcfa39",
+    "local_copy_sha256": "66eef490d24761523b804de04af773cfec6c26e2c70057bf5a047db9a44bce3d",
+    "local_copy_rows": 1720
+  },
+  "model_calls": 0,
+  "definitions": {
+    "tool_error": "B1: tool result ok=false; B0: <exception> observation or format error",
+    "truncated": "B1: harness truncation flag; B0: output over 10,000 characters",
+    "test_run": "(?:^|[;&|(\\n]|\\$\\()\\s*(?:\\w+=\\S*\\s+)*(?:timeout\\s+\\S+\\s+)?(?:\\S*/)?(?P<runner>pytest|py\\.test|tox|nox|python[\\d.]*\\s+-m\\s+(?:pytest|unittest))(?![\\w.])(?P<args>[^;&|\\n]*)"
+  },
+  "by_condition": {
+    "B0": {
+      "attempts": 1,
+      "actions": 24,
+      "tool_errors": 0,
+      "tool_error_rate": 0.0,
+      "truncated": 1,
+      "truncated_rate": 0.0417,
+      "truncated_by_tool": {
+        "bash": 1
+      },
+      "nonzero_exits": 2,
+      "attempts_that_ran_tests": 0,
+      "attempts_that_ran_a_whole_suite": 0,
+      "attempts_that_ran_an_f2p_file_or_test": 0
+    },
+    "B1": {
+      "attempts": 1,
+      "actions": 13,
+      "tool_errors": 0,
+      "tool_error_rate": 0.0,
+      "truncated": 0,
+      "truncated_rate": 0.0,
+      "truncated_by_tool": {},
+      "nonzero_exits": 3,
+      "attempts_that_ran_tests": 0,
+      "attempts_that_ran_a_whole_suite": 0,
+      "attempts_that_ran_an_f2p_file_or_test": 0
+    }
+  },
+  "attempts": [
+    {
+      "attempt_id": "huggingface__huggingface_hub-4056__B0__1",
+      "task_id": "huggingface__huggingface_hub-4056",
+      "condition": "B0",
+      "outcome": "submitted",
+      "cap_hit": null,
+      "actions": 24,
+      "tool_errors": 0,
+      "format_errors": 0,
+      "truncated": 1,
+      "truncated_by_tool": {
+        "bash": 1
+      },
+      "nonzero_exits": 2,
+      "test_runs": 0,
+      "ran_tests": false,
+      "ran_whole_suite": false,
+      "ran_f2p_file_or_test": false,
+      "f2p_tests": 2,
+      "f2p_files": [
+        "tests/test_utils_tqdm.py"
+      ],
+      "f2p_names_added_by_test_patch": 2,
+      "f2p_names": 2
+    },
+    {
+      "attempt_id": "huggingface__huggingface_hub-4056__B1__1",
+      "task_id": "huggingface__huggingface_hub-4056",
+      "condition": "B1",
+      "outcome": "submitted",
+      "cap_hit": null,
+      "actions": 13,
+      "tool_errors": 0,
+      "format_errors": 0,
+      "truncated": 0,
+      "truncated_by_tool": {},
+      "nonzero_exits": 3,
+      "test_runs": 0,
+      "ran_tests": false,
+      "ran_whole_suite": false,
+      "ran_f2p_file_or_test": false,
+      "f2p_tests": 2,
+      "f2p_files": [
+        "tests/test_utils_tqdm.py"
+      ],
+      "f2p_names_added_by_test_patch": 2,
+      "f2p_names": 2
+    }
+  ]
+}

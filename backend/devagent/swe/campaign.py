@@ -1,0 +1,830 @@
+"""The campaign runner (W2 T7): task by task, attempt by attempt, resumable.
+
+For each task: pull the image, run the conditions in an order seeded by
+``(seed, task)``, grade each attempt while the image is present (T6), and
+prune the image once the task's attempts are all recorded.
+
+Files, under the campaign's directories:
+
+- ``records`` (a JSONL file): one record per finished attempt, appended with a
+  single write and an fsync. A torn last line (a kill mid-write) is cut off on
+  load. A re-run skips every (task, condition) that already has a final
+  record.
+- ``work/state/<attempt>.json``: the attempt's checkpoint, rewritten
+  atomically after every turn. A kill loses at most the current turn; a
+  paused or interrupted attempt resumes from it.
+- ``work/exec/<attempt>.jsonl``: every command the attempt ran in its sandbox
+  and the result, for the replay check. A ``checkpoint`` line follows each
+  checkpoint; on resume the log is cut back to the last one and a ``resume``
+  line is written.
+
+Rules (DECISIONS, 2026-12-12, "Campaign quota rules"):
+
+- an attempt starts only if at least ``min_calls_remaining`` calls remain on
+  today's ledger for the model;
+- the local ledger's ``QuotaExhausted`` pauses the attempt (``quota_paused``)
+  and stops the campaign; the next run resumes it;
+- an ``infrastructure`` ending is recorded with ``superseded: true`` and
+  re-run from scratch with the cache on (the re-run's record names it in
+  ``supersedes``); after ``server_quota`` the campaign stops until the reset;
+- an ``error`` ending, a grader disagreement or a grading failure stops the
+  campaign for review;
+- a container that does not start or stop (``SandboxError``) stops the
+  campaign; the attempt's checkpoint is kept and the next run resumes it.
+
+**Replay** (:func:`replay_record`): an attempt re-run against the gateway's
+cache and its exec log reproduces its record, apart from the fields
+:func:`normalise` drops (timestamps, IDs, timings, cache flags and the
+bookkeeping of pauses and provider failures, which a replay cannot see).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import tempfile
+from dataclasses import asdict, dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Callable, Iterable, Mapping, Optional, Protocol, Sequence
+
+from devagent.experiment.errors import ManifestError
+from devagent.llm.errors import ProviderError
+from devagent.llm.gateway import LLMGateway
+from devagent.swe.baseline import AttemptState, Caps, run_b1
+from devagent.swe.baseline_b0 import B0State, run_b0
+from devagent.swe.grading import Grader, GradingDisagreement, grade_attempt
+from devagent.swe.manifest import draw_order, pools_from_manifest
+from devagent.swe.metrics import outcome_class
+from devagent.swe.sandbox import ExecResult, SandboxError
+from devagent.swe.tasks import SweTask
+from devagent.utils.hashing import content_hash
+
+__all__ = [
+    "CONDITIONS",
+    "RECORD_SCHEMA",
+    "CacheOnlyProvider",
+    "SLOW_TURN_MS",
+    "Campaign",
+    "CampaignStop",
+    "ExecLog",
+    "ModeError",
+    "RecordStore",
+    "RecordingSandbox",
+    "ReplayDivergence",
+    "ReplaySandbox",
+    "build_record",
+    "condition_order",
+    "dev_task_ids",
+    "eval_task_ids",
+    "git_revision",
+    "normalise",
+    "replay_record",
+    "select_dev_tasks",
+]
+
+RECORD_SCHEMA = "devagent.swe.run_record/v1"
+CONDITIONS = ("B0", "B1")
+#: A turn whose provider latency is above this is a reliability event.
+SLOW_TURN_MS = 60_000
+#: Infrastructure re-runs of one (task, condition) before the campaign stops.
+MAX_RERUNS = 2
+
+State = Any  # AttemptState | B0State
+Runner = Callable[..., State]
+RUNNERS: dict[str, Runner] = {"B0": run_b0, "B1": run_b1}
+STATE_TYPES: dict[str, type] = {"B0": B0State, "B1": AttemptState}
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def condition_order(seed: int, task_id: str, conditions: Sequence[str] = CONDITIONS) -> list[str]:
+    """The seeded order of the conditions for one task (as the pools' draw order)."""
+    return sorted(conditions, key=lambda c: (content_hash(f"{seed}:{task_id}:{c}"), c))
+
+
+def git_revision(root: Path) -> dict[str, Any]:
+    """HEAD and whether the tree has uncommitted changes."""
+
+    def git(*args: str) -> str:
+        return subprocess.run(
+            ["git", *args], cwd=root, capture_output=True, text=True, check=True
+        ).stdout
+
+    return {"commit": git("rev-parse", "HEAD").strip(), "dirty": bool(git("status", "--porcelain"))}
+
+
+# ---------------------------------------------------------------------------
+# Modes
+# ---------------------------------------------------------------------------
+
+
+class ModeError(ValueError):
+    """The tasks or the repository do not satisfy the campaign's mode."""
+
+
+def dev_task_ids(pools: Mapping[str, Any], task_ids: Sequence[str]) -> list[str]:
+    """``--mode dev``: development-pool tasks only; any evaluation-pool ID is refused.
+
+    Checked on IDs alone, before any task is loaded.
+    """
+    evaluation = {e["instance_id"] for e in pools["evaluation"]}
+    development = {e["instance_id"] for e in pools["development"]}
+    refused = sorted(i for i in task_ids if i in evaluation)
+    if refused:
+        raise ModeError(f"--mode dev refuses evaluation-pool tasks: {refused}")
+    unknown = sorted(i for i in task_ids if i not in development)
+    if unknown:
+        raise ModeError(f"not in the development pool: {unknown}")
+    if len(set(task_ids)) != len(task_ids):
+        raise ModeError("a task is listed twice")
+    return list(task_ids)
+
+
+def select_dev_tasks(
+    validated: Sequence[str], *, exclude: Sequence[str], hold_back: int, seed: int
+) -> tuple[list[str], list[str]]:
+    """T9's tasks: the validated ones minus ``exclude``, minus ``hold_back`` held back.
+
+    The held-back tasks are the first ``hold_back`` in the pools' seeded draw
+    order; the rest run in that order. Returns ``(tasks, held_back)``.
+    """
+    order = draw_order([i for i in validated if i not in set(exclude)], seed)
+    return order[hold_back:], order[:hold_back]
+
+
+def eval_task_ids(
+    manifest: Mapping[str, Any],
+    tasks: Mapping[str, SweTask],
+    git: Mapping[str, Any],
+    *,
+    batch: Optional[str] = None,
+    dataset_revision: Optional[str] = None,
+) -> list[str]:
+    """``--mode eval``: a frozen manifest whose hash matches, and a clean tree.
+
+    ``dataset_revision`` is the revision of the dataset copy the campaign
+    loads and grades from; it must be the manifest's.
+
+    Returns the evaluation list (or one batch of it) in manifest order.
+    """
+    if manifest.get("status") != "frozen":
+        raise ModeError(f"--mode eval needs a frozen manifest, not {manifest.get('status')!r}")
+    if dataset_revision is not None and manifest.get("revision") != dataset_revision:
+        raise ModeError(
+            f"the manifest pins dataset revision {manifest.get('revision')!r}, "
+            f"but the campaign reads {dataset_revision!r}"
+        )
+    try:
+        rebuilt = pools_from_manifest(manifest, tasks)
+    except ManifestError as error:
+        raise ModeError(str(error)) from error
+    if rebuilt.manifest_hash != manifest.get("manifest_hash"):
+        raise ModeError(
+            "the manifest hash does not match its tasks: "
+            f"{manifest.get('manifest_hash')} recorded, {rebuilt.manifest_hash} computed"
+        )
+    if git.get("dirty"):
+        raise ModeError("--mode eval needs a clean git tree (commit or stash first)")
+    entries = manifest["evaluation"]
+    if batch is not None:
+        entries = [e for e in entries if e.get("batch") == batch]
+        if not entries:
+            raise ModeError(f"no evaluation batch {batch!r}")
+    return [e["instance_id"] for e in entries]
+
+
+# ---------------------------------------------------------------------------
+# Files
+# ---------------------------------------------------------------------------
+
+
+def _write_atomic(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(text)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+def _append_line(path: Path, obj: Any, *, sync: bool = True) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data = (json.dumps(obj, sort_keys=True, ensure_ascii=False) + "\n").encode("utf-8")
+    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
+    try:
+        os.write(fd, data)
+        if sync:
+            os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def _read_lines(path: Path) -> list[dict[str, Any]]:
+    """Every complete line; a torn last line (no newline) is cut off the file."""
+    if not path.exists():
+        return []
+    raw = path.read_bytes()
+    if raw and not raw.endswith(b"\n"):
+        raw = raw[: raw.rfind(b"\n") + 1]
+        with path.open("r+b") as handle:
+            handle.truncate(len(raw))
+    return [json.loads(line) for line in raw.decode("utf-8").splitlines() if line.strip()]
+
+
+class RecordStore:
+    """The campaign's JSONL file of run records."""
+
+    def __init__(self, path: Path):
+        self.path = path
+
+    def load(self) -> list[dict[str, Any]]:
+        return _read_lines(self.path)
+
+    def append(self, record: Mapping[str, Any]) -> None:
+        _append_line(self.path, record)
+
+
+class ExecLog:
+    """One attempt's commands and results, for the replay check."""
+
+    def __init__(self, path: Path):
+        self.path = path
+
+    def exec(self, command: str, kwargs: Mapping[str, Any], result: ExecResult) -> None:
+        _append_line(
+            self.path, {"command": command, "kwargs": dict(kwargs), "result": asdict(result)},
+            sync=False,
+        )  # fmt: skip
+
+    def checkpoint(self) -> None:
+        _append_line(self.path, {"checkpoint": True})
+
+    def resume(self, number: int) -> None:
+        """Cut back to the last checkpoint (a lost turn's commands) and mark a resume."""
+        lines = _read_lines(self.path)
+        last = max((i for i, line in enumerate(lines) if line.get("checkpoint")), default=-1)
+        kept = lines[: last + 1]
+        _write_atomic(
+            self.path,
+            "".join(json.dumps(x, sort_keys=True, ensure_ascii=False) + "\n" for x in kept),
+        )
+        _append_line(self.path, {"resume": number})
+
+    def entries(self) -> list[dict[str, Any]]:
+        return _read_lines(self.path)
+
+
+class _Exec(Protocol):
+    def exec(self, command: str, **kwargs: Any) -> ExecResult: ...
+
+
+class RecordingSandbox:
+    """A sandbox whose every ``exec`` is written to an :class:`ExecLog`."""
+
+    def __init__(self, inner: _Exec, log: ExecLog):
+        self.inner, self.log = inner, log
+
+    def exec(self, command: str, **kwargs: Any) -> ExecResult:
+        result = self.inner.exec(command, **kwargs)
+        self.log.exec(command, _jsonable(kwargs), result)
+        return result
+
+
+def _jsonable(kwargs: Mapping[str, Any]) -> dict[str, Any]:
+    return {
+        k: (v.decode("utf-8", "replace") if isinstance(v, bytes) else v) for k, v in kwargs.items()
+    }
+
+
+class ReplayDivergence(RuntimeError):
+    """A replayed attempt asked for something its original run did not."""
+
+
+class ReplaySandbox:
+    """Answers ``exec`` from an attempt's log, in order, checking each command.
+
+    A pause leaves commands a straight-through replay never asks for: the
+    snapshot taken when the paused call failed, before the ``resume`` line,
+    and the working-tree restore in the new container, after it. So a command
+    that does not match the next entry may skip forward across a ``resume``
+    line to the first entry that matches. Anything else is a divergence; a
+    wrong skip would also show in the replayed record, which is compared
+    whole.
+    """
+
+    def __init__(self, entries: Iterable[Mapping[str, Any]]):
+        self.entries = [e for e in entries if not e.get("checkpoint")]
+        self.position = 0
+
+    def _matches(self, entry: Mapping[str, Any], command: str, kwargs: dict[str, Any]) -> bool:
+        return "resume" not in entry and entry["command"] == command and entry["kwargs"] == kwargs
+
+    def exec(self, command: str, **kwargs: Any) -> ExecResult:
+        wanted = _jsonable(kwargs)
+        crossed = False
+        while self.position < len(self.entries) and "resume" in self.entries[self.position]:
+            self.position, crossed = self.position + 1, True
+        if self.position >= len(self.entries):
+            raise ReplayDivergence(f"the replay ran past the end of the log: {command[:200]!r}")
+        entry = self.entries[self.position]
+        if not self._matches(entry, command, wanted):
+            start: Optional[int] = self.position if crossed else None
+            if start is None:
+                resume = next(
+                    (i for i in range(self.position, len(self.entries)) if "resume" in self.entries[i]),
+                    None,
+                )  # fmt: skip
+                start = None if resume is None else resume + 1
+            found = (
+                None
+                if start is None
+                else next(
+                    (
+                        i
+                        for i in range(start, len(self.entries))
+                        if self._matches(self.entries[i], command, wanted)
+                    ),
+                    None,
+                )
+            )
+            if found is None:
+                raise ReplayDivergence(
+                    f"command {self.position + 1} differs from the log:\n"
+                    f"replay: {command[:200]!r}\nlog:    {entry['command'][:200]!r}"
+                )
+            self.position, entry = found, self.entries[found]
+        self.position += 1
+        return ExecResult(**entry["result"])
+
+    @property
+    def exhausted(self) -> bool:
+        return all("resume" in e for e in self.entries[self.position :])
+
+
+# ---------------------------------------------------------------------------
+# Records
+# ---------------------------------------------------------------------------
+
+
+def _prompt_fingerprints(condition: str, state: State) -> dict[str, Any]:
+    if condition == "B1":
+        return {"task": state.prompt, "replies": state.no_tool_prompt}
+    return {
+        "mini_swe_agent_version": state.mini_swe_agent_version,
+        "config_fingerprint": state.config_fingerprint,
+    }
+
+
+def _tool_log(condition: str, state: State) -> list[dict[str, Any]]:
+    if condition == "B1":
+        return [t.model_dump(mode="json") for t in state.tools]
+    log = []
+    for message in state.messages:
+        if message.get("role") != "assistant":
+            continue
+        for action in (message.get("extra") or {}).get("actions", []):
+            log.append({"tool": "bash", "arguments": {"command": action.get("command", "")}})
+    return log
+
+
+def _reliability(state: State) -> dict[str, Any]:
+    events = state.provider_events
+    return {
+        "http_429": sum(1 for e in events if e.status_code == 429),
+        "http_503": sum(1 for e in events if e.status_code == 503),
+        "other_provider_errors": sum(1 for e in events if e.status_code not in (429, 503)),
+        "slow_turns": sum(
+            1 for c in state.calls if c.provider_latency_ms and c.provider_latency_ms > SLOW_TURN_MS
+        ),
+        "limiter_wait_s": round(state.limiter_wait_s, 3),
+        "provider_events": [e.model_dump(mode="json") for e in events],
+    }
+
+
+def build_record(
+    state: State,
+    *,
+    context: Mapping[str, Any],
+    task_id: str,
+    condition: str,
+    attempt: str,
+    condition_order: Sequence[str],
+    grading: Optional[Mapping[str, Any]],
+    started_at: str,
+    supersedes: Optional[str] = None,
+) -> dict[str, Any]:
+    """The T7 run record of one finished (or abandoned) attempt."""
+    calls = state.calls
+    patch = state.patch
+    return {
+        "schema": RECORD_SCHEMA,
+        "campaign_id": context["campaign_id"],
+        "attempt_id": attempt,
+        "task_id": task_id,
+        "condition": condition,
+        "mode": context["mode"],
+        "seed": context["seed"],
+        "condition_order": list(condition_order),
+        "model": {
+            "id": state.model_name,
+            "model_versions": sorted({c.reported_model for c in calls if c.reported_model}),
+            "temperature": state.temperature,
+        },
+        "prompts": _prompt_fingerprints(condition, state),
+        "interface_shown": False,
+        "patch_rule": state.patch_rule,
+        "caps": state.caps.model_dump(),
+        "status": state.status,
+        "outcome": outcome_class(state.status),
+        "cap_hit": state.cap_hit,
+        "error": state.error,
+        "infrastructure_reason": state.infrastructure_reason,
+        "usage": {
+            "calls": len(calls),
+            "input_tokens": sum(c.input_tokens or 0 for c in calls),
+            "output_tokens": sum(c.output_tokens or 0 for c in calls),
+        },
+        "calls": [c.model_dump(mode="json") for c in calls],
+        "tool_calls": _tool_log(condition, state),
+        "no_tool_turns": getattr(state, "no_tool_turns", None),
+        "format_errors": getattr(state, "format_errors", None),
+        "abstain_reason": getattr(state, "abstain_reason", None),
+        "native": (
+            {"exit_status": state.native_exit_status, "submission": state.native_submission}
+            if condition == "B0"
+            else None
+        ),
+        "patch": {
+            "text": patch,
+            "sha256": content_hash(patch) if patch is not None else None,
+            "info": state.patch_info,
+        },
+        "grading": dict(grading) if grading is not None else None,
+        "reliability": _reliability(state),
+        "resumes": state.resumes,
+        "elapsed_s": round(state.elapsed_s, 3),
+        "superseded": state.status == "infrastructure",
+        "supersedes": supersedes,
+        "git_revision": context["git_revision"],
+        "dataset": context.get("dataset"),
+        "started_at": started_at,
+        "finished_at": _now(),
+    }
+
+
+#: Dropped by :func:`normalise`, at any depth: what a replay cannot reproduce.
+VOLATILE_KEYS = frozenset(
+    {
+        "campaign_id",
+        "started_at",
+        "finished_at",
+        "timestamp",
+        "request_id",
+        "latency_ms",
+        "seconds",
+        "elapsed_s",
+        "cached",
+        "attempts",
+        "limiter_wait_s",
+        "resumes",
+        "provider_events",
+        "http_429",
+        "http_503",
+        "other_provider_errors",
+        "git_revision",
+    }
+)
+
+
+def normalise(value: Any) -> Any:
+    """``value`` without the keys in :data:`VOLATILE_KEYS`, recursively."""
+    if isinstance(value, dict):
+        return {k: normalise(v) for k, v in value.items() if k not in VOLATILE_KEYS}
+    if isinstance(value, list):
+        return [normalise(v) for v in value]
+    return value
+
+
+# ---------------------------------------------------------------------------
+# The campaign
+# ---------------------------------------------------------------------------
+
+
+class CampaignStop(Exception):
+    """The campaign stopped before its end; ``reason`` says why."""
+
+    def __init__(self, reason: str, detail: str = ""):
+        super().__init__(f"{reason}: {detail}" if detail else reason)
+        self.reason, self.detail = reason, detail
+
+
+@dataclass
+class Campaign:
+    """One campaign: its tasks, conditions and everything it runs through.
+
+    The callables are injected so the runner is tested without Docker or a
+    network: ``sandbox_factory(image)`` returns a context manager yielding a
+    started sandbox; ``remaining_today()`` reads the ledger; ``pull`` and
+    ``prune`` handle the image.
+    """
+
+    campaign_id: str
+    mode: str
+    seed: int
+    model_name: str
+    task_ids: Sequence[str]
+    load_task: Callable[[str], SweTask]
+    gateway: LLMGateway
+    sandbox_factory: Callable[[str], Any]
+    ours: Grader
+    official: Grader
+    records: RecordStore
+    work_dir: Path
+    git: Mapping[str, Any]
+    remaining_today: Callable[[], int]
+    pull: Callable[[str], Any] = lambda image: None
+    prune: Callable[[str], Any] = lambda image: None
+    conditions: Sequence[str] = CONDITIONS
+    caps: Caps = field(default_factory=Caps)
+    min_calls_remaining: int = 60
+    dataset: Optional[Mapping[str, Any]] = None
+    runners: Mapping[str, Runner] = field(default_factory=lambda: dict(RUNNERS))
+    log: Callable[[str], None] = print
+
+    @property
+    def context(self) -> dict[str, Any]:
+        return {
+            "campaign_id": self.campaign_id,
+            "mode": self.mode,
+            "seed": self.seed,
+            "git_revision": dict(self.git),
+            "dataset": self.dataset,
+        }
+
+    def _state_path(self, task_id: str, condition: str) -> Path:
+        return self.work_dir / "state" / f"{task_id}__{condition}.json"
+
+    def _exec_path(self, attempt: str) -> Path:
+        return self.work_dir / "exec" / f"{attempt}.jsonl"
+
+    def run(self) -> dict[str, Any]:
+        """Run every pending attempt. Returns a summary; raises :class:`CampaignStop`."""
+        done: set[tuple[str, str]] = set()
+        counts: dict[tuple[str, str], int] = {}
+        for record in self.records.load():
+            key = (record["task_id"], record["condition"])
+            counts[key] = counts.get(key, 0) + 1
+            if not record.get("superseded"):
+                done.add(key)
+        ran = 0
+        for number, task_id in enumerate(self.task_ids, 1):
+            order = condition_order(self.seed, task_id, self.conditions)
+            pending = [c for c in order if (task_id, c) not in done]
+            if not pending:
+                continue
+            task = self.load_task(task_id)
+            image = task.public.docker_image
+            self.log(f"[{number}/{len(self.task_ids)}] {task_id}: {', '.join(pending)}")
+            self.pull(image)
+            for condition in pending:
+                self._run_condition(task, condition, order, counts)
+                done.add((task_id, condition))
+                ran += 1
+            self.prune(image)
+        return {"attempts_run": ran, "complete": True}
+
+    def _run_condition(
+        self,
+        task: SweTask,
+        condition: str,
+        order: Sequence[str],
+        counts: dict[tuple[str, str], int],
+    ) -> None:
+        task_id = task.instance_id
+        supersedes: Optional[str] = None
+        for _ in range(MAX_RERUNS + 1):
+            checkpoint = self._load_checkpoint(task_id, condition)
+            if checkpoint is None:
+                n = counts.get((task_id, condition), 0) + 1
+                attempt, started_at, state = f"{task_id}__{condition}__{n}", _now(), None
+                if supersedes is None and n > 1:
+                    supersedes = f"{task_id}__{condition}__{n - 1}"
+            else:
+                attempt, started_at = checkpoint["attempt"], checkpoint["started_at"]
+                supersedes = checkpoint.get("supersedes", supersedes)
+                state = STATE_TYPES[condition].model_validate(checkpoint["state"])
+            if state is None or not state.finished:
+                state = self._attempt(task, condition, attempt, started_at, state, supersedes)
+            record_args: dict[str, Any] = dict(
+                context=self.context, task_id=task_id, condition=condition, attempt=attempt,
+                condition_order=order, started_at=started_at, supersedes=supersedes,
+            )  # fmt: skip
+            if state.status == "infrastructure":
+                self.records.append(build_record(state, grading=None, **record_args))
+                self._retire(task_id, condition, attempt)
+                counts[(task_id, condition)] = counts.get((task_id, condition), 0) + 1
+                self.log(f"    {condition}: infrastructure ({state.infrastructure_reason})")
+                if state.infrastructure_reason == "server_quota":
+                    raise CampaignStop("server quota", state.error or "")
+                supersedes = attempt
+                continue
+            if state.status == "error":
+                self.records.append(build_record(state, grading=None, **record_args))
+                self._retire(task_id, condition, attempt)
+                raise CampaignStop("error", f"{attempt}: {state.error}")
+            grading = self._grade(task, condition, attempt, state, record_args)
+            self.records.append(build_record(state, grading=grading, **record_args))
+            self._retire(task_id, condition, attempt)
+            counts[(task_id, condition)] = counts.get((task_id, condition), 0) + 1
+            resolved = grading["official"]["resolved"]
+            self.log(
+                f"    {condition}: {state.status} ({len(state.calls)} calls) resolved={resolved}"
+            )
+            return
+        raise CampaignStop("repeated infrastructure endings", f"{task_id} {condition}")
+
+    def _retire(self, task_id: str, condition: str, attempt: str) -> None:
+        """Keep a recorded attempt's last state (its conversation) under ``final/``."""
+        path = self._state_path(task_id, condition)
+        if path.exists():
+            target = self.work_dir / "final" / f"{attempt}.json"
+            target.parent.mkdir(parents=True, exist_ok=True)
+            os.replace(path, target)
+
+    def _load_checkpoint(self, task_id: str, condition: str) -> Optional[dict[str, Any]]:
+        path = self._state_path(task_id, condition)
+        if not path.exists():
+            return None
+        return json.loads(path.read_text(encoding="utf-8"))
+
+    def _attempt(
+        self,
+        task: SweTask,
+        condition: str,
+        attempt: str,
+        started_at: str,
+        state: Optional[State],
+        supersedes: Optional[str],
+    ) -> State:
+        remaining = self.remaining_today()
+        if remaining < self.min_calls_remaining:
+            raise CampaignStop(
+                "daily call floor",
+                f"{remaining} calls left today for {self.model_name}; "
+                f"an attempt needs {self.min_calls_remaining}",
+            )
+        log = ExecLog(self._exec_path(attempt))
+        if state is not None:
+            log.resume(state.resumes + 1)
+        else:
+            # A run killed before its first checkpoint starts again from scratch.
+            log.path.unlink(missing_ok=True)
+        state_path = self._state_path(task.instance_id, condition)
+
+        def checkpoint(current: State) -> None:
+            _write_atomic(
+                state_path,
+                json.dumps(
+                    {
+                        "attempt": attempt,
+                        "condition": condition,
+                        "started_at": started_at,
+                        "supersedes": supersedes,
+                        "state": current.model_dump(mode="json"),
+                    }
+                ),
+            )
+            log.checkpoint()
+
+        try:
+            with self.sandbox_factory(task.public.docker_image) as box:
+                result: State = self.runners[condition](
+                    task.public,
+                    gateway=self.gateway,
+                    sandbox=RecordingSandbox(box, log),
+                    model_name=self.model_name,
+                    state=state,
+                    caps=self.caps,
+                    checkpoint=checkpoint,
+                )
+        except SandboxError as error:
+            # Docker could not start or stop a container. The checkpoint (if
+            # any turn finished) is kept: the next run resumes the attempt.
+            raise CampaignStop("sandbox", f"{attempt}: {error}") from error
+        if result.status == "quota_paused":
+            raise CampaignStop("ledger quota", f"{attempt} paused; resets {result.quota_resets_at}")
+        if result.status == "running":
+            raise CampaignStop("error", f"{attempt} returned while still running")
+        return result
+
+    def _grade(
+        self,
+        task: SweTask,
+        condition: str,
+        attempt: str,
+        state: State,
+        record_args: Mapping[str, Any],
+    ) -> dict[str, Any]:
+        native = None
+        if condition == "B0" and state.status == "submitted":
+            native = state.native_submission or ""
+        try:
+            return grade_attempt(
+                task,
+                state.patch or "",
+                attempt,
+                ours=self.ours,
+                official=self.official,
+                native_patch=native,
+            )
+        except GradingDisagreement as error:
+            record = build_record(state, grading=error.grading, **record_args)
+            record["grading_disagreement"] = True
+            _write_atomic(
+                self.work_dir / "disagreements" / f"{attempt}.json", json.dumps(record, indent=2)
+            )
+            raise CampaignStop("grader disagreement", f"{attempt}: {error}") from error
+        except (SandboxError, ProviderError, OSError, RuntimeError, ValueError) as error:
+            # The attempt is kept (its checkpoint is finished); the next run re-grades it.
+            raise CampaignStop("grading failed", f"{attempt}: {error}") from error
+
+
+class CacheOnlyProvider:
+    """The real provider's name and capabilities, but no calls: a replay's provider.
+
+    Delegating ``name`` and ``capabilities`` keeps every request, and so every
+    cache key, as the original run built it.
+    """
+
+    def __init__(self, inner: Any):
+        self.inner = inner
+        self.name = inner.name
+        self.calls = 0
+
+    def capabilities(self, model_name: str) -> Any:
+        return self.inner.capabilities(model_name)
+
+    def complete(self, request: Any) -> Any:
+        self.calls += 1
+        raise ReplayDivergence(f"cache miss: the replay asked the provider ({request.model_name})")
+
+
+def replay_record(
+    original: Mapping[str, Any],
+    *,
+    task: SweTask,
+    gateway: LLMGateway,
+    exec_entries: Iterable[Mapping[str, Any]],
+    runners: Optional[Mapping[str, Runner]] = None,
+) -> dict[str, Any]:
+    """Re-run one recorded attempt from the cache and its exec log.
+
+    ``gateway`` must answer from the cache only (a provider that fails on any
+    call); the recorded grading is reused when the replayed patch is the same.
+    Returns the replayed record.
+    """
+    condition = original["condition"]
+    sandbox = ReplaySandbox(exec_entries)
+    run = (runners or RUNNERS)[condition]
+    state = run(
+        task.public,
+        gateway=gateway,
+        sandbox=sandbox,
+        model_name=original["model"]["id"],
+        state=None,
+        caps=Caps(**original["caps"]),
+        # The rule the record was extracted under, so its patch replays unchanged.
+        patch_rule=original["patch_rule"],
+    )
+    patch_sha = content_hash(state.patch) if state.patch is not None else None
+    grading = original["grading"] if patch_sha == original["patch"]["sha256"] else None
+    context = {
+        "campaign_id": original["campaign_id"],
+        "mode": original["mode"],
+        "seed": original["seed"],
+        "git_revision": original["git_revision"],
+        "dataset": original.get("dataset"),
+    }
+    replayed = build_record(
+        state,
+        context=context,
+        task_id=original["task_id"],
+        condition=condition,
+        attempt=original["attempt_id"],
+        condition_order=original["condition_order"],
+        grading=grading,
+        started_at=original["started_at"],
+        supersedes=original.get("supersedes"),
+    )
+    if not sandbox.exhausted:
+        raise ReplayDivergence(f"{original['attempt_id']}: the replay stopped before the log ended")
+    return replayed

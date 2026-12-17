@@ -1,0 +1,17 @@
+{
+  "generated_at": "2026-12-14T10:44:07+00:00",
+  "records": "experiments/w2/smoke_records.jsonl",
+  "attempts": 2,
+  "identical": 2,
+  "provider_calls": 0,
+  "results": [
+    {
+      "attempt_id": "huggingface__huggingface_hub-4056__B0__1",
+      "result": "identical"
+    },
+    {
+      "attempt_id": "huggingface__huggingface_hub-4056__B1__1",
+      "result": "identical"
+    }
+  ]
+}

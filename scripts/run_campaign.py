@@ -1,0 +1,375 @@
+#!/usr/bin/env python3
+"""Run (or resume, or replay) a SWE campaign of B0 and B1 attempts (W2 T7).
+
+    # the smoke run: one task, both conditions
+    python scripts/run_campaign.py --mode dev --name w2-smoke \\
+        --tasks huggingface__huggingface_hub-4056 --records experiments/w2/smoke_records.jsonl
+
+    # T9: the validated development tasks minus the smoke task, one held back by seed
+    python scripts/run_campaign.py --mode dev --name w2-dev --select w2-dev \\
+        --records experiments/w2/dev_records.jsonl
+
+    # replay a finished campaign from the cache and its exec logs (no model calls)
+    python scripts/run_campaign.py --replay --name w2-dev --records experiments/w2/dev_records.jsonl
+
+Re-running the same command resumes: finished attempts are skipped and a
+paused or interrupted attempt continues from its checkpoint. The campaign's
+configuration is written next to the records (``<records stem>_campaign.json``)
+and a resume with a different configuration is refused.
+
+``--mode eval`` needs a frozen manifest (``--manifest``) whose hash matches its
+tasks and a clean git tree. It is built and tested in W2 and not run.
+
+Tasks are loaded, and the official grader reads them, from the verified local
+copy of the pinned dataset revision (``scripts/snapshot_dataset.py`` writes it;
+``--dataset-dir``, default ``<state_dir>/datasets``). Neither touches the Hub
+during a campaign; the copy's revision and sha256 go into every record.
+"""
+
+from __future__ import annotations
+
+import argparse
+import functools
+import json
+import shutil
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Optional, Sequence
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "backend"))
+
+from devagent.config import get_settings  # noqa: E402
+from devagent.llm.gateway import LLMGateway  # noqa: E402
+from devagent.llm.providers.gemini import GeminiProvider  # noqa: E402
+from devagent.llm.ratelimit import RateLimiter  # noqa: E402
+from devagent.swe.baseline import Caps  # noqa: E402
+from devagent.swe.baseline_b0 import (  # noqa: E402
+    MINI_SWE_AGENT_VERSION,
+    b0_config,
+    config_fingerprint,
+)
+from devagent.swe.campaign import (  # noqa: E402
+    CONDITIONS,
+    RECORD_SCHEMA,
+    CacheOnlyProvider,
+    Campaign,
+    CampaignStop,
+    ExecLog,
+    ModeError,
+    RecordStore,
+    ReplayDivergence,
+    dev_task_ids,
+    eval_task_ids,
+    git_revision,
+    normalise,
+    replay_record,
+    select_dev_tasks,
+)
+from devagent.swe.dataset_copy import (  # noqa: E402
+    DatasetCopy,
+    DatasetCopyError,
+    open_dataset_copy,
+    read_dataset_copy,
+)
+from devagent.swe.grading import OfficialGrader, grade_ours  # noqa: E402
+from devagent.swe.patch import PATCH_RULE_VERSION  # noqa: E402
+from devagent.swe.prompting import SWE_B1_SYSTEM_V2, SWE_TASK_V2  # noqa: E402
+from devagent.swe.sandbox import DockerSandbox, pull_image, remove_image  # noqa: E402
+from devagent.swe.tasks import tasks_from_splits  # noqa: E402
+
+POOLS = ROOT / "experiments" / "w1" / "swe_pools_draft.json"
+VALIDATION = ROOT / "experiments" / "w1" / "harness_validation.json"
+TOOLS = Path.home() / ".cache" / "devagent" / "tools" / "swebench-fork"
+OFFICIAL_COMMIT = "e4907b7a90eafaa1f0a6428fd04fe31cdd8b4284"
+SMOKE_TASK = "huggingface__huggingface_hub-4056"
+DEV_MODEL = "gemini-3.1-flash-lite"
+#: The keys a resumed campaign must not change.
+FIXED = (
+    "mode",
+    "seed",
+    "model",
+    "conditions",
+    "tasks",
+    "caps",
+    "prompts",
+    "patch_rule",
+    "dataset",
+)
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def dataset_copy(args: argparse.Namespace, settings) -> DatasetCopy:
+    """The verified copy of the pinned revision (no network)."""
+    directory = Path(args.dataset_dir) if args.dataset_dir else settings.state_dir / "datasets"
+    return open_dataset_copy(directory)
+
+
+def load_tasks(ids: Sequence[str], copy: DatasetCopy) -> dict[str, Any]:
+    """Only the rows of ``ids`` are normalised; nothing else is kept."""
+    wanted = set(ids)
+    rows = read_dataset_copy(copy)
+    rows = {s: [r for r in items if r["instance_id"] in wanted] for s, items in rows.items()}
+    tasks = {t.instance_id: t for t in tasks_from_splits(rows)}
+    missing = sorted(wanted - set(tasks))
+    if missing:
+        raise ModeError(f"not in the dataset: {missing}")
+    return tasks
+
+
+def prompts() -> dict[str, Any]:
+    return {
+        "B1": {
+            SWE_B1_SYSTEM_V2.key: SWE_B1_SYSTEM_V2.fingerprint,
+            SWE_TASK_V2.key: SWE_TASK_V2.fingerprint,
+        },
+        "B0": {
+            "mini_swe_agent": MINI_SWE_AGENT_VERSION,
+            "config": config_fingerprint(b0_config()),
+        },
+    }
+
+
+def select(args: argparse.Namespace) -> tuple[list[str], list[str]]:
+    pools = json.loads(Path(args.pools_file).read_text(encoding="utf-8"))
+    held: list[str] = []
+    if args.select == "w2-dev":
+        validation = json.loads(Path(args.validation_file).read_text(encoding="utf-8"))
+        validated = [t["instance_id"] for t in validation["tasks"] if t["valid"]]
+        ids, held = select_dev_tasks(validated, exclude=[SMOKE_TASK], hold_back=1, seed=args.seed)
+    else:
+        ids = list(args.tasks)
+    return dev_task_ids(pools, ids), held
+
+
+def with_report_copy(grader: OfficialGrader, reports: Path):
+    """Keep a copy of every official report beside the records."""
+
+    def grade(task, patch, label):
+        verdict = grader(task, patch, label)
+        source = verdict.get("report_path")
+        if source and Path(source).exists():
+            reports.mkdir(parents=True, exist_ok=True)
+            target = reports / f"{verdict['run_id']}.json"
+            shutil.copyfile(source, target)
+            verdict["report_copy"] = target.as_posix()
+        return verdict
+
+    return grade
+
+
+def check_header(path: Path, header: dict[str, Any]) -> None:
+    if path.exists():
+        old = json.loads(path.read_text(encoding="utf-8"))
+        changed = [k for k in FIXED if old.get(k) != header.get(k)]
+        if changed:
+            raise ModeError(f"the campaign's configuration changed since it started: {changed}")
+        return
+    path.write_text(json.dumps(header, indent=2) + "\n", encoding="utf-8")
+
+
+def gateway(settings, *, replay: bool) -> tuple[LLMGateway, Optional[RateLimiter], Any]:
+    provider = GeminiProvider(
+        api_key=settings.provider_api_key.get_secret_value(),
+        base_url=settings.provider_base_url,
+        timeout_seconds=settings.request_timeout_seconds,
+    )
+    if replay:
+        offline = CacheOnlyProvider(provider)
+        return (
+            LLMGateway(settings, primary=offline, fallback=None, rate_limiter=None),
+            None,
+            offline,
+        )
+    limiter = RateLimiter.from_settings(settings)
+    built = LLMGateway(settings, primary=provider, fallback=None, rate_limiter=limiter)
+    return built, limiter, provider
+
+
+def run(args: argparse.Namespace, settings, ids: list[str], held: list[str]) -> int:
+    git = git_revision(ROOT)
+    copy = dataset_copy(args, settings)
+    if args.mode == "dev":
+        tasks = load_tasks(ids, copy)
+    else:
+        manifest = json.loads(Path(args.manifest).read_text(encoding="utf-8"))
+        every = [e["instance_id"] for p in ("evaluation", "development") for e in manifest[p]]
+        tasks = load_tasks(every, copy)
+        ids = eval_task_ids(manifest, tasks, git, batch=args.batch, dataset_revision=copy.revision)
+
+    official_python = Path(args.official_python)
+    if not official_python.exists():
+        print(f"error: no official grader at {official_python}", file=sys.stderr)
+        return 2
+
+    built, limiter, _ = gateway(settings, replay=False)
+    assert limiter is not None
+    if limiter.remaining_today(args.model) is None:
+        print(f"error: no daily request limit is configured for {args.model}", file=sys.stderr)
+        return 2
+
+    records = Path(args.records)
+    caps = Caps()
+    header = {
+        "schema": RECORD_SCHEMA,
+        "campaign_id": args.name,
+        "created_at": _now(),
+        "mode": args.mode,
+        "seed": args.seed,
+        "model": args.model,
+        "temperature": "provider default",
+        "conditions": list(args.conditions),
+        "tasks": ids,
+        "held_back": held,
+        "caps": caps.model_dump(),
+        "prompts": prompts(),
+        "interface_shown": False,
+        "patch_rule": PATCH_RULE_VERSION,
+        "dataset": copy.describe(),
+        "official_harness": {
+            "repo": "github.com/SWE-rebench/SWE-bench-fork",
+            "commit": OFFICIAL_COMMIT,
+        },
+        "git_revision_at_start": git,
+        "min_calls_remaining": args.min_calls,
+    }
+    check_header(records.with_name(f"{records.stem}_campaign.json"), header)
+
+    official = OfficialGrader(
+        python=official_python,
+        workdir=Path(args.official_workdir),
+        run_prefix=args.name,
+        dataset=copy,
+    )
+    reports = records.parent / f"{records.stem}_official_reports"
+    campaign = Campaign(
+        campaign_id=args.name,
+        mode=args.mode,
+        seed=args.seed,
+        model_name=args.model,
+        task_ids=ids,
+        load_task=tasks.__getitem__,
+        gateway=built,
+        sandbox_factory=DockerSandbox,
+        ours=grade_ours,
+        official=with_report_copy(official, reports),
+        records=RecordStore(records),
+        work_dir=Path(args.work_dir) / args.name,
+        git=git,
+        remaining_today=lambda: limiter.remaining_today(args.model) or 0,
+        pull=lambda image: print(f"    pulled {pull_image(image).image}", flush=True),
+        prune=(lambda image: None) if args.no_prune else remove_image,
+        conditions=list(args.conditions),
+        caps=caps,
+        min_calls_remaining=args.min_calls,
+        dataset=header["dataset"],
+        log=functools.partial(print, flush=True),
+    )
+    try:
+        result = campaign.run()
+    except CampaignStop as stop:
+        print(f"stopped: {stop}", flush=True)
+        print(f"ledger: {args.model} {limiter.usage(args.model)}", flush=True)
+        return 3
+    print(f"done: {result}; ledger: {args.model} {limiter.usage(args.model)}", flush=True)
+    return 0
+
+
+def replay(args: argparse.Namespace, settings) -> int:
+    records = RecordStore(Path(args.records)).load()
+    final = [r for r in records if not r.get("superseded") and r.get("outcome")]
+    tasks = load_tasks(sorted({r["task_id"] for r in final}), dataset_copy(args, settings))
+    built, _, offline = gateway(settings, replay=True)
+    work = Path(args.work_dir) / args.name
+    results = []
+    for record in final:
+        entry: dict[str, Any] = {"attempt_id": record["attempt_id"]}
+        if record.get("cap_hit") == "wall_time":
+            entry["result"] = "not replayable: ended on the time cap"
+        else:
+            try:
+                replayed = replay_record(
+                    record,
+                    task=tasks[record["task_id"]],
+                    gateway=built,
+                    exec_entries=ExecLog(work / "exec" / f"{record['attempt_id']}.jsonl").entries(),
+                )
+                same = normalise(replayed) == normalise(record)
+                entry["result"] = "identical" if same else "different"
+                if not same:
+                    a, b = normalise(record), normalise(replayed)
+                    entry["fields"] = sorted(k for k in set(a) | set(b) if a.get(k) != b.get(k))
+            except ReplayDivergence as error:
+                entry["result"], entry["detail"] = "diverged", str(error)[:500]
+        print(f"  {entry['attempt_id']}: {entry['result']}", flush=True)
+        results.append(entry)
+    report = {
+        "generated_at": _now(),
+        "records": args.records,
+        "attempts": len(final),
+        "identical": sum(1 for r in results if r["result"] == "identical"),
+        "provider_calls": offline.calls,
+        "results": results,
+    }
+    out = Path(args.records)
+    out = out.with_name(f"{out.stem}_replay.json")
+    out.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    replayable = [r for r in results if not r["result"].startswith("not replayable")]
+    ok = all(r["result"] == "identical" for r in replayable) and offline.calls == 0
+    print(f"replay: {report['identical']}/{len(replayable)} identical; {out}", flush=True)
+    return 0 if ok else 1
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--mode", choices=("dev", "eval"), default="dev")
+    parser.add_argument("--name", required=True, help="campaign id (also the work directory)")
+    parser.add_argument("--records", required=True)
+    chosen = parser.add_mutually_exclusive_group()
+    chosen.add_argument("--tasks", nargs="+")
+    chosen.add_argument("--select", choices=("w2-dev",))
+    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--model", default=DEV_MODEL)
+    parser.add_argument("--conditions", nargs="+", choices=CONDITIONS, default=list(CONDITIONS))
+    parser.add_argument("--pools-file", default=str(POOLS))
+    parser.add_argument("--validation-file", default=str(VALIDATION))
+    parser.add_argument("--manifest", help="--mode eval: the frozen manifest")
+    parser.add_argument("--batch", help="--mode eval: one batch of the evaluation list")
+    parser.add_argument("--min-calls", type=int, default=60)
+    parser.add_argument("--no-prune", action="store_true")
+    parser.add_argument("--work-dir", default=str(ROOT / ".cache" / "devagent" / "campaigns"))
+    parser.add_argument("--official-python", default=str(TOOLS / "venv" / "bin" / "python"))
+    parser.add_argument("--official-workdir", default=str(TOOLS / "runs"))
+    parser.add_argument(
+        "--dataset-dir", help="the pinned dataset copy (default <state_dir>/datasets)"
+    )
+    parser.add_argument("--replay", action="store_true")
+    args = parser.parse_args(argv)
+
+    if args.model.startswith("gemini-3.5"):
+        print("error: no requests to gemini-3.5 before W4", file=sys.stderr)
+        return 2
+    if not args.replay:
+        if args.mode == "dev" and not (args.tasks or args.select):
+            parser.error("--mode dev needs --tasks or --select")
+        if args.mode == "eval" and not args.manifest:
+            parser.error("--mode eval needs --manifest")
+    try:
+        # Task IDs are checked against the pools before anything else is read.
+        ids, held = select(args) if args.mode == "dev" and not args.replay else ([], [])
+        settings = get_settings()
+        if not (settings.cache_enabled and settings.cache_persist):
+            print("error: the response cache must be on and persistent (replay)", file=sys.stderr)
+            return 2
+        return replay(args, settings) if args.replay else run(args, settings, ids, held)
+    except (ModeError, DatasetCopyError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

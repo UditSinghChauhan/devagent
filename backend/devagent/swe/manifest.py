@@ -23,10 +23,18 @@ hash, so freezing an unchanged draft keeps it.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Optional, Sequence
+from datetime import datetime
+from typing import Any, Mapping, Optional, Sequence
 
 from devagent.experiment.errors import ManifestError
-from devagent.swe.tasks import DATASET_NAME, DATASET_REVISION, Cutoff, SweTask
+from devagent.swe.tasks import (
+    DATASET_NAME,
+    DATASET_REVISION,
+    Cutoff,
+    SweTask,
+    UnpinnedRevision,
+    require_pinned,
+)
 from devagent.utils.hashing import combined_hash, content_hash
 
 __all__ = [
@@ -38,6 +46,7 @@ __all__ = [
     "SwePools",
     "build_pools",
     "draw_order",
+    "pools_from_manifest",
 ]
 
 POOLS_SCHEMA = "devagent.swe.pools/v1"
@@ -94,6 +103,15 @@ class SwePools:
     dataset: str = DATASET_NAME
     revision: str = DATASET_REVISION
     status: str = "draft"
+
+    def __post_init__(self) -> None:
+        # A pool drawn from a moving branch could change under a frozen manifest.
+        try:
+            require_pinned(self.revision)
+        except UnpinnedRevision as error:
+            raise ManifestError(
+                "the manifest's dataset revision is not pinned", detail=str(error)
+            ) from error
 
     @property
     def required(self) -> int:
@@ -157,6 +175,46 @@ def _entry(task: SweTask, pool: str, position: int, batch: Optional[str]) -> Poo
         docker_image=task.public.docker_image,
         public_hash=content_hash(task.public.model_dump_json()),
         evaluation_hash=content_hash(task.evaluation.model_dump_json()),
+    )
+
+
+def pools_from_manifest(data: Mapping[str, Any], tasks: Mapping[str, SweTask]) -> SwePools:
+    """Rebuild a written manifest from the tasks it lists, to check its hash.
+
+    Each entry's content hashes are recomputed from ``tasks``, so a task whose
+    data changed since the manifest was written changes the hash.
+
+    Raises:
+        ManifestError: a listed task is missing from ``tasks``.
+    """
+    missing = [
+        e["instance_id"]
+        for pool in ("evaluation", "development")
+        for e in data[pool]
+        if e["instance_id"] not in tasks
+    ]
+    if missing:
+        raise ManifestError("manifest tasks missing from the dataset", detail=", ".join(missing))
+
+    def entries(pool: str) -> tuple[PoolEntry, ...]:
+        return tuple(
+            _entry(tasks[e["instance_id"]], pool, e["position"], e.get("batch")) for e in data[pool]
+        )
+
+    cutoff = data["cutoff"]
+    return SwePools(
+        cutoff=Cutoff(
+            value=cutoff["value"],
+            eligible_from=datetime.fromisoformat(cutoff["eligible_from"]),
+            source=cutoff.get("source", ""),
+        ),
+        seed=data["seed"],
+        eligible_count=data["eligible_count"],
+        evaluation=entries("evaluation"),
+        development=entries("development"),
+        dataset=data["dataset"],
+        revision=data["revision"],
+        status=data.get("status", "draft"),
     )
 
 

@@ -460,6 +460,32 @@ class TestObservability:
 
         assert len(seen) == 2
 
+    def test_attempt_sink_sees_every_failed_attempt_including_absorbed_ones(self, make_settings):
+        failed: list[Exception] = []
+        gateway = build(
+            make_settings,
+            primary=FakeProvider(
+                script=[TransientProviderError("503"), TransientProviderError("429"), "ok"]
+            ),
+        )
+        gateway.attempt_sink = failed.append
+
+        response = gateway.complete("x", use_cache=False)
+
+        assert response.text == "ok"
+        assert [str(e) for e in failed] == ["503", "429"]
+
+    def test_no_attempt_sink_call_on_success(self, make_settings):
+        failed: list[Exception] = []
+        settings = make_settings()
+        gateway = LLMGateway(
+            settings, primary=FakeProvider(), fallback=None, attempt_sink=failed.append
+        )
+
+        gateway.complete("a", use_cache=False)
+
+        assert failed == []
+
     def test_temperature_applied_is_recorded(self, make_settings, stream):
         gateway = self.emit(make_settings, stream)
 

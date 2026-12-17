@@ -54,6 +54,7 @@ from devagent.llm.errors import (
     ProviderOverloadedError,
     ProviderTimeoutError,
     RateLimitError,
+    ServerQuotaExhausted,
     TransientProviderError,
 )
 from devagent.schemas import (
@@ -472,6 +473,10 @@ def _translate_http_error(code: int, body: Any, common: dict[str, Any]) -> LLMEr
     retry_after = _retry_after_seconds(error)
 
     if code == 429 or status == "RESOURCE_EXHAUSTED":
+        if _daily_quota(error):
+            return ServerQuotaExhausted(
+                message, status_code=code, retry_after_seconds=retry_after, **common
+            )
         return RateLimitError(message, status_code=code, retry_after_seconds=retry_after, **common)
     if code in (401, 403) or status in ("UNAUTHENTICATED", "PERMISSION_DENIED"):
         return AuthenticationError(message, status_code=code, **common)
@@ -490,6 +495,26 @@ def _translate_http_error(code: int, body: Any, common: dict[str, Any]) -> LLMEr
             message, status_code=code, retry_after_seconds=retry_after, **common
         )
     return InvalidRequestError(message, status_code=code, **common)
+
+
+def _daily_quota(error: dict[str, Any]) -> bool:
+    """Whether a 429 names a per-day quota (``google.rpc.QuotaFailure``).
+
+    Gemini's free tier reports, for example,
+    ``quotaId: "GenerateRequestsPerDayPerProjectPerModel-FreeTier"``.
+    """
+    entries = error.get("details")
+    if not isinstance(entries, list):
+        return False
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        if not str(entry.get("@type", "")).endswith("google.rpc.QuotaFailure"):
+            continue
+        for violation in entry.get("violations") or []:
+            if isinstance(violation, dict) and "PerDay" in str(violation.get("quotaId", "")):
+                return True
+    return False
 
 
 def _retry_after_seconds(error: dict[str, Any]) -> Optional[float]:

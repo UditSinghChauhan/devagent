@@ -1,0 +1,73 @@
+{
+  "generated_at": "2026-12-14T10:44:06+00:00",
+  "records": "experiments/w2/dev_records.jsonl",
+  "attempts": 16,
+  "identical": 16,
+  "provider_calls": 0,
+  "results": [
+    {
+      "attempt_id": "astronomy-commons__lsdb-1349__B1__1",
+      "result": "identical"
+    },
+    {
+      "attempt_id": "astronomy-commons__lsdb-1349__B0__1",
+      "result": "identical"
+    },
+    {
+      "attempt_id": "macbre__sql-metadata-625_interface__B1__1",
+      "result": "identical"
+    },
+    {
+      "attempt_id": "macbre__sql-metadata-625_interface__B0__1",
+      "result": "identical"
+    },
+    {
+      "attempt_id": "ultraplot__ultraplot-696__B1__1",
+      "result": "identical"
+    },
+    {
+      "attempt_id": "ultraplot__ultraplot-696__B0__1",
+      "result": "identical"
+    },
+    {
+      "attempt_id": "schemathesis__schemathesis-3778__B0__4",
+      "result": "identical"
+    },
+    {
+      "attempt_id": "schemathesis__schemathesis-3778__B1__1",
+      "result": "identical"
+    },
+    {
+      "attempt_id": "pyinfra-dev__pyinfra-1679_interface__B0__1",
+      "result": "identical"
+    },
+    {
+      "attempt_id": "pyinfra-dev__pyinfra-1679_interface__B1__1",
+      "result": "identical"
+    },
+    {
+      "attempt_id": "itsdnns__docsight-437__B1__1",
+      "result": "identical"
+    },
+    {
+      "attempt_id": "itsdnns__docsight-437__B0__1",
+      "result": "identical"
+    },
+    {
+      "attempt_id": "celestoai__smolvm-172__B1__1",
+      "result": "identical"
+    },
+    {
+      "attempt_id": "celestoai__smolvm-172__B0__1",
+      "result": "identical"
+    },
+    {
+      "attempt_id": "cs-si__eodag-2176__B0__1",
+      "result": "identical"
+    },
+    {
+      "attempt_id": "cs-si__eodag-2176__B1__1",
+      "result": "identical"
+    }
+  ]
+}
