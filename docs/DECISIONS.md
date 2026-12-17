@@ -2683,3 +2683,46 @@ rule, `sha256("<seed>:<task>")`) from the **validated** development tasks
 tasks**. Only if fewer than 5 remain is the set filled from the probe tasks,
 in the same draw order. The overlap with the probe is recorded in the T8
 campaign header and the W3 report.
+
+---
+
+## 2026-12-17 — Unattended runs: preflight, status file, hourly cron, and halts
+
+**Status:** Accepted
+**Milestone:** v1 W3 — T2
+
+### Decision
+
+- **Preflight** (`devagent/swe/preflight.py`): DNS must resolve
+  `generativelanguage.googleapis.com` and `registry-1.docker.io`, and
+  `docker info` must answer. `run_campaign.py` checks it after loading tasks
+  and before any attempt, and exits 4 with no call made. The campaign checks
+  it again before each task's pull and before each attempt, and stops with
+  `CampaignStop("preflight")`. A failed check is a pause, not an outcome.
+- **Status file** (`<state_dir>/campaigns/<name>.status`, or
+  `--status-file`): one line rewritten after every recorded attempt and at
+  every stop: UTC time, state, attempts done of the total, today's remaining
+  calls, today's ledger (requests and tokens), and the last error.
+- **States:** `running`; `waiting` after a stop a later run may resume
+  without review (`daily call floor`, `ledger quota`, `server quota`,
+  `preflight`, `sandbox`); `halted` after any other stop (`error`, a grader
+  disagreement, a grading failure, repeated infrastructure endings), which
+  W2's rules send to the owner for review; `done`.
+- **Cron** (`scripts/campaign_cron.py`): an hourly crontab entry runs the
+  campaign under a non-blocking `flock`. It does nothing while another run
+  holds the lock, or when the status says `halted` or `done`; the owner
+  deletes the status file after reviewing a halt. Hourly rather than at
+  Pacific midnight: Ubuntu's cron reads the system zone (UTC here) and
+  ignores `CRON_TZ`, and an hourly run also recovers from a crash or an
+  outage. On a day whose quota is spent, a run stops at the daily floor
+  before any call.
+
+### Consequences
+
+- The crontab entry is installed for the W4 campaign once its manifest is
+  frozen; none is installed in W3.
+- Cron and the campaign run only while the WSL distro is up. Under WSL2 the
+  distro can stop when no `wsl.exe` session is attached, which a W4 day
+  must guard against (W3 report, risks).
+- The probe's process loaded the runner at `145af97` before this change
+  landed; its own records and behaviour are unaffected.
