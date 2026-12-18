@@ -24,7 +24,10 @@ from devagent.swe.patch import PATCH_RULE_VERSION
 from devagent.swe.tools import TOOLS_VERSION, ToolCallRecord
 
 __all__ = [
+    "P_BUDGETS",
     "P_CONDITION",
+    "P_GRAPH_VERSION",
+    "P_GRAPH_VERSIONS",
     "ROLES",
     "GateResult",
     "PState",
@@ -37,6 +40,11 @@ __all__ = [
 
 P_CONDITION = "P"
 ROLES = ("explainer", "testgen", "codegen", "debugger", "docwriter")
+#: P's versions: p-v1 ran the W3 P probe and smoke (and still replays them);
+#: p-v2 adds the call display, the tool narrowing, the Explainer's explored spans
+#: and new budgets (DECISIONS, 2026-12-18, "P v2").
+P_GRAPH_VERSIONS = ("p-v1", "p-v2")
+P_GRAPH_VERSION = "p-v2"
 
 Stage = Literal["explainer", "testgen", "codegen", "verify", "debugger", "docwriter", "done"]
 Status = Literal[
@@ -46,13 +54,16 @@ Status = Literal[
 
 
 class RoleBudgets(BaseModel):
-    """Model calls per role, inside the attempt's call cap (DECISIONS, 2026-12-18)."""
+    """Model calls per role, inside the attempt's call cap (DECISIONS, 2026-12-18).
 
-    explainer: int = 10
-    testgen: int = 10
-    codegen: int = 18
+    The defaults are p-v2's; :data:`P_BUDGETS` has each version's.
+    """
+
+    explainer: int = 12
+    testgen: int = 8
+    codegen: int = 22
     debugger_rounds: int = 3
-    debugger: int = 6
+    debugger: int = 5
     docwriter: int = 1
 
     @property
@@ -64,6 +75,12 @@ class RoleBudgets(BaseModel):
 
     def of(self, role: str) -> int:
         return int(getattr(self, role))
+
+
+P_BUDGETS: dict[str, RoleBudgets] = {
+    "p-v1": RoleBudgets(explainer=10, testgen=10, codegen=18, debugger_rounds=3, debugger=6),
+    "p-v2": RoleBudgets(),
+}
 
 
 class HandoffSpanItem(BaseModel):
@@ -82,6 +99,10 @@ class SpanHandoff(BaseModel):
     #: True when the Explainer ran out of calls and the harness handed over
     #: the localisation tool's top spans instead.
     forced: bool = False
+    #: p-v2, forced handoffs only: how many of ``spans`` (the first ones) are
+    #: code the Explainer viewed; the rest are the localisation tool's. ``None``
+    #: under p-v1, and left out of records then.
+    explored: Optional[int] = None
 
 
 class ReproTest(BaseModel):
@@ -130,6 +151,8 @@ class PState(BaseModel):
     instance_id: str
     base_commit: str
     model_name: str
+    #: One of :data:`P_GRAPH_VERSIONS`; a state from before versions is p-v1.
+    graph_version: str = "p-v1"
     #: Fingerprints of the task prompt and of every role prompt.
     prompt: dict[str, Any]
     no_tool_prompt: dict[str, Any]

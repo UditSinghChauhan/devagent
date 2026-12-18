@@ -19,7 +19,7 @@ from test_swe_campaign import (  # noqa: F401 - fixtures
 
 from devagent.schemas import LLMRequest, LLMResponse
 from devagent.swe.campaign import ExecLog, normalise, replay_record
-from devagent.swe.pipeline import run_p
+from devagent.swe.pipeline import P_BUDGETS, run_p
 from devagent.swe.tasks import SweTask
 
 PYTEST = f"{sys.executable} -m pytest"
@@ -94,7 +94,9 @@ def test_a_p_attempt_is_recorded_graded_with_p_pre_and_replays(pworld):
         "explainer", "explainer", "testgen", "testgen", "codegen", "codegen", "docwriter",
     ]  # fmt: skip
     assert pipeline["role_usage"]["codegen"]["calls"] == 2
-    assert pipeline["budgets"]["codegen"] == 18
+    assert pipeline["budgets"] == P_BUDGETS["p-v2"].model_dump()
+    assert record["prompts"]["task"]["graph_version"] == "p-v2"
+    assert "explored" not in pipeline["spans"]  # the Explainer handed over
     assert pipeline["gate_runs"][0]["passed"] is True
     assert pipeline["pre_patch"]["info"]["declared"] is True
     assert record["grading"]["pre"] == {"same_as_final": True}
@@ -105,6 +107,21 @@ def test_a_p_attempt_is_recorded_graded_with_p_pre_and_replays(pworld):
     assert metrics["calls"] == 7 and metrics["edit_calls"] == 2
     # LangGraph's SQLite checkpointer kept the attempt's steps.
     assert (pworld.tmp / "work" / "pipeline" / f"{record['attempt_id']}.sqlite").exists()
+    assert normalise(replay(pworld, record)) == normalise(record)
+
+
+def test_a_p_v1_record_replays_as_p_v1_under_a_p_v2_default(pworld):
+    v1 = partial(
+        run_p, root=str(pworld.root), pytest=PYTEST, version="p-v1", budgets=P_BUDGETS["p-v1"]
+    )
+    pworld.runners = {"P": v1}
+    pworld.campaign(PModel(P_STEPS), conditions=["P"]).run()
+    (record,) = pworld.records()
+    assert record["prompts"]["task"]["graph_version"] == "p-v1"
+    assert record["pipeline"]["budgets"]["codegen"] == 18
+
+    # The replay takes the version and budgets from the record, not the runner's defaults.
+    pworld.runners = {"P": partial(run_p, root=str(pworld.root), pytest=PYTEST)}
     assert normalise(replay(pworld, record)) == normalise(record)
 
 

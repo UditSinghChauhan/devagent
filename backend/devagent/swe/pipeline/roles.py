@@ -10,6 +10,12 @@
 \\* test files only (the patch rule's test paths). The Documentation Writer has
 no tools. Every handoff is checked by the harness before it is accepted; a
 refused handoff is a tool error the role sees, and the role goes on.
+
+**p-v2 narrowing** (owner, 18 Dec 2026). When a third of a role's calls or
+fewer are left, its tools narrow to ``view_symbol``, ``edit`` and ``create``
+(those the role has) plus its finishing tool: ``handoff`` for the Explainer and
+the Test Generator, ``done`` for the Code Generator and the Debugger (so the
+Code Generator cannot ``abstain`` then). See :func:`narrowed_tools`.
 """
 
 from __future__ import annotations
@@ -48,9 +54,12 @@ __all__ = [
     "HANDOFF_MAX_LINES",
     "HANDOFF_MAX_SPANS",
     "HANDOFF_SPAN_MAX_LINES",
+    "NARROWED_TOOLS",
     "ROLE_TOOLS",
     "RoleOutcome",
     "RoleTools",
+    "is_narrowed",
+    "narrowed_tools",
     "parse_span_lines",
     "render_handoff_spans",
 ]
@@ -63,6 +72,23 @@ ROLE_TOOLS: dict[str, tuple[str, ...]] = {
     "debugger": _READ + ("edit", "create", "done"),
     "docwriter": (),
 }
+
+#: p-v2: the tools left when a third of the role's calls or fewer remain, plus
+#: the role's finishing tool (:data:`_FINISH`).
+NARROWED_TOOLS = ("view_symbol", "edit", "create")
+_FINISH = {"explainer": "handoff", "testgen": "handoff", "codegen": "done", "debugger": "done"}
+
+
+def is_narrowed(left: int, budget: int) -> bool:
+    """p-v2: whether a turn with ``left`` of ``budget`` calls remaining gets the narrowed tools."""
+    return 3 * left <= budget
+
+
+def narrowed_tools(role: str) -> tuple[str, ...]:
+    """The role's narrowed tools, in its tool order."""
+    keep = set(NARROWED_TOOLS) | {_FINISH[role]}
+    return tuple(name for name in ROLE_TOOLS[role] if name in keep)
+
 
 HANDOFF_MAX_SPANS = 8
 HANDOFF_SPAN_MAX_LINES = 100
@@ -158,7 +184,23 @@ def parse_span_lines(text: str) -> tuple[list[tuple[str, int, int]], list[str]]:
 
 def render_handoff_spans(handoff: SpanHandoff) -> str:
     parts = ['<handoff from="Code Explainer">']
-    if handoff.forced:
+    if handoff.forced and handoff.explored is not None:
+        found = len(handoff.spans) - handoff.explored
+        parts.append(
+            "The Code Explainer ran out of calls before handing over. "
+            + (
+                f"The first {handoff.explored} span(s) are code it viewed, most recent first"
+                if handoff.explored
+                else "It viewed no code"
+            )
+            + (
+                f"; the other {found} are the localisation tool's best matches for the PR "
+                "description."
+                if found
+                else "."
+            )
+        )
+    elif handoff.forced:
         parts.append(
             "The Code Explainer did not hand over; these are the localisation tool's best "
             "matches for the PR description."
@@ -193,10 +235,17 @@ class RoleTools:
     problem_statement: str
     clock: Callable[[], float] = time.monotonic
     pytest: str = PYTEST
+    #: p-v2: this turn offers :func:`narrowed_tools` only.
+    narrowed: bool = False
     _specs: list[ToolSpec] = field(default_factory=list, init=False)
 
+    @property
+    def names(self) -> tuple[str, ...]:
+        """The tools this turn offers, in the role's order."""
+        return narrowed_tools(self.role) if self.narrowed else ROLE_TOOLS[self.role]
+
     def specs(self) -> list[ToolSpec]:
-        names = ROLE_TOOLS[self.role]
+        names = self.names
         base = [n for n in names if n not in _OWN.get(self.role, {})]
         specs = self.toolbox.specs(base) if base else []
         for name in names:
@@ -213,11 +262,9 @@ class RoleTools:
 
     def call(self, name: str, arguments: Optional[dict[str, Any]] = None) -> RoleOutcome:
         arguments = dict(arguments or {})
-        if name not in ROLE_TOOLS[self.role]:
+        if name not in self.names:
             return self._error(
-                name,
-                arguments,
-                f"unknown tool {name!r}; available: {', '.join(ROLE_TOOLS[self.role])}",
+                name, arguments, f"unknown tool {name!r}; available: {', '.join(self.names)}"
             )
         own = _OWN.get(self.role, {}).get(name)
         if own is None:

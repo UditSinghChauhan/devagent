@@ -14,11 +14,19 @@ workflow guidance. So every tool-using role's prompt is B1's task prompt
 Everything else -- the PR description block, Important Boundaries, the
 Recommended Workflow list, Tool Call Rules and Environment Details -- is
 sliced verbatim from B1's prompt at import, so a change there changes every
-role's fingerprint. The system prompt is B1's. Role prompts do not state the
-role's call budget (B1 is not told its cap either).
+role's fingerprint. The system prompt is B1's.
+
+**p-v1** role prompts do not state the role's call budget (B1 is not told its
+cap either). **p-v2** (owner, 18 Dec 2026; a P component, B1 unchanged) adds
+one paragraph to each tool-using role's "Handing over" section: every turn
+shows the calls left for the step, and at a third or fewer the tools narrow
+(:data:`~devagent.swe.pipeline.roles.NARROWED_TOOLS`). The harness appends the
+budget line after the handoffs and the calls left to each turn's last tool
+result.
 
 The Documentation Writer has no tools and does not touch the code: its prompt
-asks for the summary text only, which is recorded and never graded.
+asks for the summary text only, which is recorded and never graded. It is the
+same in both versions.
 """
 
 from __future__ import annotations
@@ -26,11 +34,18 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from devagent.agents.prompts import PromptTemplate
+from devagent.swe.pipeline.state import P_GRAPH_VERSION
 from devagent.swe.prompting import SWE_B1_SYSTEM_V2, SWE_TASK_V2
 from devagent.swe.sandbox import WORKDIR
 from devagent.swe.tasks import SweTaskPublic
 
-__all__ = ["ROLE_PROMPTS", "RolePrompt", "build_role_prompt", "role_prompt_fingerprints"]
+__all__ = [
+    "ROLE_PROMPTS",
+    "ROLE_PROMPTS_BY_VERSION",
+    "RolePrompt",
+    "build_role_prompt",
+    "role_prompt_fingerprints",
+]
 
 _B1 = SWE_TASK_V2.text
 
@@ -136,13 +151,51 @@ DOCWRITER_V1 = PromptTemplate(
     ),
 )
 
-ROLE_PROMPTS: dict[str, PromptTemplate] = {
-    "explainer": EXPLAINER_V1,
-    "testgen": TESTGEN_V1,
-    "codegen": CODEGEN_V1,
-    "debugger": DEBUGGER_V1,
-    "docwriter": DOCWRITER_V1,
+
+def _calls_rule(narrowed: str) -> str:
+    return (
+        "\nEach turn shows how many model calls you have left for your step. When a third "
+        f"of them or fewer are left, your tools are narrowed to {narrowed}.\n"
+    )
+
+
+def _v2(template: PromptTemplate, step: str, narrowed: str) -> PromptTemplate:
+    marker = "</instructions>\n"
+    assert template.text.endswith(marker)
+    return PromptTemplate(
+        prompt_id=template.prompt_id,
+        version="v2",
+        description=template.description.replace("(W3 T5)", f"(W3 T5; p-v2, {step})"),
+        text=template.text[: -len(marker)] + _calls_rule(narrowed) + marker,
+    )
+
+
+_DISPLAY = "calls left and narrowing"
+EXPLAINER_V2 = _v2(EXPLAINER_V1, _DISPLAY, "`view_symbol` and `handoff`")
+TESTGEN_V2 = _v2(
+    TESTGEN_V1, _DISPLAY, "`view_symbol`, `edit` and `create` (test files only) and `handoff`"
+)
+CODEGEN_V2 = _v2(CODEGEN_V1, _DISPLAY, "`view_symbol`, `edit`, `create` and `done`")
+DEBUGGER_V2 = _v2(DEBUGGER_V1, _DISPLAY, "`view_symbol`, `edit`, `create` and `done`")
+
+ROLE_PROMPTS_BY_VERSION: dict[str, dict[str, PromptTemplate]] = {
+    "p-v1": {
+        "explainer": EXPLAINER_V1,
+        "testgen": TESTGEN_V1,
+        "codegen": CODEGEN_V1,
+        "debugger": DEBUGGER_V1,
+        "docwriter": DOCWRITER_V1,
+    },
+    "p-v2": {
+        "explainer": EXPLAINER_V2,
+        "testgen": TESTGEN_V2,
+        "codegen": CODEGEN_V2,
+        "debugger": DEBUGGER_V2,
+        "docwriter": DOCWRITER_V1,
+    },
 }
+#: The current version's role prompts.
+ROLE_PROMPTS: dict[str, PromptTemplate] = ROLE_PROMPTS_BY_VERSION[P_GRAPH_VERSION]
 
 
 @dataclass(frozen=True)
@@ -153,22 +206,27 @@ class RolePrompt:
     fingerprint: str
 
 
-def build_role_prompt(role: str, task: SweTaskPublic, handoffs: str = "") -> RolePrompt:
-    """The role's prompt for ``task``, with the harness's ``handoffs`` appended.
+def build_role_prompt(
+    role: str, task: SweTaskPublic, handoffs: str = "", version: str = P_GRAPH_VERSION
+) -> RolePrompt:
+    """The role's prompt for ``task`` under P ``version``, with the harness's ``handoffs`` appended.
 
     Raises:
         TypeError: ``task`` is not a :class:`SweTaskPublic` (no evaluation material).
     """
     if type(task) is not SweTaskPublic:
         raise TypeError(f"role prompts take SweTaskPublic only, not {type(task).__name__}")
-    template = ROLE_PROMPTS[role]
+    template = ROLE_PROMPTS_BY_VERSION[version][role]
     user = template.text.format(issue=task.problem_statement, repo=task.repo, workdir=WORKDIR)
     if handoffs:
         user += "\n" + handoffs
     return RolePrompt(SWE_B1_SYSTEM_V2.render(), user, template.key, template.fingerprint)
 
 
-def role_prompt_fingerprints() -> dict[str, dict[str, str]]:
-    prints = {r: {"key": t.key, "fingerprint": t.fingerprint} for r, t in ROLE_PROMPTS.items()}
+def role_prompt_fingerprints(version: str = P_GRAPH_VERSION) -> dict[str, dict[str, str]]:
+    prints = {
+        r: {"key": t.key, "fingerprint": t.fingerprint}
+        for r, t in ROLE_PROMPTS_BY_VERSION[version].items()
+    }
     prints["system"] = {"key": SWE_B1_SYSTEM_V2.key, "fingerprint": SWE_B1_SYSTEM_V2.fingerprint}
     return prints

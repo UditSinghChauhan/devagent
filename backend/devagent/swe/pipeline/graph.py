@@ -30,10 +30,25 @@ are handed over directly, as code.
 with the gated patch. Gate failed after the last Debugger round →
 ``abstained``. The Code Generator's first patch declared done is kept as
 P-pre (``pre_patch``) and graded separately.
+
+**Versions** (:data:`~.state.P_GRAPH_VERSIONS`). p-v1 ran the W3 P probe and
+smoke and still replays them. p-v2 (DECISIONS, 2026-12-18, "P v2"; B1
+unchanged) differs in four components:
+
+1. **Explored spans.** An Explainer that runs out of calls hands over the code
+   it viewed (most recent first, within the handoff limits), topped up to
+   :data:`FORCED_SPANS` with the localisation tool's matches. p-v1 handed
+   over the localisation tool's matches only. Either way the code is inline.
+2. **Calls left.** The role's prompt shows its budget, and each turn's last
+   tool result (or the reply to a turn without tools) shows the calls left.
+3. **Narrowing.** At a third of the role's calls or fewer, its tools narrow
+   (:func:`~.roles.narrowed_tools`).
+4. **Budgets** :data:`~.state.P_BUDGETS` ``["p-v2"]``.
 """
 
 from __future__ import annotations
 
+import re
 import shlex
 import sqlite3
 from dataclasses import dataclass
@@ -76,13 +91,21 @@ from devagent.swe.pipeline.gate import (
 )
 from devagent.swe.pipeline.prompts import build_role_prompt, role_prompt_fingerprints
 from devagent.swe.pipeline.roles import (
+    HANDOFF_MAX_LINES,
+    HANDOFF_MAX_SPANS,
+    HANDOFF_SPAN_MAX_LINES,
     RoleOutcome,
     RoleTools,
+    is_narrowed,
+    narrowed_tools,
     render_handoff_spans,
     render_repro,
 )
 from devagent.swe.pipeline.state import (
+    P_BUDGETS,
     P_CONDITION,
+    P_GRAPH_VERSION,
+    P_GRAPH_VERSIONS,
     GateResult,
     HandoffSpanItem,
     PState,
@@ -93,15 +116,17 @@ from devagent.swe.pipeline.state import (
 from devagent.swe.prompting import INTERFACE_RULE, INTERFACE_SHOWN, SWE_TASK_V2
 from devagent.swe.sandbox import WORKDIR
 from devagent.swe.tasks import SweTaskPublic
-from devagent.swe.tools import TOOLS_VERSION, ToolBox
+from devagent.swe.tools import TOOLS_VERSION, ToolBox, _ToolError
 
 __all__ = ["P_GRAPH_VERSION", "RECURSION_LIMIT", "load_checkpoint", "new_p_state", "run_p"]
 
-P_GRAPH_VERSION = "p-v1"
 #: Steps per run: at most 60 calls, the Verify steps and the routing around them.
 RECURSION_LIMIT = 400
-#: Spans the harness hands over when the Explainer runs out of calls.
+#: Spans the harness hands over when the Explainer runs out of calls (p-v2: at
+#: least this many, the Explainer's viewed code first).
 FORCED_SPANS = 5
+#: The header of a successful ``view`` or ``view_symbol`` result (tools v2).
+_VIEWED = re.compile(r"^(?P<path>[^\s:]+): lines (?P<start>\d+)-(?P<a>\d+)(?: and \d+-(?P<b>\d+))?")
 _MUTATING = frozenset({"edit", "create", "run"})
 _NEXT = {"explainer": "testgen", "testgen": "codegen", "codegen": "verify", "debugger": "verify"}
 
@@ -121,15 +146,15 @@ class _Ctx:
     dirty: bool = False
 
 
-def p_prompt_record(patch_rule: str) -> dict[str, Any]:
+def p_prompt_record(patch_rule: str, version: str = P_GRAPH_VERSION) -> dict[str, Any]:
     """What a P record says about its prompts: the role prompts and what they derive from."""
     return {
-        "roles": role_prompt_fingerprints(),
+        "roles": role_prompt_fingerprints(version),
         "derived_from": {"key": SWE_TASK_V2.key, "fingerprint": SWE_TASK_V2.fingerprint},
         "interface_shown": INTERFACE_SHOWN,
         "interface_rule": INTERFACE_RULE,
         "patch_rule_version": patch_rule,
-        "graph_version": P_GRAPH_VERSION,
+        "graph_version": version,
     }
 
 
@@ -141,12 +166,16 @@ def new_p_state(
     budgets: Optional[RoleBudgets] = None,
     patch_rule: str = PATCH_RULE_VERSION,
     tools_version: str = TOOLS_VERSION,
+    version: str = P_GRAPH_VERSION,
 ) -> PState:
+    if version not in P_GRAPH_VERSIONS:
+        raise ValueError(f"unknown P version {version!r}; known: {P_GRAPH_VERSIONS}")
     return PState(
         instance_id=task.instance_id,
         base_commit=task.base_commit,
         model_name=model_name,
-        prompt=p_prompt_record(patch_rule),
+        graph_version=version,
+        prompt=p_prompt_record(patch_rule, version),
         no_tool_prompt={
             "no_tool": {"key": SWE_B1_NO_TOOL_V2.key, "fingerprint": SWE_B1_NO_TOOL_V2.fingerprint},
             "truncated": {
@@ -155,7 +184,7 @@ def new_p_state(
             },
         },
         caps=caps or Caps(),
-        budgets=budgets or RoleBudgets(),
+        budgets=budgets or P_BUDGETS[version],
         patch_rule=patch_rule,
         tools_version=tools_version,
     )
@@ -178,12 +207,14 @@ def run_p(
     checkpoint_db: Optional[Path] = None,
     thread_id: Optional[str] = None,
     pytest: str = PYTEST,
+    version: str = P_GRAPH_VERSION,
 ) -> PState:
     """Run (or resume) one P attempt in ``sandbox``, a freshly started container.
 
     Arguments as :func:`~devagent.swe.baseline.run_b1`; ``budgets`` are the
-    per-role call budgets, ``checkpoint_db`` the SQLite file of LangGraph's
-    checkpointer (``thread_id`` defaults to the task id).
+    per-role call budgets (default: the version's), ``checkpoint_db`` the
+    SQLite file of LangGraph's checkpointer (``thread_id`` defaults to the task
+    id), ``version`` P's version for a new attempt (a resumed one keeps its own).
     """
     if gateway.has_fallback:
         raise ValueError("P runs on one model; build the gateway with fallback=None")
@@ -192,13 +223,13 @@ def run_p(
     if state is None:
         state = new_p_state(
             task, model_name=model_name, caps=caps, budgets=budgets, patch_rule=patch_rule,
-            tools_version=tools_version,
+            tools_version=tools_version, version=version,
         )  # fmt: skip
         state.preexisting = sorted(untracked_files(sandbox, root=root))
     else:
         if state.instance_id != task.instance_id or state.model_name != model_name:
             raise ValueError("the checkpoint belongs to a different task or model")
-        if state.prompt != p_prompt_record(state.patch_rule):
+        if state.prompt != p_prompt_record(state.patch_rule, state.graph_version):
             raise ValueError("the prompts changed since the checkpoint; start a new attempt")
         if state.finished:
             return state
@@ -419,9 +450,26 @@ def _call(ctx: _Ctx, s: PState, role: str, prompt, specs, history) -> Optional[L
     return response
 
 
+def _calls_note(role: str, left: int, budget: int) -> str:
+    """p-v2: the calls left for the role's step, and its tools once they narrow."""
+    note = f"Model calls left for your step: {left} of {budget}."
+    if is_narrowed(left, budget):
+        note += f" Your tools are now: {', '.join(narrowed_tools(role))}."
+    return note
+
+
 def _turn(ctx: _Ctx, s: PState, run: RoleRun) -> None:
-    tools = RoleTools(run.role, ctx.toolbox, ctx.task.problem_statement, ctx.clock, ctx.pytest)
-    prompt = build_role_prompt(run.role, ctx.task, run.handoff_text)
+    v2 = s.graph_version != "p-v1"
+    handoffs = run.handoff_text
+    narrowed = False
+    if v2:
+        narrowed = is_narrowed(run.budget - run.calls, run.budget)
+        # The opening prompt is the same every turn: it shows the whole budget.
+        handoffs += _calls_note(run.role, run.budget, run.budget) + "\n"
+    tools = RoleTools(
+        run.role, ctx.toolbox, ctx.task.problem_statement, ctx.clock, ctx.pytest, narrowed=narrowed
+    )
+    prompt = build_role_prompt(run.role, ctx.task, handoffs, version=s.graph_version)
     response = _call(ctx, s, run.role, prompt, tools.specs(), run.history)
     if response is None:
         return
@@ -445,13 +493,23 @@ def _turn(ctx: _Ctx, s: PState, run: RoleRun) -> None:
         if outcome.terminal is not None:
             terminal = outcome
             break
+    note = None
+    left = run.budget - run.calls
+    if v2 and terminal is None and left > 0:
+        note = _calls_note(run.role, left, run.budget)
     turn = response.as_turn()
     if results:
+        if note is not None:
+            last = results[-1]
+            results[-1] = last.model_copy(
+                update={"response": {**last.response, "calls_left": note}}
+            )
         run.history += [turn, ConversationTurn(role="tool", tool_results=results)]
     else:
         run.no_tool_turns += 1
         s.no_tool_turns += 1
-        run.history += [turn, ConversationTurn(role="user", text=_no_tool_reply(response))]
+        reply = _no_tool_reply(response) + (f"\n\n{note}" if note is not None else "")
+        run.history += [turn, ConversationTurn(role="user", text=reply)]
     if terminal is not None:
         _terminal(ctx, s, run, terminal)
 
@@ -477,10 +535,73 @@ def _terminal(ctx: _Ctx, s: PState, run: RoleRun, outcome: RoleOutcome) -> None:
 def _out_of_calls(ctx: _Ctx, s: PState, run: RoleRun) -> None:
     run.status = "out_of_calls"
     if run.role == "explainer":
-        s.spans = _forced_spans(ctx, s)
+        s.spans = (
+            _forced_spans(ctx, s) if s.graph_version == "p-v1" else _explored_spans(ctx, s, run)
+        )
     elif run.role == "codegen":
         _set_pre_patch(s, _source_patch(ctx), declared=False)
     _finish_role(ctx, s, _NEXT[run.role])
+
+
+def _viewed(run: RoleRun) -> list[tuple[str, int, int]]:
+    """The ranges the role's ``view`` and ``view_symbol`` calls showed, most recent first."""
+    seen = []
+    for turn in reversed(run.history):
+        for result in reversed(turn.tool_results if turn.role == "tool" else []):
+            if result.name not in ("view", "view_symbol"):
+                continue
+            match = _VIEWED.match(str(result.response.get("output", "")))
+            if match:
+                end = match["b"] or match["a"]
+                seen.append((match["path"], int(match["start"]), int(end)))
+    return seen
+
+
+def _explored_spans(ctx: _Ctx, s: PState, run: RoleRun) -> SpanHandoff:
+    """p-v2's forced handoff: the code the Explainer viewed, then the localisation tool's.
+
+    Within the handoff's limits (:data:`~.roles.HANDOFF_MAX_SPANS` spans,
+    :data:`~.roles.HANDOFF_SPAN_MAX_LINES` lines each,
+    :data:`~.roles.HANDOFF_MAX_LINES` in all); a range overlapping one already
+    taken is skipped. The localisation tool's matches fill up to
+    :data:`FORCED_SPANS` spans.
+    """
+    items: list[HandoffSpanItem] = []
+    used = 0
+
+    def overlaps(path: str, start: int, end: int) -> bool:
+        return any(i.path == path and start <= i.end and i.start <= end for i in items)
+
+    for path, start, end in _viewed(run):
+        if len(items) >= HANDOFF_MAX_SPANS or used >= HANDOFF_MAX_LINES:
+            break
+        if overlaps(path, start, end):
+            continue
+        shown_end = min(
+            end, start + HANDOFF_SPAN_MAX_LINES - 1, start + HANDOFF_MAX_LINES - used - 1
+        )
+        try:
+            lines, _, _ = ctx.toolbox._numbered(ctx.toolbox._path(path), start, shown_end)
+        except _ToolError:
+            continue
+        if not lines:
+            continue
+        code = "".join(lines)
+        if shown_end < end:
+            code += f"[... lines {shown_end + 1}-{end} of this span not shown ...]\n"
+        used += len(lines)
+        items.append(HandoffSpanItem(path=path, start=start, end=end, code=code))
+    explored = len(items)
+    if explored < FORCED_SPANS:
+        for sp in _forced_spans(ctx, s).spans:
+            if len(items) >= FORCED_SPANS:
+                break
+            size = sp.code.count("\n")
+            if overlaps(sp.path, sp.start, sp.end) or used + size > HANDOFF_MAX_LINES:
+                continue
+            used += size
+            items.append(sp)
+    return SpanHandoff(spans=items, forced=True, explored=explored)
 
 
 def _forced_spans(ctx: _Ctx, s: PState) -> SpanHandoff:
@@ -687,7 +808,7 @@ def _doc(ctx: _Ctx, s: PState) -> None:
         handoff = (f"Summary from the code analysis: {summary}\n" if summary else "") + (
             f"<change>\n{tail(s.patch or '', 20_000)}</change>\n"
         )
-        prompt = build_role_prompt("docwriter", ctx.task, handoff)
+        prompt = build_role_prompt("docwriter", ctx.task, handoff, version=s.graph_version)
         response = _call(ctx, s, "docwriter", prompt, [], [])
         if response is None:
             return

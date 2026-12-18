@@ -22,10 +22,17 @@ from devagent.llm.retry import RetryPolicy
 from devagent.schemas import LLMRequest, LLMResponse, TokenUsage, ToolCall
 from devagent.swe.baseline import Caps
 from devagent.swe.harness_metrics import harness_metrics
-from devagent.swe.pipeline import PState, RoleBudgets, load_checkpoint, run_p
+from devagent.swe.pipeline import (
+    P_BUDGETS,
+    PState,
+    RoleBudgets,
+    load_checkpoint,
+    new_p_state,
+    run_p,
+)
 from devagent.swe.pipeline.gate import regressions, related_test_files, repro_failure_accepted
-from devagent.swe.pipeline.prompts import ROLE_PROMPTS, build_role_prompt
-from devagent.swe.pipeline.roles import parse_span_lines
+from devagent.swe.pipeline.prompts import ROLE_PROMPTS, ROLE_PROMPTS_BY_VERSION, build_role_prompt
+from devagent.swe.pipeline.roles import is_narrowed, narrowed_tools, parse_span_lines
 from devagent.swe.prompting import SWE_TASK_V2
 from devagent.swe.sandbox import ExecResult
 from devagent.swe.tasks import normalise_row, read_rows_jsonl
@@ -248,19 +255,137 @@ def test_editing_a_related_test_cannot_pass_the_gate(make_settings, public_task,
     assert state.status == "abstained"
 
 
-def test_an_explainer_out_of_calls_hands_over_the_localisation_spans(
+def test_a_p_v1_explainer_out_of_calls_hands_over_the_localisation_spans(
     make_settings, public_task, repo
 ):
     view = step(("view", {"path": "pkg/mod.py"}))
     script = [view, CREATE_REPRO, HANDOFF_TEST, FIX, DONE, DOC]
+    budgets = P_BUDGETS["p-v1"].model_copy(update={"explainer": 1})
+    state, _, provider = attempt(
+        public_task, repo, script, make_settings, budgets=budgets, version="p-v1"
+    )
+
+    assert state.spans.forced and state.finished_roles[0].status == "out_of_calls"
+    assert state.spans.explored is None
+    assert {s.path for s in state.spans.spans} <= {"pkg/mod.py", "pkg/__init__.py", "conftest.py"}
+    assert "did not hand over" in provider.requests[1].prompt
+    assert state.status == "submitted"
+
+
+def test_a_p_v2_explainer_out_of_calls_hands_over_the_code_it_viewed_first(
+    make_settings, public_task, repo
+):
+    view_g = step(("view_symbol", {"path": "pkg/mod.py", "symbol": "g"}))
+    script = [view_g, CREATE_REPRO, HANDOFF_TEST, FIX, DONE, DOC]
     state, _, provider = attempt(
         public_task, repo, script, make_settings, budgets=RoleBudgets(explainer=1)
     )
 
-    assert state.spans.forced and state.finished_roles[0].status == "out_of_calls"
-    assert {s.path for s in state.spans.spans} <= {"pkg/mod.py", "pkg/__init__.py", "conftest.py"}
-    assert "did not hand over" in provider.requests[1].prompt
+    spans = state.spans
+    assert spans.forced and spans.explored == 1
+    first = spans.spans[0]
+    assert (first.path, first.start, first.end) == ("pkg/mod.py", 5, 6)
+    assert "     5\tdef g():" in first.code
+    # Topped up with the localisation tool's matches, none overlapping lines 5-6 of pkg/mod.py.
+    assert 1 <= len(spans.spans) <= 5
+    assert not any(s.path == "pkg/mod.py" and s.start <= 6 and 5 <= s.end for s in spans.spans[1:])
+    testgen_prompt = provider.requests[1].prompt
+    assert "The first 1 span(s) are code it viewed" in testgen_prompt
+    assert "     5\tdef g():" in testgen_prompt
     assert state.status == "submitted"
+
+
+def test_p_v2_shows_each_role_its_calls_left(make_settings, public_task, repo):
+    _, _, provider = attempt(public_task, repo, HAPPY, make_settings)
+    requests = provider.requests
+
+    assert "Model calls left for your step: 12 of 12." in requests[0].prompt
+    assert "Model calls left for your step: 8 of 8." in requests[2].prompt
+    assert "Model calls left for your step: 22 of 22." in requests[4].prompt
+    # The opening prompt stays the same; each later turn's last tool result has the count.
+    assert requests[1].prompt == requests[0].prompt
+    shown = requests[1].history[-1].tool_results[-1].response
+    assert shown["calls_left"] == "Model calls left for your step: 11 of 12."
+    assert "output" in shown  # the tool's own result is kept
+    codegen = requests[5].history[-1].tool_results[-1].response
+    assert codegen["calls_left"] == "Model calls left for your step: 21 of 22."
+    # The Documentation Writer has no tools and no count.
+    assert "Model calls left" not in requests[6].prompt
+
+
+def test_p_v2_shows_the_calls_left_after_a_turn_without_tools(make_settings, public_task, repo):
+    chat = step(text="Thinking about it.")
+    script = [chat, *HAPPY]
+    _, _, provider = attempt(public_task, repo, script, make_settings)
+
+    reply = provider.requests[1].history[-1]
+    assert reply.role == "user" and reply.text.endswith("Model calls left for your step: 11 of 12.")
+
+
+def test_p_v2_narrows_the_tools_at_a_third_of_the_calls_left(make_settings, public_task, repo):
+    view = step(("view", {"path": "pkg/mod.py"}))
+    script = [view, view, LOCALISE, CREATE_REPRO, HANDOFF_TEST, FIX, DONE, DOC]
+    state, _, provider = attempt(
+        public_task, repo, script, make_settings, budgets=RoleBudgets(explainer=3)
+    )
+    requests = provider.requests
+
+    # 3, 2 and 1 calls left: only the last turn (1 * 3 <= 3) is narrowed.
+    assert [t.name for t in requests[0].tools] == [
+        "view", "view_symbol", "search", "run", "localise", "handoff",
+    ]  # fmt: skip
+    assert [t.name for t in requests[1].tools] == [t.name for t in requests[0].tools]
+    assert [t.name for t in requests[2].tools] == ["view_symbol", "handoff"]
+    note = requests[2].history[-1].tool_results[-1].response["calls_left"]
+    assert note == (
+        "Model calls left for your step: 1 of 3. Your tools are now: view_symbol, handoff."
+    )
+    refused = state.tools[2]
+    assert refused.tool == "localise" and not refused.ok
+    assert "available: view_symbol, handoff" in refused.error
+    assert state.status == "submitted"
+
+
+def test_narrowed_tool_sets_and_thresholds():
+    assert narrowed_tools("explainer") == ("view_symbol", "handoff")
+    assert narrowed_tools("testgen") == ("view_symbol", "edit", "create", "handoff")
+    assert narrowed_tools("codegen") == ("view_symbol", "edit", "create", "done")
+    assert narrowed_tools("debugger") == ("view_symbol", "edit", "create", "done")
+    budgets = P_BUDGETS["p-v2"]
+    narrowed_turns = {
+        role: sum(is_narrowed(left, budgets.of(role)) for left in range(budgets.of(role), 0, -1))
+        for role in ("explainer", "testgen", "codegen", "debugger")
+    }
+    assert narrowed_turns == {"explainer": 4, "testgen": 2, "codegen": 7, "debugger": 1}
+
+
+def test_p_v1_requests_carry_no_calls_left_and_the_full_tool_sets(make_settings, public_task, repo):
+    state, _, provider = attempt(
+        public_task, repo, HAPPY, make_settings, budgets=P_BUDGETS["p-v1"], version="p-v1"
+    )
+
+    assert state.status == "submitted" and state.graph_version == "p-v1"
+    assert state.prompt["graph_version"] == "p-v1"
+    for request in provider.requests:
+        assert "Model calls left" not in request.prompt
+        for turn in request.history:
+            for result in turn.tool_results:
+                assert "calls_left" not in result.response
+    assert state.prompt["roles"]["codegen"]["key"] == "swe_p.codegen@v1"
+
+
+def test_p_versions_are_fingerprinted_apart(public_task):
+    v1, v2 = ROLE_PROMPTS_BY_VERSION["p-v1"], ROLE_PROMPTS_BY_VERSION["p-v2"]
+    for role in ("explainer", "testgen", "codegen", "debugger"):
+        assert v2[role].fingerprint != v1[role].fingerprint
+        assert v2[role].key == f"swe_p.{role}@v2"
+        assert v2[role].text.startswith(v1[role].text[: -len("</instructions>\n")])
+        assert "how many model calls you have left" in v2[role].text
+    assert v2["docwriter"] is v1["docwriter"]
+    assert ROLE_PROMPTS is v2
+    assert build_role_prompt("codegen", public_task, version="p-v1").key == "swe_p.codegen@v1"
+    with pytest.raises(ValueError, match="unknown P version"):
+        new_p_state(public_task, model_name=MODEL, version="p-v9")
 
 
 def test_source_edits_before_the_code_generator_are_reverted(make_settings, public_task, repo):
@@ -321,7 +446,9 @@ def test_role_budgets_must_fit_the_call_cap(public_task):
             instance_id="x", base_commit="y", model_name=MODEL, prompt={}, no_tool_prompt={},
             caps=Caps(calls=50),
         )  # fmt: skip
-    assert RoleBudgets().total == 57
+    assert RoleBudgets() == P_BUDGETS["p-v2"]
+    assert P_BUDGETS["p-v2"].total == 58  # 12 + 8 + 22 + 3 x 5 + 1
+    assert P_BUDGETS["p-v1"].total == 57  # 10 + 10 + 18 + 3 x 6 + 1
 
 
 def test_quota_pauses_and_resumes_in_a_fresh_container(make_settings, public_task, repo, tmp_path):

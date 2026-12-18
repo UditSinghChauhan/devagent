@@ -3459,3 +3459,117 @@ Results (0 provider calls):
 
 The W2 and W3 results stand as recorded. Output:
 `experiments/w3/cache_origin_audit.{md,json}`.
+
+## 2026-12-18 — P v2 (`p-v2`): handoff, calls left, narrowing, budgets
+
+**Status:** Approved (owner, 18 Dec 2026), components (a)–(c). Component (a)
+is implemented as interpreted below; the owner confirms or corrects that
+interpretation in the review.
+**Milestone:** v1 W3 — Stage 2
+
+These are P-only changes. B0, B1, the tools, the gate, the caps, the patch
+rule and the graders are unchanged. p-v1 stays selectable (`run_p(version=
+"p-v1")`), so the W3 P probe and smoke still replay: a replay takes the
+version from the record (`prompts.task.graph_version`).
+
+### P components
+
+**(a) The Explainer's spans, with code inline, reach the Code Generator.**
+
+- *What p-v1 did.* p-v1 already put the code inline in every span handoff.
+  But in all 7 P probe attempts and in the 3.1 smoke, the Explainer ran out
+  of calls without handing over. The Code Generator therefore received the
+  localisation tool's top 5 spans, not anything the Explainer had found.
+- *What p-v2 does.* When the Explainer runs out of calls, the forced handoff
+  is built from the code the Explainer viewed: each `view` and `view_symbol`
+  range, most recent first, with the current code inline.
+  - The same limits as a voluntary handoff apply: at most 8 spans, 100 lines
+    a span and 400 lines in all.
+  - A range that overlaps one already taken is skipped.
+  - If fewer than 5 spans result, the localisation tool's matches fill up to
+    5.
+  - The handoff says how many spans are the Explainer's own (`explored` in
+    the record).
+- A voluntary handoff is unchanged.
+
+**(b) Calls left, and narrowing.**
+
+- The calls left are shown as "Model calls left for your step: N of B."
+  - The role's opening prompt shows the role's budget.
+  - After each turn, the count appears in the last tool result (field
+    `calls_left`), or at the end of the harness's reply to a turn without
+    tools.
+  - The Gemini adapter sends no text on a tool turn, so the count goes in
+    the function response. No adapter change, and B1's requests are
+    unchanged.
+- When a third of the role's calls or fewer are left (`3 × left ≤ budget`),
+  the role's tools narrow to the following, and the count's note names them:
+
+  | Role | Narrowed tools |
+  |---|---|
+  | Explainer | `view_symbol`, `handoff` |
+  | Test Generator | `view_symbol`, `edit`, `create` (test files only), `handoff` |
+  | Code Generator | `view_symbol`, `edit`, `create`, `done` |
+  | Debugger | `view_symbol`, `edit`, `create`, `done` |
+
+  - "done" is read as each role's finishing tool: `handoff` for the
+    Explainer and the Test Generator.
+  - The Code Generator cannot `abstain` once narrowed.
+  - A call to a narrowed-out tool is a tool error that lists the tools
+    available.
+  - The narrowed turns are the last 4 of the Explainer's 12 calls, the last
+    2 of the Test Generator's 8, the last 7 of the Code Generator's 22, and
+    the last 1 of each Debugger round's 5.
+- One paragraph is added to each tool-using role prompt's "Handing over"
+  section to explain the count and the narrowing. Everything else in the
+  prompts is unchanged.
+- The Documentation Writer has no tools, so its prompt (v1) and its single
+  call are unchanged.
+
+**(c) Budgets.**
+
+| Version | Explainer | Test Generator | Code Generator | Debugger | Documentation Writer | Total |
+|---|---|---|---|---|---|---|
+| p-v2 | 12 | 8 | 22 | 3 rounds × 5 | 1 | 58 |
+| p-v1 | 10 | 10 | 18 | 3 × 6 | 1 | 57 |
+
+The attempt's cap of 60 calls is unchanged.
+
+**Not changed** (owner: not approved):
+
+- no diff or whole-file write tool;
+- tool calls written as text are not parsed.
+
+### Fingerprint of p-v2
+
+`graph_version: p-v2`; system prompt `swe_b1.system@v2` `f7a93a747fb95c5a`
+(B1's, unchanged).
+
+| Role | Prompt | Fingerprint |
+|---|---|---|
+| Explainer | `swe_p.explainer@v2` | `d43ea306f963830f` |
+| Test Generator | `swe_p.testgen@v2` | `e1b2efb32eacd752` |
+| Code Generator | `swe_p.codegen@v2` | `7fcd967b5bed4961` |
+| Debugger | `swe_p.debugger@v2` | `1ce0585d7479f184` |
+| Documentation Writer | `swe_p.docwriter@v1` | `85fcc06a3b6acec2` (unchanged) |
+
+### Tests
+
+In `test_swe_pipeline.py`:
+
+- the calls-left display in prompts, in tool results and after a turn
+  without tools;
+- the narrowing at a third of the calls left: the tools sent, the note, and
+  the refusal of a narrowed-out tool;
+- the narrowed sets and turn counts per role;
+- the explored-span handoff;
+- p-v1 requests carry no count and keep the full tool sets;
+- the v1 and v2 fingerprints differ;
+- the budget totals.
+
+In `test_swe_campaign_p.py`: a p-v1 record replays as p-v1 under the p-v2
+default.
+
+The full offline suite passes: 2118 tests. All 31 real W2 and W3 records,
+including the six p-v1 P probe attempts, replay identically with 0 provider
+calls.

@@ -535,7 +535,12 @@ def _pipeline_record(state: PState) -> dict[str, Any]:
             }
             for r in state.finished_roles
         ],  # fmt: skip
-        "spans": state.spans.model_dump(mode="json") if state.spans is not None else None,
+        # exclude_none: p-v1 records carry no ``explored`` (and none of their fields is None).
+        "spans": (
+            state.spans.model_dump(mode="json", exclude_none=True)
+            if state.spans is not None
+            else None
+        ),
         "repro": (
             state.repro.model_dump(mode="json", exclude={"base_output"})
             if state.repro is not None
@@ -942,6 +947,8 @@ def replay_record(
         extra["tools_version"] = original.get("tools_version", "v1")
     if condition == "P":
         extra["budgets"] = RoleBudgets(**original["pipeline"]["budgets"])
+        # The P version the record ran: the W3 P probe and smoke ran p-v1.
+        extra["version"] = original["prompts"]["task"].get("graph_version", "p-v1")
     # A record made under campaign-scoped keys replays under its own campaign's
     # keys, counted from zero as a new attempt; an earlier record under
     # request-hash keys.
