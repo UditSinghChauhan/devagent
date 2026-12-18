@@ -4,6 +4,52 @@
 
 > **v1 in progress; see [docs/plan](docs/plan/).**
 
+## Status
+
+DevAgent v1 is a harness-engineering study of coding agents. The same model
+runs under different harnesses on fresh SWE-rebench issues (created after the
+evaluation model's knowledge cutoff), each attempt inside a Docker sandbox with
+[no network](https://github.com/UditSinghChauhan/devagent/blob/1431b3ff4debe92a5087fa3105fdef6780800745/backend/devagent/swe/sandbox.py#L458-L459).
+
+The study compares three harnesses:
+
+- **B0, reference (merged):** mini-swe-agent 2.4.6. Its agent loop, prompts
+  and config run unchanged, with its step and time limits set to the shared
+  caps; its model calls go through DevAgent's gateway and its commands through
+  DevAgent's sandbox ([`baseline_b0.py`](https://github.com/UditSinghChauhan/devagent/blob/1431b3ff4debe92a5087fa3105fdef6780800745/backend/devagent/swe/baseline_b0.py)).
+- **B1, minimal tool loop (merged):** one model calling a small tool set under
+  the same caps ([`baseline.py`](https://github.com/UditSinghChauhan/devagent/blob/1431b3ff4debe92a5087fa3105fdef6780800745/backend/devagent/swe/baseline.py)).
+- **Engineered pipeline (study design, not built yet):** it will accept a
+  patch only when its own reproduction test flips from failing to passing.
+
+What is merged into `main`, with the files to check (pinned to commit
+[`1431b3f`](https://github.com/UditSinghChauhan/devagent/commit/1431b3ff4debe92a5087fa3105fdef6780800745)):
+
+- **Grader agreement:** with each task's reference fix applied, our grader and
+  the official SWE-rebench grader agree on 10 of 10 development tasks
+  ([`harness_validation.json`](https://github.com/UditSinghChauhan/devagent/blob/1431b3ff4debe92a5087fa3105fdef6780800745/experiments/w1/harness_validation.json),
+  `summary.official_agree`). They also agree on all 18 graded Week 2 attempts
+  ([`dev_summary.json`](https://github.com/UditSinghChauhan/devagent/blob/1431b3ff4debe92a5087fa3105fdef6780800745/experiments/w2/dev_summary.json): 8 and 8;
+  [`smoke_summary.json`](https://github.com/UditSinghChauhan/devagent/blob/1431b3ff4debe92a5087fa3105fdef6780800745/experiments/w2/smoke_summary.json): 1 and 1).
+- **Replay:** replaying the recorded Week 2 attempts from the response cache
+  reproduces all 18 records with 0 model calls
+  ([`dev_records_replay.json`](https://github.com/UditSinghChauhan/devagent/blob/1431b3ff4debe92a5087fa3105fdef6780800745/experiments/w2/dev_records_replay.json),
+  [`smoke_records_replay.json`](https://github.com/UditSinghChauhan/devagent/blob/1431b3ff4debe92a5087fa3105fdef6780800745/experiments/w2/smoke_records_replay.json)).
+- **Pinned dataset:** `nebius/SWE-rebench-leaderboard` at revision
+  [`34d5a58`](https://github.com/UditSinghChauhan/devagent/blob/1431b3ff4debe92a5087fa3105fdef6780800745/backend/devagent/swe/tasks.py#L58).
+- **Separate pools:** 50 evaluation and 14 development tasks, drawn by a fixed
+  seed, with no task in both
+  ([`swe_pools_draft.json`](https://github.com/UditSinghChauhan/devagent/blob/1431b3ff4debe92a5087fa3105fdef6780800745/experiments/w1/swe_pools_draft.json)).
+
+The evaluation will be pre-registered: the task manifest, conditions, budgets
+and analysis plan will be frozen and hashed before any evaluation call. There
+are no evaluation results yet. Development-pool numbers are used only to tune
+the harness and are not reported as results.
+
+The sections below describe the earlier memory study (pilot-01 and pilot-02).
+
+---
+
 **DevAgent: An AI-Powered Multi-Agent Platform for Intelligent Software Development Assistance**
 
 DevAgent is a research platform for coordinating multiple LLM agents — a code
