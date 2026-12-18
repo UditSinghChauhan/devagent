@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib.util
 import itertools
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -400,14 +401,33 @@ def test_the_report_renders_pending_and_finished_tasks(tmp_path):
     assert saved["batch_a"] == []
 
 
-def test_no_evaluation_pool_id_appears_in_experiments_w3_outside_the_validation_report():
+#: The only files that may name an evaluation-pool task (working agreement;
+#: DECISIONS, 2026-12-18, "Evaluation-pool IDs"): T3's validation report, the
+#: pool definition itself, and W1's statistics, a W1 research artifact.
+EVAL_ID_FILES = (
+    "experiments/w3/validation_report.json",
+    "experiments/w3/validation_report.md",
+    "experiments/w1/swe_pools_draft.json",
+    "experiments/w1/swe_stats.json",
+)
+
+
+def test_no_evaluation_pool_id_appears_anywhere_in_the_repository_outside_its_files():
     pools = json.loads(script.POOLS.read_text(encoding="utf-8"))
     evaluation = [e["instance_id"] for e in pools["evaluation"]]
+    listed = subprocess.run(
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+        cwd=ROOT, capture_output=True, text=True, check=True,
+    ).stdout  # fmt: skip
+    files = sorted({f for f in listed.split("\0") if f} - set(EVAL_ID_FILES))
+    assert len(files) > 100  # the listing worked
     found = []
-    for path in (ROOT / "experiments" / "w3").rglob("*"):
-        if path.is_file() and not path.name.startswith("validation_report."):
+    for name in files:
+        path = ROOT / name
+        if path.is_file():
             text = path.read_text(encoding="utf-8", errors="replace")
-            found += [(path.name, i) for i in evaluation if i in text]
+            # Report draw positions, never the IDs themselves.
+            found += [(name, n) for n, i in enumerate(evaluation, 1) if i in text]
     assert found == []
 
 

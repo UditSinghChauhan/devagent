@@ -1614,9 +1614,9 @@ This deviates from the brief's field lists, in the conservative direction.
 - **Field name:** `interface` (a top-level string column of
   `nebius/SWE-rebench-leaderboard` at revision
   `34d5a58864acf91613740a09ec5d205228dcfa39`). It describes the classes,
-  functions or behaviour the hidden tests exercise. For example,
-  `graphistry__pygraphistry-1107_interface` gives `Name: FrontendBinder`,
-  `bind(ast: CypherAST, ctx: PlanContext) -> BoundIR`.
+  functions or behaviour the hidden tests exercise. For example, the 14th
+  evaluation candidate in draw order gives a class name and one method
+  signature.
 - **Count:** 49 of 860 rows have a non-empty `interface`. Of the 64 eligible
   tasks, 20 do (`experiments/w1/swe_stats.json`, `eligible.with_interface_spec`).
   14 of those 20 have an `_interface` suffix on their instance id. Six of the
@@ -1626,11 +1626,10 @@ This deviates from the brief's field lists, in the conservative direction.
   `pipecat-ai__pipecat-4283`.
 - **Overlap with `problem_statement`:** in 16 of the 20 eligible tasks, the
   whole `interface` text appears word for word in `problem_statement`. In 3
-  (`reframe-hpc__reframe-3660_interface`,
-  `nesquena__hermes-webui-330_interface`,
-  `macbre__sql-metadata-625_interface`), `problem_statement` ends with an
-  empty `## Interface` heading and the spec text is missing. In 1
-  (`cpp-linter__cpp-linter-hooks-206_interface`), `problem_statement` has no
+  (`reframe-hpc__reframe-3660_interface`, the 10th evaluation candidate in
+  draw order, and `macbre__sql-metadata-625_interface`), `problem_statement`
+  ends with an empty `## Interface` heading and the spec text is missing. In 1
+  (the 33rd evaluation candidate in draw order), `problem_statement` has no
   `## Interface` heading and does not contain the spec text.
 - **What the official leaderboard shows the agent:** not stated.
   https://swe-rebench.com/about publishes the full system prompts (the
@@ -1898,9 +1897,8 @@ rule's name on every attempt.
 ### Consequences
 
 The 4 eligible tasks whose `problem_statement` lacks the spec
-(`reframe-hpc__reframe-3660_interface`, `nesquena__hermes-webui-330_interface`,
-`macbre__sql-metadata-625_interface`,
-`cpp-linter__cpp-linter-hooks-206_interface`) are harder for every condition
+(`reframe-hpc__reframe-3660_interface`, `macbre__sql-metadata-625_interface`,
+and the 10th and 33rd evaluation candidates in draw order) are harder for every condition
 alike. If the dataset card turns out to say otherwise, this is revisited
 before the W4 freeze, not after.
 
@@ -3573,3 +3571,34 @@ default.
 The full offline suite passes: 2118 tests. All 31 real W2 and W3 records,
 including the six p-v1 P probe attempts, replay identically with 0 provider
 calls.
+
+## 2026-12-18 — Evaluation-pool IDs: a repository-wide check
+
+**Status:** Approved (owner, 18 Dec 2026: "Replace evaluation-pool IDs in
+DECISIONS.md with draw-order references; extend the eval-ID check to the
+whole repo except experiments/w3/validation_report.*").
+**Milestone:** v1 W3 — Stage 2
+
+**Replaced.** Five mentions of three evaluation-pool tasks in the entry
+"`interface` field" were replaced with draw-order references: the 10th, 14th
+and 33rd evaluation candidates in draw order. The mentions had been there
+since `fc1e530`.
+
+- The 14th candidate's example `interface` text was removed with its ID,
+  because the class and method names would identify the task. The entry
+  keeps the fact that it shows a class name and a method signature.
+- Every count and conclusion in that entry is unchanged.
+
+**The check** (`test_swe_candidates.py`) now covers every file git lists,
+tracked or untracked but not ignored. It names offending files with draw
+positions, never the IDs. Only these files may name an evaluation-pool task:
+
+- `experiments/w3/validation_report.{json,md}`: T3's report (working
+  agreement).
+- `experiments/w1/swe_pools_draft.json`: the pool definition the check reads.
+- `experiments/w1/swe_stats.json`: W1's statistics, a research artifact
+  recorded in W1, which this rule does not rewrite. *Owner to confirm this
+  exception.*
+
+Ignored paths (`.cache/`, `state/`, the dataset copy, the official grader's
+runs) are not part of the repository and are not checked.
