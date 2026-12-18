@@ -95,6 +95,12 @@ DEV_MODEL = "gemini-3.1-flash-lite"
 PROBE_SELECTION = "w3-probe"
 PROBE_MODEL = "gemini-3.5-flash-lite"
 PROBE_CONDITIONS = ["B1"]
+#: W3 P probe (DECISIONS.md, 2026-12-18 pre-registration): P on the evaluation
+#: model, on the same 8 tasks in the same order; the 2026-12-18 allowance applies.
+P_PROBE_SELECTION = "w3-p-probe"
+P_PROBE_CONDITIONS = ["P"]
+#: Every selection allowed to send requests to the evaluation model, with its conditions.
+EVAL_MODEL_SELECTIONS = {PROBE_SELECTION: PROBE_CONDITIONS, P_PROBE_SELECTION: P_PROBE_CONDITIONS}
 W2_DEV_HEADER = ROOT / "experiments" / "w2" / "dev_records_campaign.json"
 #: The keys a resumed campaign must not change.
 FIXED = (
@@ -217,7 +223,7 @@ def select(args: argparse.Namespace) -> tuple[list[str], list[str]]:
         validation = json.loads(Path(args.validation_file).read_text(encoding="utf-8"))
         validated = [t["instance_id"] for t in validation["tasks"] if t["valid"]]
         ids, held = select_dev_tasks(validated, exclude=[SMOKE_TASK], hold_back=1, seed=args.seed)
-    elif args.select == PROBE_SELECTION:
+    elif args.select in EVAL_MODEL_SELECTIONS:
         ids = list(json.loads(W2_DEV_HEADER.read_text(encoding="utf-8"))["tasks"])
     else:
         ids = list(args.tasks)
@@ -442,7 +448,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--records", required=True)
     chosen = parser.add_mutually_exclusive_group()
     chosen.add_argument("--tasks", nargs="+")
-    chosen.add_argument("--select", choices=("w2-dev", PROBE_SELECTION))
+    chosen.add_argument("--select", choices=("w2-dev", PROBE_SELECTION, P_PROBE_SELECTION))
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--model", default=DEV_MODEL)
     parser.add_argument(
@@ -467,15 +473,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     )  # fmt: skip
     args = parser.parse_args(argv)
 
-    if args.select == PROBE_SELECTION:
-        if (
-            args.mode != "dev"
-            or args.model != PROBE_MODEL
-            or list(args.conditions) != PROBE_CONDITIONS
-        ):
+    if args.select in EVAL_MODEL_SELECTIONS:
+        wanted = EVAL_MODEL_SELECTIONS[args.select]
+        if args.mode != "dev" or args.model != PROBE_MODEL or list(args.conditions) != wanted:
             print(
-                f"error: --select {PROBE_SELECTION} runs only B1 on {PROBE_MODEL} in --mode dev"
-                " (DECISIONS.md, 2026-12-17 pre-registration)",
+                f"error: --select {args.select} runs only {' '.join(wanted)} on {PROBE_MODEL} "
+                "in --mode dev (DECISIONS.md, W3 probe pre-registrations)",
                 file=sys.stderr,
             )
             return 2

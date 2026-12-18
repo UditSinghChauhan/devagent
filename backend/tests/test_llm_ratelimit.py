@@ -453,18 +453,21 @@ class TestRepositoryConfig:
             rl.acquire(DEV_MODEL, 1)
         assert raised.value.limit == "requests_per_day" and raised.value.allowed == 450
 
-    #: The W3 probe date (DECISIONS.md, 2026-12-17 pre-registration) and its allowance.
+    #: The W3 probe dates and their allowances: B1 (DECISIONS.md, 2026-12-17
+    #: pre-registration) and P (2026-12-18 pre-registration).
     PROBE_DATE = date(2026, 12, 17)
+    P_PROBE_DATE = date(2026, 12, 18)
     PROBE_ALLOWANCE = 480
 
-    def test_the_evaluation_model_allowance_is_480_on_the_probe_date_and_0_on_every_other(self):
+    def test_the_evaluation_model_allowance_is_480_on_each_probe_date_and_0_on_every_other(self):
         day, last = date(2026, 12, 12), date(2027, 12, 31)
         wrong = []
         while day <= last:
             for hour, minute in ((0, 0), (12, 0), (23, 59)):
                 clock = FakeClock(pacific(day.year, day.month, day.day, hour, minute, 0))
                 room = RateLimiter(self.CONFIG, clock=clock).remaining_today(EVAL_MODEL)
-                expected = self.PROBE_ALLOWANCE if day == self.PROBE_DATE else 0
+                probe_dates = (self.PROBE_DATE, self.P_PROBE_DATE)
+                expected = self.PROBE_ALLOWANCE if day in probe_dates else 0
                 if room != expected:
                     wrong.append((day.isoformat(), hour, minute, room))
             day += timedelta(days=1)
@@ -481,17 +484,33 @@ class TestRepositoryConfig:
         assert raised.value.allowed == self.PROBE_ALLOWANCE
         assert raised.value.limit.startswith("budget:w3-probe")
 
+        # The next Pacific day is the P probe's own date, with its own 480.
         clock.advance((pacific(2026, 12, 18, 0, 0, 1) - clock.now()).total_seconds())
+        assert rl.remaining_today(EVAL_MODEL) == self.PROBE_ALLOWANCE
+
+    def test_the_p_probe_allowance_stops_at_480_and_lapses_at_the_next_pacific_midnight(self):
+        clock = FakeClock(pacific(2026, 12, 18, 0, 0, 30))
+        rl = RateLimiter(self.CONFIG, clock=clock)
+        for _ in range(self.PROBE_ALLOWANCE):
+            rl.acquire(EVAL_MODEL, 1)
+            clock.advance(5)  # stay under 15 requests a minute
+        with pytest.raises(QuotaExhausted) as raised:
+            rl.acquire(EVAL_MODEL, 1)
+        assert raised.value.allowed == self.PROBE_ALLOWANCE
+        assert raised.value.limit == "budget:w3-p-probe-2026-12-18"
+
+        clock.advance((pacific(2026, 12, 19, 0, 0, 1) - clock.now()).total_seconds())
         with pytest.raises(QuotaExhausted) as raised:
             rl.acquire(EVAL_MODEL, 1)
         assert raised.value.allowed == 0
+        assert raised.value.limit == "budget:w3-after-probe-no-evaluation-model"
 
     @pytest.mark.parametrize(
         ("moment", "budget"),
         [
             (pacific(2026, 12, 12, 9, 0, 0), "w2-to-w4-no-evaluation-model"),
             (pacific(2026, 12, 16, 23, 59, 59), "w2-to-w4-no-evaluation-model"),
-            (pacific(2026, 12, 18, 0, 0, 0), "w3-after-probe-no-evaluation-model"),
+            (pacific(2026, 12, 19, 0, 0, 0), "w3-after-probe-no-evaluation-model"),
             (pacific(2026, 12, 25, 23, 59, 0), "w3-after-probe-no-evaluation-model"),
         ],
     )

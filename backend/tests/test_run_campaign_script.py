@@ -94,6 +94,57 @@ def test_the_w3_probe_selection_is_the_eight_w2_development_tasks_in_w2_order():
     assert tasks == w2["tasks"] and len(tasks) == 8 and held == []
 
 
+@pytest.mark.parametrize(
+    "extra",
+    [
+        ["--model", "gemini-3.5-flash-lite"],  # B0 and B1 by default
+        ["--model", "gemini-3.5-flash-lite", "--conditions", "B1"],
+        ["--model", "gemini-3.5-flash-lite", "--conditions", "P", "B1"],
+        ["--model", "gemini-3.1-flash-lite", "--conditions", "P"],
+        ["--model", "gemini-3.5-flash-lite", "--conditions", "P", "--mode", "eval",
+         "--manifest", "m.json"],
+    ],
+)  # fmt: skip
+def test_the_w3_p_probe_runs_only_p_on_gemini_3_5_flash_lite_in_dev_mode(
+    no_loading, tmp_path, capsys, extra
+):
+    code = script.main(
+        ["--name", "t", "--records", str(tmp_path / "r.jsonl"), "--select", "w3-p-probe", *extra]
+    )
+
+    assert code == 2 and "w3-p-probe" in capsys.readouterr().err
+    assert not (tmp_path / "r.jsonl").exists()
+
+
+def test_p_on_gemini_3_5_outside_the_p_probe_selection_is_refused(
+    no_loading, pools, tmp_path, capsys
+):
+    code = script.main(
+        ["--name", "t", "--records", str(tmp_path / "r.jsonl"), "--tasks", "dev__task-1",
+         "--pools-file", str(pools), "--model", "gemini-3.5-flash-lite", "--conditions", "P"]
+    )  # fmt: skip
+
+    assert code == 2 and "gemini-3.5" in capsys.readouterr().err
+
+
+def test_the_w3_p_probe_selection_is_the_same_eight_tasks_in_w2_order():
+    w2 = json.loads((ROOT / "experiments" / "w2" / "dev_records_campaign.json").read_text())
+    args = script.argparse.Namespace(
+        select="w3-p-probe", tasks=None, seed=0, pools_file=str(script.POOLS)
+    )
+
+    tasks, held = script.select(args)
+
+    assert tasks == w2["tasks"] and len(tasks) == 8 and held == []
+
+
+def test_a_p_campaign_header_carries_ps_prompt_fingerprints_and_others_do_not():
+    assert "P" not in script.prompts(["B0", "B1"])
+    p = script.prompts(["P"])["P"]
+    assert set(p["roles"]) == {"explainer", "testgen", "codegen", "debugger", "docwriter", "system"}
+    assert p["budgets"]["codegen"] == 18
+
+
 def test_eval_mode_needs_a_manifest(no_loading, tmp_path):
     with pytest.raises(SystemExit):
         script.main(["--mode", "eval", "--name", "t", "--records", str(tmp_path / "r.jsonl")])

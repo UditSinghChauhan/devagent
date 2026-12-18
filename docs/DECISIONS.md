@@ -3138,3 +3138,77 @@ end to end in a real container; it does not estimate P's resolve rate.
    store (as implemented), versus SQLite as the only resume source.
 4. The per-role budgets (10 / 10 / 18 / 3 × 6 / 1) versus the starting point
    (12 / 12 / 15 / 3 × 5 / 1).
+
+## 2026-12-18 — Pre-registration: the P probe on `gemini-3.5-flash-lite`
+
+**Status:** Accepted (owner, 18 Dec 2026: "Then the P probe on 3.5 as already
+approved (pre-registered, new date-scoped 480 allowance, ≥2/8 to proceed)").
+Registered and pushed before any P request to `gemini-3.5-flash-lite`.
+**Milestone:** v1 W3 — Stage 2
+
+### Purpose
+
+B1 on `gemini-3.5-flash-lite` resolved 0 of 8 (the 2026-12-17 probe, NO-GO).
+This probe asks whether P clears the same floor on the same tasks before
+Stage 3 and the freeze. It is a development probe, not the evaluation. Its
+tasks are development-pool tasks, and none of its numbers is pooled with any
+evaluation result.
+
+### Probe date
+
+**2026-12-18 (Pacific).** Every probe request is sent on that date; none on
+any other date.
+
+### What runs (fixed; nothing changes between the first and the last probe request)
+
+| Item | Value |
+|---|---|
+| Condition | P only (`devagent/swe/pipeline/`, graph `p-v1`) |
+| Model | `gemini-3.5-flash-lite`; every `modelVersion` recorded |
+| Temperature | provider default (not sent) |
+| Prompts | system `swe_b1.system@v2` (`f7a93a747fb95c5a`); `swe_p.explainer@v1` (`928e352d5a66d2eb`), `swe_p.testgen@v1` (`179341284fb4bc97`), `swe_p.codegen@v1` (`7f430fbb2b17f594`), `swe_p.debugger@v1` (`fd88cf9400a428c1`), `swe_p.docwriter@v1` (`85fcc06a3b6acec2`); replies `swe_b1.no_tool@v2`, `swe_b1.truncated@v1` |
+| Tools | tools v2; localisation `bm25-ident-v1` |
+| Role budgets | Explainer 10, Test Generator 10, Code Generator 18, Debugger 3 × 6, Documentation Writer 1 |
+| Gate | as in "P: the role pipeline (W3 T5)", including the related-tests proposal |
+| Patch rule | `w2-v3` |
+| Caps | 60 model calls across all roles, 1,800 s active time, 4,000,000-token safety ceiling |
+| Tasks | the 8 W2 development tasks, in W2's order: `astronomy-commons__lsdb-1349`, `macbre__sql-metadata-625_interface`, `ultraplot__ultraplot-696`, `schemathesis__schemathesis-3778`, `pyinfra-dev__pyinfra-1679_interface`, `itsdnns__docsight-437`, `celestoai__smolvm-172`, `cs-si__eodag-2176` |
+| Mode, seed | `--mode dev`, seed 0, `scripts/run_campaign.py --select w3-p-probe` |
+| Dataset | the verified local copy of revision `34d5a58864acf91613740a09ec5d205228dcfa39` |
+| Grading | ours and the official SWE-rebench grader (`e4907b7a`); a disagreement stops the campaign (W2 rule) |
+| Interface | not shown (`interface_shown: false`) |
+
+No prompt, tool, budget, gate or pipeline code change is made during the
+probe. If one becomes necessary, the probe stops and the change goes to the
+owner.
+
+### Allowance
+
+- `gemini-3.5-flash-lite` may make at most **480 requests** (8 attempts ×
+  60 calls) on 2026-12-18 (Pacific), and **0 on every other date** from
+  2026-12-12 to 2027-12-31 except the B1 probe's 2026-12-17.
+- `config/rate_limits.json`: the new budget `w3-p-probe-2026-12-18` covers
+  that date only, and the zero budget `w3-after-probe-no-evaluation-model`
+  now starts on 2026-12-19. A test checks every date in the range.
+- As in the B1 probe: if the remaining allowance falls under 60 before an
+  attempt, or an attempt pauses on the allowance, or an `infrastructure`
+  ending cannot be re-run within it, that task is **not completed** and
+  counts as **not resolved**. It is not run on another date.
+
+### Outputs
+
+- `experiments/w3/p_probe_records.jsonl`, with its header and official
+  reports.
+- A summary headed "Development probe: not the evaluation". Per task:
+  - P resolved (official grader), and P-pre resolved;
+  - outcome class, calls per role, gate runs and Debugger rounds;
+  - the paired B1 3.5 result.
+
+### Decision rule (a planning heuristic, not a statistical test)
+
+**P resolved** means the final P attempt: a submitted, gated patch that the
+official grader resolves. An abstention is not resolved; P-pre is reported
+and does not count.
+
+- **≥ 2 of 8 resolved:** proceed to Stage 3 and the freeze.
+- **0–1 of 8 resolved:** stop and report.
