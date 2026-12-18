@@ -3433,3 +3433,29 @@ outside a campaign keep the request-hash key.
 The full offline suite passes: 2107 tests. W2 dev (16/16), W2 smoke (2/2),
 the W3 B1 probe (7/7) and the W3 P probe (6/6) replay identically, with 0
 provider calls.
+
+**Audit of the records made before this rule (owner: "confirm no scored W2/W3
+attempt received a cached response from outside its own re-run chain").**
+
+What was audited:
+
+- `scripts/audit_cache_origins.py` covers all 32 scored attempts: W2 dev, W2
+  smoke, the W3 B1 probe, the W3 P probe and the W3 P smoke.
+- For each cached call, it recovers the cache key by replaying the attempt.
+- It reads the original request ID from the stored entry and finds the
+  attempt whose uncached call produced that request.
+- Attempts with no cached call are counted without being replayed. One of
+  them is the W3 P smoke, which no longer replays (smoke entry).
+
+Results (0 provider calls):
+
+- 156 calls were answered from the cache.
+- 84 came from an attempt that the scored attempt supersedes, in the same
+  campaign: three re-runs, one in W2 dev and two in the W3 B1 probe.
+- 72 came from the same attempt: the twelve Debugger calls of rounds 2 and 3
+  in each of the six P probe attempts.
+- None came from outside the attempt's own re-run chain, and none from an
+  unknown origin.
+
+The W2 and W3 results stand as recorded. Output:
+`experiments/w3/cache_origin_audit.{md,json}`.

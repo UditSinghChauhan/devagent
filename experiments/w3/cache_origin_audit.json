@@ -1,0 +1,360 @@
+{
+  "scored_attempts": 32,
+  "cached_calls": 156,
+  "by_class": {
+    "chain": 84,
+    "own": 72
+  },
+  "outside_or_unknown": [],
+  "provider_calls": 0,
+  "attempts": [
+    {
+      "records": "experiments/w2/dev_records.jsonl",
+      "attempt_id": "astronomy-commons__lsdb-1349__B1__1",
+      "condition": "B1",
+      "calls": 54,
+      "cached": 0,
+      "resumes": 0,
+      "supersedes_chain": [],
+      "origins": {}
+    },
+    {
+      "records": "experiments/w2/dev_records.jsonl",
+      "attempt_id": "astronomy-commons__lsdb-1349__B0__1",
+      "condition": "B0",
+      "calls": 60,
+      "cached": 0,
+      "resumes": 0,
+      "supersedes_chain": [],
+      "origins": {}
+    },
+    {
+      "records": "experiments/w2/dev_records.jsonl",
+      "attempt_id": "macbre__sql-metadata-625_interface__B1__1",
+      "condition": "B1",
+      "calls": 37,
+      "cached": 0,
+      "resumes": 0,
+      "supersedes_chain": [],
+      "origins": {}
+    },
+    {
+      "records": "experiments/w2/dev_records.jsonl",
+      "attempt_id": "macbre__sql-metadata-625_interface__B0__1",
+      "condition": "B0",
+      "calls": 29,
+      "cached": 0,
+      "resumes": 0,
+      "supersedes_chain": [],
+      "origins": {}
+    },
+    {
+      "records": "experiments/w2/dev_records.jsonl",
+      "attempt_id": "ultraplot__ultraplot-696__B1__1",
+      "condition": "B1",
+      "calls": 60,
+      "cached": 0,
+      "resumes": 0,
+      "supersedes_chain": [],
+      "origins": {}
+    },
+    {
+      "records": "experiments/w2/dev_records.jsonl",
+      "attempt_id": "ultraplot__ultraplot-696__B0__1",
+      "condition": "B0",
+      "calls": 60,
+      "cached": 0,
+      "resumes": 0,
+      "supersedes_chain": [],
+      "origins": {}
+    },
+    {
+      "records": "experiments/w2/dev_records.jsonl",
+      "attempt_id": "schemathesis__schemathesis-3778__B0__4",
+      "condition": "B0",
+      "calls": 59,
+      "cached": 15,
+      "resumes": 0,
+      "supersedes_chain": [
+        "schemathesis__schemathesis-3778__B0__1",
+        "schemathesis__schemathesis-3778__B0__2",
+        "schemathesis__schemathesis-3778__B0__3"
+      ],
+      "origins": {
+        "chain": 15
+      }
+    },
+    {
+      "records": "experiments/w2/dev_records.jsonl",
+      "attempt_id": "schemathesis__schemathesis-3778__B1__1",
+      "condition": "B1",
+      "calls": 39,
+      "cached": 0,
+      "resumes": 0,
+      "supersedes_chain": [],
+      "origins": {}
+    },
+    {
+      "records": "experiments/w2/dev_records.jsonl",
+      "attempt_id": "pyinfra-dev__pyinfra-1679_interface__B0__1",
+      "condition": "B0",
+      "calls": 33,
+      "cached": 0,
+      "resumes": 0,
+      "supersedes_chain": [],
+      "origins": {}
+    },
+    {
+      "records": "experiments/w2/dev_records.jsonl",
+      "attempt_id": "pyinfra-dev__pyinfra-1679_interface__B1__1",
+      "condition": "B1",
+      "calls": 45,
+      "cached": 0,
+      "resumes": 0,
+      "supersedes_chain": [],
+      "origins": {}
+    },
+    {
+      "records": "experiments/w2/dev_records.jsonl",
+      "attempt_id": "itsdnns__docsight-437__B1__1",
+      "condition": "B1",
+      "calls": 51,
+      "cached": 0,
+      "resumes": 0,
+      "supersedes_chain": [],
+      "origins": {}
+    },
+    {
+      "records": "experiments/w2/dev_records.jsonl",
+      "attempt_id": "itsdnns__docsight-437__B0__1",
+      "condition": "B0",
+      "calls": 48,
+      "cached": 0,
+      "resumes": 0,
+      "supersedes_chain": [],
+      "origins": {}
+    },
+    {
+      "records": "experiments/w2/dev_records.jsonl",
+      "attempt_id": "celestoai__smolvm-172__B1__1",
+      "condition": "B1",
+      "calls": 40,
+      "cached": 0,
+      "resumes": 0,
+      "supersedes_chain": [],
+      "origins": {}
+    },
+    {
+      "records": "experiments/w2/dev_records.jsonl",
+      "attempt_id": "celestoai__smolvm-172__B0__1",
+      "condition": "B0",
+      "calls": 51,
+      "cached": 0,
+      "resumes": 0,
+      "supersedes_chain": [],
+      "origins": {}
+    },
+    {
+      "records": "experiments/w2/dev_records.jsonl",
+      "attempt_id": "cs-si__eodag-2176__B0__1",
+      "condition": "B0",
+      "calls": 60,
+      "cached": 0,
+      "resumes": 0,
+      "supersedes_chain": [],
+      "origins": {}
+    },
+    {
+      "records": "experiments/w2/dev_records.jsonl",
+      "attempt_id": "cs-si__eodag-2176__B1__1",
+      "condition": "B1",
+      "calls": 56,
+      "cached": 0,
+      "resumes": 0,
+      "supersedes_chain": [],
+      "origins": {}
+    },
+    {
+      "records": "experiments/w2/smoke_records.jsonl",
+      "attempt_id": "huggingface__huggingface_hub-4056__B0__1",
+      "condition": "B0",
+      "calls": 25,
+      "cached": 0,
+      "resumes": 0,
+      "supersedes_chain": [],
+      "origins": {}
+    },
+    {
+      "records": "experiments/w2/smoke_records.jsonl",
+      "attempt_id": "huggingface__huggingface_hub-4056__B1__1",
+      "condition": "B1",
+      "calls": 13,
+      "cached": 0,
+      "resumes": 0,
+      "supersedes_chain": [],
+      "origins": {}
+    },
+    {
+      "records": "experiments/w3/probe_records.jsonl",
+      "attempt_id": "astronomy-commons__lsdb-1349__B1__2",
+      "condition": "B1",
+      "calls": 60,
+      "cached": 38,
+      "resumes": 0,
+      "supersedes_chain": [
+        "astronomy-commons__lsdb-1349__B1__1"
+      ],
+      "origins": {
+        "chain": 38
+      }
+    },
+    {
+      "records": "experiments/w3/probe_records.jsonl",
+      "attempt_id": "macbre__sql-metadata-625_interface__B1__1",
+      "condition": "B1",
+      "calls": 60,
+      "cached": 0,
+      "resumes": 0,
+      "supersedes_chain": [],
+      "origins": {}
+    },
+    {
+      "records": "experiments/w3/probe_records.jsonl",
+      "attempt_id": "ultraplot__ultraplot-696__B1__1",
+      "condition": "B1",
+      "calls": 60,
+      "cached": 0,
+      "resumes": 0,
+      "supersedes_chain": [],
+      "origins": {}
+    },
+    {
+      "records": "experiments/w3/probe_records.jsonl",
+      "attempt_id": "schemathesis__schemathesis-3778__B1__4",
+      "condition": "B1",
+      "calls": 60,
+      "cached": 31,
+      "resumes": 0,
+      "supersedes_chain": [
+        "schemathesis__schemathesis-3778__B1__1",
+        "schemathesis__schemathesis-3778__B1__2",
+        "schemathesis__schemathesis-3778__B1__3"
+      ],
+      "origins": {
+        "chain": 31
+      }
+    },
+    {
+      "records": "experiments/w3/probe_records.jsonl",
+      "attempt_id": "pyinfra-dev__pyinfra-1679_interface__B1__1",
+      "condition": "B1",
+      "calls": 60,
+      "cached": 0,
+      "resumes": 0,
+      "supersedes_chain": [],
+      "origins": {}
+    },
+    {
+      "records": "experiments/w3/probe_records.jsonl",
+      "attempt_id": "itsdnns__docsight-437__B1__1",
+      "condition": "B1",
+      "calls": 53,
+      "cached": 0,
+      "resumes": 0,
+      "supersedes_chain": [],
+      "origins": {}
+    },
+    {
+      "records": "experiments/w3/probe_records.jsonl",
+      "attempt_id": "celestoai__smolvm-172__B1__1",
+      "condition": "B1",
+      "calls": 60,
+      "cached": 0,
+      "resumes": 0,
+      "supersedes_chain": [],
+      "origins": {}
+    },
+    {
+      "records": "experiments/w3/p_probe_records.jsonl",
+      "attempt_id": "astronomy-commons__lsdb-1349__P__1",
+      "condition": "P",
+      "calls": 56,
+      "cached": 12,
+      "resumes": 0,
+      "supersedes_chain": [],
+      "origins": {
+        "own": 12
+      }
+    },
+    {
+      "records": "experiments/w3/p_probe_records.jsonl",
+      "attempt_id": "macbre__sql-metadata-625_interface__P__1",
+      "condition": "P",
+      "calls": 56,
+      "cached": 12,
+      "resumes": 0,
+      "supersedes_chain": [],
+      "origins": {
+        "own": 12
+      }
+    },
+    {
+      "records": "experiments/w3/p_probe_records.jsonl",
+      "attempt_id": "ultraplot__ultraplot-696__P__1",
+      "condition": "P",
+      "calls": 49,
+      "cached": 12,
+      "resumes": 0,
+      "supersedes_chain": [],
+      "origins": {
+        "own": 12
+      }
+    },
+    {
+      "records": "experiments/w3/p_probe_records.jsonl",
+      "attempt_id": "schemathesis__schemathesis-3778__P__1",
+      "condition": "P",
+      "calls": 56,
+      "cached": 12,
+      "resumes": 0,
+      "supersedes_chain": [],
+      "origins": {
+        "own": 12
+      }
+    },
+    {
+      "records": "experiments/w3/p_probe_records.jsonl",
+      "attempt_id": "pyinfra-dev__pyinfra-1679_interface__P__1",
+      "condition": "P",
+      "calls": 56,
+      "cached": 12,
+      "resumes": 0,
+      "supersedes_chain": [],
+      "origins": {
+        "own": 12
+      }
+    },
+    {
+      "records": "experiments/w3/p_probe_records.jsonl",
+      "attempt_id": "itsdnns__docsight-437__P__1",
+      "condition": "P",
+      "calls": 56,
+      "cached": 12,
+      "resumes": 0,
+      "supersedes_chain": [],
+      "origins": {
+        "own": 12
+      }
+    },
+    {
+      "records": "experiments/w3/p_smoke_records.jsonl",
+      "attempt_id": "huggingface__huggingface_hub-4056__P__1",
+      "condition": "P",
+      "calls": 44,
+      "cached": 0,
+      "resumes": 0,
+      "supersedes_chain": [],
+      "origins": {}
+    }
+  ]
+}
