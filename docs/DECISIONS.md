@@ -2780,3 +2780,49 @@ after the DNS halt (pre-registered re-runs, an empty diff over the B1 path).
 7. **Unattended W4.** A tested way to keep the WSL distro running unattended
    is proposed in Stage 2. No Windows setting is changed without the owner's
    approval.
+
+---
+
+## 2026-12-18 — Amendment to the T3 exclusion rule: pull failures caused by the infrastructure
+
+**Status:** Accepted (owner, 18 Dec 2026)
+**Milestone:** v1 W3 — T3; amends rule 4 of "Pre-registration: T3 validation"
+
+### Context
+
+The 20th evaluation candidate in draw order was classified invalid under rule
+4. Its pull failed with a transport error: `short read: expected 3280218460
+bytes but got 633026090: unexpected EOF`. The infrastructure check before the
+next task then failed (`DNS cannot resolve registry-1.docker.io`). The
+pre-registered text applied rule 4 because the check had passed before that
+task started. The evidence shows a network outage, not a broken image.
+
+### Decision
+
+1. **Retries.** A pull that fails on a *transport error* is retried 3 times,
+   after waits of 30, 60 and 120 s. A transport error is one caused by the
+   connection: a short read or unexpected EOF, a connection reset, refused or
+   timed out, an i/o or TLS-handshake timeout, a DNS failure, or an
+   unreachable network. A registry answer (`manifest unknown`, `not found`,
+   `denied`, `unauthorized`) is not a transport error and is not retried.
+2. **Classification.** If the pull still fails on a transport error, the
+   infrastructure check (DNS for the registry, and Docker answering) runs at
+   once.
+   - If the check fails, the failure is the infrastructure's. The task is
+     marked `error`, is not classified, and is re-run on resume.
+   - If the check passes, rule 4 applies as written (invalid).
+   - Any other pull failure is rule 4 at once.
+3. **Applied to every task.** Records made before this amendment are
+   re-examined from the validator's log
+   (`validate_candidates.py --amend-from-log`). A rule-4 record whose pull
+   error is a transport error, and whose result line is followed directly by
+   the next task's failed infrastructure check, becomes `error`. Its earlier
+   classification and the three log lines are kept in the record under
+   `amended_from`. In the current report this applies to exactly one task, the
+   one above. It is re-run when T3 restarts, which waits for the owner's
+   confirmation that DNS pinning is applied.
+4. **Earlier tries are kept.** A task re-run after an `error` keeps every
+   earlier try under `earlier_tries`.
+
+Code: `devagent/swe/candidates.py` (`is_transport_error`, `pull_with_retries`,
+`amend_pull_failures_from_log`), with tests for each branch.

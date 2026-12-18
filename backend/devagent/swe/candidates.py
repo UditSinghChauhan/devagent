@@ -16,12 +16,19 @@ or passes a ``FAIL_TO_PASS`` test, the graders disagree on any run, or the
 image cannot be pulled or started. A grader that crashes without a verdict is
 an infrastructure ``error``: the task is not classified and is re-run on
 resume. No model, agent or prompt is involved.
+
+**Pulls** (amendment of 2026-12-18): a pull that fails on a transport error
+(the connection, DNS or a short read, not a missing or refused image) is
+retried :data:`PULL_RETRIES` times with backoff. If it still fails and the
+infrastructure check then fails too, the failure is the infrastructure's: the
+task is marked ``error`` and re-run on resume, not invalid under rule 4.
 """
 
 from __future__ import annotations
 
 import json
 import posixpath
+import re
 import time
 from pathlib import Path
 from typing import Any, Callable, Optional, Sequence
@@ -33,12 +40,33 @@ from devagent.swe.tasks import SweTask
 __all__ = [
     "EMPTY_CHECK_PATCH",
     "EMPTY_CHECK_PATH",
+    "PULL_BACKOFF_S",
+    "PULL_RETRIES",
     "PYTEST_CONFIG_FILES",
+    "amend_pull_failures_from_log",
     "classify",
     "f2p_passing",
     "gold_patch_checks",
+    "is_transport_error",
+    "pull_with_retries",
     "validate_candidate",
 ]
+
+#: Retries of a pull that failed on a transport error, and the waits before them.
+PULL_RETRIES = 3
+PULL_BACKOFF_S = (30.0, 60.0, 120.0)
+
+#: A pull error caused by the connection, not by the image. Registry answers
+#: such as "manifest unknown", "not found", "denied" or "unauthorized" are not.
+_TRANSPORT = re.compile(
+    r"unexpected EOF|short read|connection (?:reset|refused|timed out)|i/o timeout|"
+    r"TLS handshake timeout|temporary failure in name resolution|no such host|"
+    r"network is unreachable|broken pipe|context deadline exceeded|"
+    r"server misbehaving|EOF$",
+    re.IGNORECASE,
+)
+_NOT_TRANSPORT = re.compile(r"manifest unknown|not found|denied|unauthorized", re.IGNORECASE)
+_AMENDMENT = "2026-12-18"
 
 #: The file the empty check adds: not Python, not a test, imported by nothing.
 EMPTY_CHECK_PATH = ".devagent-empty-check"
@@ -134,6 +162,86 @@ def classify(runs: Sequence[dict]) -> tuple[str, list[str]]:
     return ("invalid" if reasons else "valid"), reasons
 
 
+def is_transport_error(message: str) -> bool:
+    """Whether a pull error message names a connection failure, not the image."""
+    return bool(_TRANSPORT.search(message.strip())) and not _NOT_TRANSPORT.search(message)
+
+
+def pull_with_retries(
+    pull: Callable[[str], ImageInfo],
+    image: str,
+    *,
+    retries: int = PULL_RETRIES,
+    backoff_s: Sequence[float] = PULL_BACKOFF_S,
+    sleep: Callable[[float], None] = time.sleep,
+) -> tuple[Optional[ImageInfo], list[dict[str, Any]]]:
+    """``(info, failures)``: ``info`` is ``None`` if every try failed.
+
+    Only a transport error is retried; any other failure is final at once.
+    """
+    failures: list[dict[str, Any]] = []
+    for attempt in range(retries + 1):
+        try:
+            return pull(image), failures
+        except Exception as exc:  # noqa: BLE001 - classified below
+            message = f"{exc}"[:500]
+            transport = is_transport_error(message)
+            failures.append({"error": message, "transport": transport})
+            if not transport or attempt == retries:
+                return None, failures
+            sleep(backoff_s[min(attempt, len(backoff_s) - 1)])
+    return None, failures  # pragma: no cover - the loop always returns
+
+
+_HEADER = re.compile(r"^\[\d+/\d+\] (\S+)\s*$")
+
+
+def amend_pull_failures_from_log(records: list[dict[str, Any]], log_text: str) -> list[str]:
+    """Apply the 2026-12-18 amendment to records made before it, from the validator's log.
+
+    A record classified invalid for a pull that failed on a transport error, and
+    whose result line in the log is followed directly by the next task's failed
+    infrastructure check (``stopped before <task>: <problem>``), becomes an
+    infrastructure ``error`` and is re-run on resume. Its earlier classification
+    is kept under ``amended_from``. Returns the amended task IDs.
+    """
+    lines = log_text.splitlines()
+    last_header: dict[str, int] = {}
+    for index, line in enumerate(lines):
+        match = _HEADER.match(line)
+        if match:
+            last_header[match[1]] = index
+    amended = []
+    for record in records:
+        reasons = record.get("reasons") or []
+        if record.get("status") != "invalid" or not reasons:
+            continue
+        if not reasons[0].startswith("image_pull_failed: "):
+            continue
+        error = reasons[0][len("image_pull_failed: ") :]
+        index = last_header.get(record["instance_id"])
+        if not is_transport_error(error) or index is None or index + 2 >= len(lines):
+            continue
+        result, following = lines[index + 1].strip(), lines[index + 2]
+        if not result.startswith("invalid ['image_pull_failed") or not following.startswith(
+            "stopped before "
+        ):
+            continue
+        problem = following.split(": ", 1)[1] if ": " in following else following
+        record["amended_from"] = {
+            "status": record["status"],
+            "reasons": reasons,
+            "evidence": [lines[index], lines[index + 1], following],
+        }
+        record["status"] = "error"
+        record["reasons"] = [
+            f"infrastructure (amendment {_AMENDMENT}, from the log): the pull failed on a "
+            f"transport error, then the next infrastructure check failed: {problem}"[:500]
+        ]
+        amended.append(record["instance_id"])
+    return amended
+
+
 def validate_candidate(
     task: SweTask,
     *,
@@ -142,8 +250,14 @@ def validate_candidate(
     pull: Callable[[str], ImageInfo],
     gold_runs: int = 3,
     clock: Callable[[], float] = time.monotonic,
+    infrastructure_check: Callable[[], Optional[str]] = lambda: None,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> dict[str, Any]:
-    """Grade one task's gold and empty checks under both graders. Does not prune."""
+    """Grade one task's gold and empty checks under both graders. Does not prune.
+
+    ``infrastructure_check`` returns why the infrastructure is down, or ``None``;
+    it is asked after a pull that still fails on a transport error.
+    """
     image = task.public.docker_image
     record: dict[str, Any] = {
         "instance_id": task.instance_id,
@@ -152,10 +266,26 @@ def validate_candidate(
         "image_info": {},
         "runs": [],
     }
-    try:
-        info = pull(image)
-    except Exception as exc:  # noqa: BLE001 - the pre-declared rule 4
-        record.update(status="invalid", reasons=[f"image_pull_failed: {exc}"[:500]])
+    info, failures = pull_with_retries(pull, image, sleep=sleep)
+    if failures:
+        record["pull_failures"] = failures
+    if info is None:
+        last = failures[-1]
+        if last["transport"]:
+            problem = infrastructure_check()
+            record["infrastructure_check_after_pull"] = problem
+            if problem:
+                record.update(
+                    status="error",
+                    reasons=[
+                        f"infrastructure (amendment {_AMENDMENT}): the pull failed on a "
+                        f"transport error ({last['error'][:200]}), then the infrastructure "
+                        f"check failed: {problem}"[:500]
+                    ],
+                )
+                return record
+        # The pre-declared rule 4: the infrastructure was up, so the image failed.
+        record.update(status="invalid", reasons=[f"image_pull_failed: {last['error']}"[:500]])
         return record
     record["image_info"] = {
         "image_id": info.image_id,

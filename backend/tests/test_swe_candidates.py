@@ -13,8 +13,12 @@ import pytest
 from devagent.swe.candidates import (
     EMPTY_CHECK_PATCH,
     EMPTY_CHECK_PATH,
+    PULL_BACKOFF_S,
+    PULL_RETRIES,
+    amend_pull_failures_from_log,
     classify,
     gold_patch_checks,
+    is_transport_error,
     validate_candidate,
 )
 from devagent.swe.patch import changed_paths, is_artifact_path, is_test_path
@@ -175,6 +179,138 @@ def test_an_image_that_cannot_be_pulled_is_invalid_and_nothing_is_graded(tmp_pat
     assert graders.calls == [] and record["runs"] == []
 
 
+SHORT_READ = (
+    "pull failed for img: short read: expected 3280218460 bytes but got 633026090: unexpected EOF"
+)
+
+
+@pytest.mark.parametrize(
+    "message, transport",
+    [
+        (SHORT_READ, True),
+        ("dial tcp: lookup registry-1.docker.io: Temporary failure in name resolution", True),
+        ("read tcp 10.0.0.2:443: connection reset by peer", True),
+        ("net/http: TLS handshake timeout", True),
+        ("manifest unknown: manifest unknown", False),
+        ("pull access denied for x, repository does not exist", False),
+        ("pull failed", False),
+    ],
+)
+def test_transport_errors_are_told_apart_from_image_errors(message, transport):
+    assert is_transport_error(message) is transport
+
+
+def _flaky(failures: list[str]):
+    """A pull that raises each of ``failures`` in turn, then succeeds."""
+    tries = []
+
+    def pull(image):
+        tries.append(image)
+        if len(tries) <= len(failures):
+            raise SandboxError(failures[len(tries) - 1])
+        return _info(image)
+
+    return pull, tries
+
+
+def test_a_transport_failure_is_retried_with_backoff_and_then_succeeds(tmp_path):
+    pull, tries = _flaky([SHORT_READ, SHORT_READ])
+    waits: list[float] = []
+
+    record = validate_candidate(
+        TASK, ours=Graders(tmp_path).ours, official=Graders(tmp_path).official, pull=pull,
+        sleep=waits.append,
+    )  # fmt: skip
+
+    assert len(tries) == 3 and waits == list(PULL_BACKOFF_S[:2])
+    assert record["status"] == "valid" and len(record["pull_failures"]) == 2
+
+
+def test_an_image_error_is_not_retried(tmp_path):
+    pull, tries = _flaky(["manifest unknown"])
+    waits: list[float] = []
+
+    record = validate_candidate(
+        TASK, ours=Graders(tmp_path).ours, official=Graders(tmp_path).official, pull=pull,
+        sleep=waits.append, infrastructure_check=lambda: "would not be asked",
+    )  # fmt: skip
+
+    assert len(tries) == 1 and waits == []
+    assert record["status"] == "invalid" and record["reasons"][0].startswith("image_pull_failed")
+    assert "infrastructure_check_after_pull" not in record
+
+
+def test_a_transport_failure_followed_by_a_failed_infrastructure_check_is_an_error(tmp_path):
+    pull, tries = _flaky([SHORT_READ] * (PULL_RETRIES + 1))
+    graders = Graders(tmp_path)
+
+    record = validate_candidate(
+        TASK, ours=graders.ours, official=graders.official, pull=pull, sleep=lambda s: None,
+        infrastructure_check=lambda: "DNS cannot resolve registry-1.docker.io",
+    )  # fmt: skip
+
+    assert len(tries) == PULL_RETRIES + 1
+    assert record["status"] == "error" and "amendment 2026-12-18" in record["reasons"][0]
+    assert record["infrastructure_check_after_pull"].startswith("DNS")
+    assert graders.calls == []
+
+
+def test_a_transport_failure_while_the_infrastructure_is_up_is_rule_4(tmp_path):
+    pull, _ = _flaky([SHORT_READ] * (PULL_RETRIES + 1))
+
+    record = validate_candidate(
+        TASK, ours=Graders(tmp_path).ours, official=Graders(tmp_path).official, pull=pull,
+        sleep=lambda s: None, infrastructure_check=lambda: None,
+    )  # fmt: skip
+
+    assert record["status"] == "invalid" and record["infrastructure_check_after_pull"] is None
+
+
+LOG = """\
+[19/50] a__b-19
+    valid []
+[20/50] c__d-20
+    invalid ['image_pull_failed: {error}']
+stopped before e__f-21: DNS cannot resolve registry-1.docker.io: [Errno -3] Temporary failure
+evaluation exit 3
+"""
+
+
+def _pull_failed(task_id: str, error: str = SHORT_READ) -> dict:
+    return {"instance_id": task_id, "status": "invalid", "reasons": [f"image_pull_failed: {error}"]}
+
+
+def test_the_amendment_reclassifies_an_earlier_transport_failure_from_the_log():
+    records = [
+        {"instance_id": "a__b-19", "status": "valid", "reasons": []},
+        _pull_failed("c__d-20"),
+    ]
+
+    amended = amend_pull_failures_from_log(records, LOG.format(error=SHORT_READ))
+
+    assert amended == ["c__d-20"]
+    record = records[1]
+    assert record["status"] == "error" and "from the log" in record["reasons"][0]
+    assert record["amended_from"]["status"] == "invalid"
+    assert record["amended_from"]["evidence"][2].startswith("stopped before e__f-21")
+    assert records[0]["status"] == "valid"
+
+
+@pytest.mark.parametrize(
+    "log, error",
+    [
+        (LOG.replace("stopped before e__f-21", "[21/50] e__f-21\n    valid []\nx"), SHORT_READ),
+        (LOG, "manifest unknown"),  # not a transport error
+        ("", SHORT_READ),  # no log evidence
+    ],
+)
+def test_the_amendment_needs_a_transport_error_and_a_failed_check_right_after(log, error):
+    records = [_pull_failed("c__d-20", error)]
+
+    assert amend_pull_failures_from_log(records, log.format(error=error)) == []
+    assert records[0]["status"] == "invalid"
+
+
 def test_a_container_that_will_not_start_is_invalid(tmp_path):
     graders = Graders(tmp_path, raises={("ours", "gold-1"): SandboxError("no start")})
 
@@ -330,6 +466,38 @@ def test_main_keeps_valid_images_resumes_and_retries_only_unclassified_tasks(fak
     assert script.main(argv) == 0
     assert state["validated"] == [ids[-1]]  # only the unclassified task runs again
     assert json.loads(out.read_text())["batch_a"] == ids[1:]
+
+
+def test_a_retried_task_keeps_its_earlier_unclassified_try(fake_run):
+    ids, state, argv, out = fake_run
+    state["statuses"] = {ids[0]: "error"}
+    assert script.main(argv) == 0
+    state["statuses"] = {}
+
+    assert script.main(argv) == 0
+
+    first = json.loads(out.read_text())["pools"]["evaluation"]["tasks"]
+    record = next(r for r in first if r["instance_id"] == ids[0])
+    assert record["status"] == "valid"
+    assert [t["status"] for t in record["earlier_tries"]] == ["error"]
+
+
+def test_amend_from_log_rewrites_the_report_and_validates_nothing(fake_run, tmp_path):
+    ids, state, argv, out = fake_run
+    out.write_text(json.dumps({"pools": {"evaluation": {
+        "order": ids, "tasks": [{
+            **_pull_failed(ids[0]), "image": "img", "image_info": {}, "runs": [],
+            "patch_rule": {"dropped": [], "pytest_config": [], "gold_files": []},
+        }],
+    }}}))  # fmt: skip
+    log = tmp_path / "t3.log"
+    log.write_text(LOG.format(error=SHORT_READ).replace("c__d-20", ids[0]))
+
+    assert script.main([*argv, "--amend-from-log", str(log)]) == 0
+
+    report = json.loads(out.read_text())
+    assert report["pools"]["evaluation"]["tasks"][0]["status"] == "error"
+    assert state["validated"] == []
 
 
 def test_main_stops_before_a_task_when_the_infrastructure_is_down(fake_run, capsys):

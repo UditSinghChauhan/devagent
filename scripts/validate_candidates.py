@@ -35,6 +35,7 @@ sys.path.insert(0, str(ROOT / "backend"))
 
 from devagent.swe.candidates import (  # noqa: E402
     EMPTY_CHECK_PATCH,
+    amend_pull_failures_from_log,
     validate_candidate,
 )
 from devagent.swe.dataset_copy import (  # noqa: E402
@@ -182,7 +183,7 @@ def write(out: Path, report: dict[str, Any]) -> None:
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--pool", choices=("development", "evaluation"), required=True)
     parser.add_argument("--w3-validation", action="store_true")
     parser.add_argument("--pools-file", default=str(POOLS))
@@ -194,7 +195,25 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument(
         "--dataset-dir", help="the pinned dataset copy (default <state_dir>/datasets)"
     )
+    parser.add_argument(
+        "--amend-from-log",
+        metavar="LOG",
+        help="apply the 2026-12-18 pull amendment to earlier records from the validator's "
+        "log, write the report, and exit without validating anything",
+    )
     args = parser.parse_args(argv)
+
+    if args.amend_from_log:
+        out = Path(args.out)
+        report = json.loads(out.read_text(encoding="utf-8"))
+        log_text = Path(args.amend_from_log).read_text(encoding="utf-8")
+        amended = {
+            pool: amend_pull_failures_from_log(section["tasks"], log_text)
+            for pool, section in report["pools"].items()
+        }
+        write(out, report)
+        print(json.dumps({"amended": amended}, indent=2), flush=True)
+        return 0
 
     if args.pool == "evaluation" and not args.w3_validation:
         print("error: the evaluation pool needs --w3-validation (T3 only)", file=sys.stderr)
@@ -251,9 +270,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         print(f"[{number}/{len(order)}] {task_id}", flush=True)
         record = validate_candidate(
             tasks[task_id], ours=grade_ours, official=official, pull=pull_image,
-            gold_runs=args.gold_runs,
+            gold_runs=args.gold_runs, infrastructure_check=infrastructure_down,
         )  # fmt: skip
         record["validated_at"], record["run_prefix"] = _now(), run_prefix
+        if previous is not None:
+            # An unclassified earlier try (an infrastructure error) is kept, not lost.
+            earlier = previous.pop("earlier_tries", [])
+            record["earlier_tries"] = [*earlier, previous]
         section["tasks"] = [r for r in section["tasks"] if r["instance_id"] != task_id]
         section["tasks"].append(record)
         keep = args.pool == "evaluation" and task_id in batches(section["tasks"], order)[0]
