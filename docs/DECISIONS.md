@@ -3212,3 +3212,110 @@ and does not count.
 
 - **≥ 2 of 8 resolved:** proceed to Stage 3 and the freeze.
 - **0–1 of 8 resolved:** stop and report.
+
+## 2026-12-18 — Host suspend: the active-time clock across a VM pause, and detection
+
+**Status:** Accepted (owner, 18 Dec 2026: "If a suspend can count toward the
+30-minute cap, add detection … ends the attempt as infrastructure (re-run,
+never scored), with a test"). The threshold and the scope are proposals
+(Decisions needed).
+**Milestone:** v1 W3 — Stage 2
+
+### What a host suspend does to the clocks (measured, 18 Dec 2026)
+
+The laptop slept on battery from about 12:26 to 14:23 IST. A host sleep pauses
+the WSL2 VM.
+
+- **Monotonic and boot clocks stop.** Windows started the VM (`vmmemWSL`)
+  about 50.8 h before the measurement. The guest's `CLOCK_BOOTTIME` and
+  `CLOCK_MONOTONIC` showed about 17.7 h. A pytest run spanning the 2-hour
+  sleep reported 119 s.
+- **The wall clock is resynced to the host on resume**, so it jumps forward.
+- **The guest monotonic clock also runs slow while awake.** Measured after
+  the resume, against the Windows clock: 173.9 s of guest monotonic time for
+  180.2 s of host time, about 3.5%. Meanwhile the guest's wall clock kept pace
+  (179.4 s, including `wsl` start-up latency). Sampled each minute, wall minus
+  monotonic grew by about 2.2 s a minute.
+
+### Effect on each condition
+
+| Condition | Active-time clock | Does a suspend count toward the 30-minute cap? |
+|---|---|---|
+| B0 | `time.time()` (mini-swe-agent's `wall_time_limit_seconds`) | **Yes**: the resync jump is added |
+| B1 | `time.monotonic()` deltas, minus limiter waits | No |
+| P | `time.monotonic()` deltas per graph step, minus limiter waits | No |
+
+Every condition also loses its open connections across a suspend, and its
+container sees the wall clock jump. That can fail an in-flight model call, or
+a test with a timeout.
+
+### Rule
+
+An attempt during which the wall clock moves more than **120 s** more (or
+less) than the monotonic clock between two consecutive checkpoints is ended as
+`infrastructure`, reason `host_suspend`.
+
+- Like every infrastructure ending, it is recorded `superseded`, re-run from
+  scratch with the cache on, and never scored.
+- It applies to every condition (B0, B1, P).
+- The check runs in the campaign's checkpoint callback
+  (`devagent/swe/suspend.py`, `Campaign.suspend_watch`). The state is saved
+  first, with the reason and the size of the jump; then the attempt unwinds.
+- Each check starts a new interval, so slow drift does not accumulate.
+- At the measured drift, 120 s takes a 55-minute step. That is longer than any
+  step can last under the 30-minute cap; P's gate step is at most about
+  15 minutes. Any suspend longer than about 2 minutes is caught.
+
+A plain gap between steps is not used: on this host the monotonic clock does
+not advance during a suspend, and a wall-clock gap cannot tell a suspend from
+a long step.
+
+Not covered: a suspend during grading, after the attempt's last checkpoint.
+The graders' own timeouts and the grader-disagreement stop still apply there.
+
+### Tests
+
+`backend/tests/test_swe_suspend.py` covers the watch:
+
+- a long step is not a suspend;
+- a frozen monotonic clock with a resynced wall clock is detected;
+- a backward wall-clock step is detected;
+- drift does not accumulate, and the measured drift over a 30-minute step
+  stays under the threshold;
+- the threshold is exclusive.
+
+Campaign tests, with B0, B1 and P run for real against a two-hour wall-clock
+jump injected between the first and second checkpoints:
+
+- the attempt ends `infrastructure`/`host_suspend` after 2 calls;
+- it is superseded and ungraded;
+- the re-run takes its first two calls from the cache, is submitted, and
+  replays identically;
+- a 100 s jump does not end an attempt.
+
+### The P probe
+
+No probe attempt was affected.
+
+- The probe ran from 08:58 to 09:39 UTC, after the resume at 08:53 UTC.
+- Kernel-Power logged no sleep or standby event in that window, only two
+  power-source changes, at 09:34 and 09:35 UTC.
+- Wall minus `CLOCK_BOOTTIME`, sampled each minute from 09:19 UTC, grew at
+  the steady drift rate (about 2.1 s a minute) with no jump.
+- No attempt hit the time cap. The active time per completed attempt was
+  105–347 s.
+
+### Decisions needed
+
+1. **Threshold:** 120 s, as above.
+2. **Scope:** all conditions, as implemented, or B0 only. A suspend does not
+   reach B1's or P's clock, but it still breaks their connections and
+   containers.
+3. **The slow guest clock.** B1's and P's active time currently runs about
+   3.5% under real time; B0's does not, because it uses the wall clock. That
+   is a parity gap between the conditions' 30-minute caps. Recommendation,
+   before the freeze: measure every condition's active time on wall-clock
+   deltas, minus limiter waits. The suspend rule removes the only case where
+   wall-clock deltas mislead. Replay is unaffected, because timings are
+   normalised. The alternative is to keep monotonic time and record the
+   measured rate with each campaign.

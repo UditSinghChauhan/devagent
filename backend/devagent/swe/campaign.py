@@ -27,6 +27,8 @@ Rules (DECISIONS, 2026-12-12, "Campaign quota rules"):
 - an ``infrastructure`` ending is recorded with ``superseded: true`` and
   re-run from scratch with the cache on (the re-run's record names it in
   ``supersedes``); after ``server_quota`` the campaign stops until the reset;
+- a host suspend between two checkpoints (:mod:`devagent.swe.suspend`) ends
+  the attempt as ``infrastructure`` (``host_suspend``), so it is re-run too;
 - an ``error`` ending, a grader disagreement or a grading failure stops the
   campaign for review;
 - a container that does not start or stop (``SandboxError``) stops the
@@ -61,6 +63,7 @@ from devagent.swe.metrics import outcome_class
 from devagent.swe.patch import changed_paths
 from devagent.swe.pipeline import PState, RoleBudgets, run_p
 from devagent.swe.sandbox import ExecResult, SandboxError
+from devagent.swe.suspend import HOST_SUSPEND, HostSuspended, SuspendWatch
 from devagent.swe.tasks import SweTask
 from devagent.utils.hashing import content_hash
 
@@ -625,6 +628,8 @@ class Campaign:
     #: Returns why the infrastructure cannot run now (DNS, Docker), or ``None``.
     #: Checked before each task's pull and before each attempt; costs no call.
     preflight: Callable[[], Optional[str]] = lambda: None
+    #: Makes each attempt's host-suspend watch (injected so tests can move the clocks).
+    suspend_watch: Callable[[], SuspendWatch] = SuspendWatch
 
     def _check_preflight(self) -> None:
         problem = self.preflight()
@@ -762,8 +767,19 @@ class Campaign:
             # A run killed before its first checkpoint starts again from scratch.
             log.path.unlink(missing_ok=True)
         state_path = self._state_path(task.instance_id, condition)
+        watch = self.suspend_watch()
 
         def checkpoint(current: State) -> None:
+            # A host suspend since the last checkpoint ends the attempt as
+            # infrastructure (re-run, never scored); the state is saved first.
+            jump = watch.jump()
+            if jump is not None:
+                current.status = "infrastructure"
+                current.infrastructure_reason = HOST_SUSPEND
+                current.error = (
+                    f"host suspend: the wall clock moved {jump:+.0f} s against the monotonic "
+                    "clock since the last checkpoint"
+                )
             _write_atomic(
                 state_path,
                 json.dumps(
@@ -777,6 +793,8 @@ class Campaign:
                 ),
             )
             log.checkpoint()
+            if jump is not None:
+                raise HostSuspended(current, jump)
 
         extra: dict[str, Any] = {}
         if condition == "P":
@@ -797,6 +815,8 @@ class Campaign:
                     checkpoint=checkpoint,
                     **extra,
                 )
+        except HostSuspended as suspended:
+            return suspended.state
         except SandboxError as error:
             # Docker could not start or stop a container. The checkpoint (if
             # any turn finished) is kept: the next run resumes the attempt.

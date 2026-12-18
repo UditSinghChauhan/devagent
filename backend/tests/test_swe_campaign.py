@@ -441,6 +441,73 @@ def test_an_infrastructure_ending_is_kept_superseded_and_rerun_from_the_cache(wo
     assert normalise(replay(world, records[1])) == normalise(records[1])
 
 
+class SuspendingClock:
+    """A wall clock that jumps ``jump_s`` ahead of the monotonic clock at its ``at``-th reading.
+
+    :class:`SuspendWatch` reads it once when built and once per checkpoint, so
+    ``at=3`` puts a host suspend between an attempt's first and second
+    checkpoints. The jump stays (as after a real resume); later attempts see
+    no new jump.
+    """
+
+    def __init__(self, at: int, jump_s: float = 7200.0):
+        import time
+
+        self.monotonic = time.monotonic
+        self.at, self.jump_s, self.reads = at, jump_s, 0
+
+    def wall(self) -> float:
+        self.reads += 1
+        return self.monotonic() + (self.jump_s if self.reads >= self.at else 0.0)
+
+    def watch(self):
+        from devagent.swe.suspend import SuspendWatch
+
+        return SuspendWatch(wall=self.wall, monotonic=self.monotonic)
+
+
+@BOTH
+def test_a_host_suspend_ends_the_attempt_as_infrastructure_and_it_is_rerun(world, first):
+    seed = seed_with_first(world.task.instance_id, first)
+    clock = SuspendingClock(at=3)
+
+    world.campaign(
+        ScriptedModel(**script_for(first, steps_of(first))),
+        seed=seed,
+        conditions=[first],
+        suspend_watch=clock.watch,
+    ).run()
+
+    records = world.records()
+    assert [r["status"] for r in records] == ["infrastructure", "submitted"]
+    suspended, rerun = records
+    assert suspended["infrastructure_reason"] == "host_suspend"
+    assert suspended["superseded"] is True and suspended["outcome"] is None
+    assert suspended["grading"] is None
+    assert "+7200 s" in suspended["error"]
+    # It stopped at the second checkpoint: two calls, then the re-run from the cache.
+    assert suspended["usage"]["calls"] == 2
+    assert rerun["supersedes"] == suspended["attempt_id"]
+    assert [c["cached"] for c in rerun["calls"]] == [True, True, False]
+    assert condition_summary(records)["attempts"] == 1
+    assert normalise(replay(world, rerun)) == normalise(rerun)
+
+
+@BOTH
+def test_clock_drift_under_the_threshold_does_not_end_an_attempt(world, first):
+    seed = seed_with_first(world.task.instance_id, first)
+    clock = SuspendingClock(at=3, jump_s=100.0)  # under SUSPEND_JUMP_S
+
+    world.campaign(
+        ScriptedModel(**script_for(first, steps_of(first))),
+        seed=seed,
+        conditions=[first],
+        suspend_watch=clock.watch,
+    ).run()
+
+    assert [r["status"] for r in world.records()] == ["submitted"]
+
+
 @BOTH
 def test_a_server_quota_ending_stops_the_campaign(world, first):
     seed = seed_with_first(world.task.instance_id, first)

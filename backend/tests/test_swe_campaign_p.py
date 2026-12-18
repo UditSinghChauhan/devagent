@@ -11,6 +11,7 @@ from swe_local import make_repo
 from test_swe_campaign import (  # noqa: F401 - fixtures
     Killed,
     Offline,
+    SuspendingClock,
     World,
     base_task,
     respond,
@@ -122,6 +123,20 @@ def test_p_pre_is_graded_separately_when_the_debugger_changed_the_patch(pworld):
     assert "official" in record["grading"]["pre"]
     assert any(label.endswith("__pre") for label in pworld.official.calls)
     assert normalise(replay(pworld, record)) == normalise(record)
+
+
+def test_a_host_suspend_ends_a_p_attempt_as_infrastructure_and_it_is_rerun(pworld):
+    clock = SuspendingClock(at=3)  # between the first and second checkpoints
+    pworld.campaign(PModel(P_STEPS), conditions=["P"], suspend_watch=clock.watch).run()
+
+    suspended, rerun = pworld.records()
+    assert suspended["status"] == "infrastructure"
+    assert suspended["infrastructure_reason"] == "host_suspend"
+    assert suspended["superseded"] is True and suspended["grading"] is None
+    assert suspended["usage"]["calls"] == 2
+    assert rerun["status"] == "submitted" and rerun["supersedes"] == suspended["attempt_id"]
+    assert [c["cached"] for c in rerun["calls"][:3]] == [True, True, False]
+    assert normalise(replay(pworld, rerun)) == normalise(rerun)
 
 
 def test_a_killed_p_attempt_resumes_from_its_checkpoint_and_replays(pworld):
