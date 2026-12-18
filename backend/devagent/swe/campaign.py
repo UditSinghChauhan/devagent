@@ -59,6 +59,7 @@ from devagent.swe.harness_metrics import harness_metrics
 from devagent.swe.manifest import draw_order, pools_from_manifest
 from devagent.swe.metrics import outcome_class
 from devagent.swe.patch import changed_paths
+from devagent.swe.pipeline import PState, RoleBudgets, run_p
 from devagent.swe.sandbox import ExecResult, SandboxError
 from devagent.swe.tasks import SweTask
 from devagent.utils.hashing import content_hash
@@ -87,7 +88,9 @@ __all__ = [
 ]
 
 RECORD_SCHEMA = "devagent.swe.run_record/v1"
+#: The default conditions of a campaign (W2's). P runs when named.
 CONDITIONS = ("B0", "B1")
+KNOWN_CONDITIONS = ("B0", "B1", "P")
 #: A turn whose provider latency is above this is a reliability event.
 SLOW_TURN_MS = 60_000
 #: Infrastructure re-runs of one (task, condition) before the campaign stops.
@@ -95,8 +98,8 @@ MAX_RERUNS = 2
 
 State = Any  # AttemptState | B0State
 Runner = Callable[..., State]
-RUNNERS: dict[str, Runner] = {"B0": run_b0, "B1": run_b1}
-STATE_TYPES: dict[str, type] = {"B0": B0State, "B1": AttemptState}
+RUNNERS: dict[str, Runner] = {"B0": run_b0, "B1": run_b1, "P": run_p}
+STATE_TYPES: dict[str, type] = {"B0": B0State, "B1": AttemptState, "P": PState}
 
 
 def _now() -> str:
@@ -391,7 +394,7 @@ def tools_version_of(condition: str, state: State) -> str:
 
 
 def _prompt_fingerprints(condition: str, state: State) -> dict[str, Any]:
-    if condition == "B1":
+    if condition in ("B1", "P"):
         return {"task": state.prompt, "replies": state.no_tool_prompt}
     return {
         "mini_swe_agent_version": state.mini_swe_agent_version,
@@ -402,6 +405,11 @@ def _prompt_fingerprints(condition: str, state: State) -> dict[str, Any]:
 def _tool_log(condition: str, state: State) -> list[dict[str, Any]]:
     if condition == "B1":
         return [t.model_dump(mode="json") for t in state.tools]
+    if condition == "P":
+        return [
+            {**t.model_dump(mode="json"), "call_index": i, "role": state.call_roles[i]}
+            for t, i in zip(state.tools, state.tool_call_index)
+        ]
     log = []
     for message in state.messages:
         if message.get("role") != "assistant":
@@ -440,7 +448,7 @@ def build_record(
     """The T7 run record of one finished (or abandoned) attempt."""
     calls = state.calls
     patch = state.patch
-    return {
+    record = {
         "schema": RECORD_SCHEMA,
         "campaign_id": context["campaign_id"],
         "attempt_id": attempt,
@@ -494,6 +502,45 @@ def build_record(
         "dataset": context.get("dataset"),
         "started_at": started_at,
         "finished_at": _now(),
+    }
+    if condition == "P":
+        # Only P records carry it, so B0 and B1 records (and W2's replays) are unchanged.
+        record["pipeline"] = _pipeline_record(state)
+    return record
+
+
+def _pipeline_record(state: PState) -> dict[str, Any]:
+    pre = state.pre_patch
+    return {
+        "budgets": state.budgets.model_dump(),
+        "role_usage": state.role_usage(),
+        "call_roles": list(state.call_roles),
+        "roles": [
+            {
+                "role": r.role,
+                "round": r.round,
+                "budget": r.budget,
+                "calls": r.calls,
+                "status": r.status,
+                "no_tool_turns": r.no_tool_turns,
+                "reverted": r.reverted,
+            }
+            for r in state.finished_roles
+        ],  # fmt: skip
+        "spans": state.spans.model_dump(mode="json") if state.spans is not None else None,
+        "repro": (
+            state.repro.model_dump(mode="json", exclude={"base_output"})
+            if state.repro is not None
+            else None
+        ),
+        "gate_runs": [g.model_dump(mode="json") for g in state.gate_runs],
+        "debug_rounds": state.debug_rounds,
+        "pre_patch": {
+            "text": pre,
+            "sha256": content_hash(pre) if pre is not None else None,
+            "info": state.pre_patch_info,
+        },
+        "doc_summary": state.doc_summary,
     }
 
 
@@ -731,6 +778,13 @@ class Campaign:
             )
             log.checkpoint()
 
+        extra: dict[str, Any] = {}
+        if condition == "P":
+            # LangGraph's SQLite checkpointer: one database and thread per attempt.
+            extra = {
+                "checkpoint_db": self.work_dir / "pipeline" / f"{attempt}.sqlite",
+                "thread_id": attempt,
+            }
         try:
             with self.sandbox_factory(task.public.docker_image) as box:
                 result: State = self.runners[condition](
@@ -741,6 +795,7 @@ class Campaign:
                     state=state,
                     caps=self.caps,
                     checkpoint=checkpoint,
+                    **extra,
                 )
         except SandboxError as error:
             # Docker could not start or stop a container. The checkpoint (if
@@ -776,6 +831,16 @@ class Campaign:
             grading["harness_metrics"] = harness_metrics(
                 condition, state, changed_paths(task.evaluation.patch)
             )
+            if condition == "P" and state.pre_patch is not None:
+                # P-pre: the Code Generator's first patch declared done, graded on its own.
+                if state.pre_patch == (state.patch or ""):
+                    grading["pre"] = {"same_as_final": True}
+                else:
+                    pre = grade_attempt(
+                        task, state.pre_patch, f"{attempt}__pre", ours=self.ours,
+                        official=self.official,
+                    )  # fmt: skip
+                    grading["pre"] = {"same_as_final": False, **pre}
             return grading
         except GradingDisagreement as error:
             record = build_record(state, grading=error.grading, **record_args)
@@ -830,6 +895,8 @@ def replay_record(
     if condition != "B0":
         # The tools the attempt ran with: a record from before W3 T4 used v1.
         extra["tools_version"] = original.get("tools_version", "v1")
+    if condition == "P":
+        extra["budgets"] = RoleBudgets(**original["pipeline"]["budgets"])
     state = run(
         task.public,
         gateway=gateway,

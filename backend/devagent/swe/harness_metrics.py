@@ -70,6 +70,7 @@ _TOOL_CATEGORY = {
     "submit": "submit",
     "abstain": "submit",
     "handoff": "submit",
+    "done": "submit",
 }
 
 Runner = Callable[[str], Any]
@@ -199,6 +200,15 @@ def attempt_actions(
                 ]
             )
         return per_call
+    if "tool_call_index" in state:
+        # P: a role's handoff ends its step with calls of the same turn unrun, and
+        # later roles go on, so each tool record names the call that ran it.
+        by_call: list[list[dict[str, Any]]] = [[] for _ in state.get("calls", [])]
+        for record, index in zip(state.get("tools", []), state["tool_call_index"]):
+            by_call[index].append(
+                _tool_action(record["tool"], record.get("arguments") or {}, runner, view_max)
+            )
+        return by_call
     tools = iter(state.get("tools", []))
     per_call = []
     for call in state.get("calls", []):

@@ -52,6 +52,7 @@ from devagent.swe.baseline_b0 import (  # noqa: E402
 )
 from devagent.swe.campaign import (  # noqa: E402
     CONDITIONS,
+    KNOWN_CONDITIONS,
     RECORD_SCHEMA,
     CacheOnlyProvider,
     Campaign,
@@ -75,6 +76,8 @@ from devagent.swe.dataset_copy import (  # noqa: E402
 )
 from devagent.swe.grading import OfficialGrader, grade_ours  # noqa: E402
 from devagent.swe.patch import PATCH_RULE_VERSION  # noqa: E402
+from devagent.swe.pipeline import P_GRAPH_VERSION, RoleBudgets  # noqa: E402
+from devagent.swe.pipeline.prompts import role_prompt_fingerprints  # noqa: E402
 from devagent.swe.preflight import first_problem  # noqa: E402
 from devagent.swe.prompting import SWE_B1_SYSTEM_V2, SWE_TASK_V2  # noqa: E402
 from devagent.swe.sandbox import DockerSandbox, pull_image, remove_image  # noqa: E402
@@ -186,8 +189,8 @@ def load_tasks(ids: Sequence[str], copy: DatasetCopy) -> dict[str, Any]:
     return tasks
 
 
-def prompts() -> dict[str, Any]:
-    return {
+def prompts(conditions: Sequence[str] = ()) -> dict[str, Any]:
+    out: dict[str, Any] = {
         "B1": {
             SWE_B1_SYSTEM_V2.key: SWE_B1_SYSTEM_V2.fingerprint,
             SWE_TASK_V2.key: SWE_TASK_V2.fingerprint,
@@ -197,6 +200,14 @@ def prompts() -> dict[str, Any]:
             "config": config_fingerprint(b0_config()),
         },
     }
+    if "P" in conditions:
+        # Only campaigns that run P carry it, so earlier campaign headers still match.
+        out["P"] = {
+            "roles": {r: v["fingerprint"] for r, v in role_prompt_fingerprints().items()},
+            "graph_version": P_GRAPH_VERSION,
+            "budgets": RoleBudgets().model_dump(),
+        }
+    return out
 
 
 def select(args: argparse.Namespace) -> tuple[list[str], list[str]]:
@@ -322,7 +333,7 @@ def run(args: argparse.Namespace, settings, ids: list[str], held: list[str]) -> 
         "tasks": ids,
         "held_back": held,
         "caps": caps.model_dump(),
-        "prompts": prompts(),
+        "prompts": prompts(args.conditions),
         "interface_shown": False,
         "patch_rule": PATCH_RULE_VERSION,
         "dataset": copy.describe(),
@@ -434,7 +445,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     chosen.add_argument("--select", choices=("w2-dev", PROBE_SELECTION))
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--model", default=DEV_MODEL)
-    parser.add_argument("--conditions", nargs="+", choices=CONDITIONS, default=list(CONDITIONS))
+    parser.add_argument(
+        "--conditions", nargs="+", choices=KNOWN_CONDITIONS, default=list(CONDITIONS)
+    )
     parser.add_argument("--pools-file", default=str(POOLS))
     parser.add_argument("--validation-file", default=str(VALIDATION))
     parser.add_argument("--manifest", help="--mode eval: the frozen manifest")

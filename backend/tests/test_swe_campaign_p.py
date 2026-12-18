@@ -1,0 +1,140 @@
+"""P in the campaign runner: records, P-pre grading, replay, kill and resume (offline)."""
+
+from __future__ import annotations
+
+import shutil
+import sys
+from functools import partial
+
+import pytest
+from swe_local import make_repo
+from test_swe_campaign import (  # noqa: F401 - fixtures
+    Killed,
+    Offline,
+    World,
+    base_task,
+    respond,
+)
+
+from devagent.schemas import LLMRequest, LLMResponse
+from devagent.swe.campaign import ExecLog, normalise, replay_record
+from devagent.swe.pipeline import run_p
+from devagent.swe.tasks import SweTask
+
+PYTEST = f"{sys.executable} -m pytest"
+P_FILES = {
+    "conftest.py": "",
+    "pkg/__init__.py": "",
+    "pkg/mod.py": "def f():\n    return 1\n",
+    "tests/test_mod.py": "from pkg.mod import f\n\n\ndef test_callable():\n    assert callable(f)\n",
+}
+REPRO = "from pkg.mod import f\n\n\ndef test_two():\n    assert f() == 2\n"
+P_STEPS = [
+    [("localise", {})],
+    [("handoff", {"spans": "pkg/mod.py:1-2", "summary": "f must return 2"})],
+    [("create", {"path": "tests/test_repro.py", "content": REPRO})],
+    [("handoff", {"path": "tests/test_repro.py"})],
+    [("edit", {"path": "pkg/mod.py", "old": "return 1", "new": "return 2"})],
+    [("done", {})],
+    [],  # the Documentation Writer: text only
+]
+
+
+class PModel:
+    name = "gemini"
+
+    def __init__(self, steps):
+        self.steps = list(steps)
+        self.requests: list[LLMRequest] = []
+
+    def capabilities(self, model_name):
+        from devagent.llm import ProviderCapabilities
+
+        return ProviderCapabilities()
+
+    def complete(self, request: LLMRequest) -> LLMResponse:
+        self.requests.append(request)
+        step = self.steps.pop(0)
+        if isinstance(step, BaseException):
+            raise step
+        return respond(request, step)
+
+
+@pytest.fixture
+def pworld(tmp_path, make_settings, base_task):  # noqa: F811
+    world = World(tmp_path, make_settings, base_task)
+    shutil.rmtree(world.template)
+    commit = make_repo(world.template, P_FILES)
+    world.task = SweTask(
+        base_task.public.model_copy(update={"base_commit": commit}),
+        base_task.evaluation,
+        base_task.split,
+    )
+    world.runners = {"P": partial(run_p, root=str(world.root), pytest=PYTEST)}
+    return world
+
+
+def replay(world, original):
+    entries = ExecLog(world.tmp / "work" / "exec" / f"{original['attempt_id']}.jsonl").entries()
+    return replay_record(
+        original, task=world.task, gateway=world.gateway(Offline()), exec_entries=entries,
+        runners=world.runners,
+    )  # fmt: skip
+
+
+def test_a_p_attempt_is_recorded_graded_with_p_pre_and_replays(pworld):
+    pworld.campaign(PModel(P_STEPS), conditions=["P"]).run()
+
+    (record,) = pworld.records()
+    assert record["condition"] == "P" and record["status"] == "submitted"
+    assert record["usage"]["calls"] == 7 and record["tools_version"] == "v2"
+    pipeline = record["pipeline"]
+    assert pipeline["call_roles"] == [
+        "explainer", "explainer", "testgen", "testgen", "codegen", "codegen", "docwriter",
+    ]  # fmt: skip
+    assert pipeline["role_usage"]["codegen"]["calls"] == 2
+    assert pipeline["budgets"]["codegen"] == 18
+    assert pipeline["gate_runs"][0]["passed"] is True
+    assert pipeline["pre_patch"]["info"]["declared"] is True
+    assert record["grading"]["pre"] == {"same_as_final": True}
+    assert [t["role"] for t in record["tool_calls"]][:2] == ["explainer", "explainer"]
+    assert record["tool_calls"][4]["call_index"] == 4
+    assert record["prompts"]["task"]["roles"]["codegen"]["fingerprint"]
+    metrics = record["grading"]["harness_metrics"]
+    assert metrics["calls"] == 7 and metrics["edit_calls"] == 2
+    # LangGraph's SQLite checkpointer kept the attempt's steps.
+    assert (pworld.tmp / "work" / "pipeline" / f"{record['attempt_id']}.sqlite").exists()
+    assert normalise(replay(pworld, record)) == normalise(record)
+
+
+def test_p_pre_is_graded_separately_when_the_debugger_changed_the_patch(pworld):
+    steps = list(P_STEPS)
+    steps[4] = [("edit", {"path": "pkg/mod.py", "old": "return 1", "new": "return 3"})]
+    steps[6:6] = [
+        [("edit", {"path": "pkg/mod.py", "old": "return 3", "new": "return 2"})],
+        [("done", {})],
+    ]
+    pworld.campaign(PModel(steps), conditions=["P"]).run()
+
+    (record,) = pworld.records()
+    assert record["status"] == "submitted"
+    assert record["grading"]["pre"]["same_as_final"] is False
+    assert "official" in record["grading"]["pre"]
+    assert any(label.endswith("__pre") for label in pworld.official.calls)
+    assert normalise(replay(pworld, record)) == normalise(record)
+
+
+def test_a_killed_p_attempt_resumes_from_its_checkpoint_and_replays(pworld):
+    pworld.kill_on = "return 2"  # dies right after the Code Generator's edit ran
+    with pytest.raises(Killed):
+        pworld.campaign(PModel(P_STEPS), conditions=["P"]).run()
+    assert pworld.records() == []
+
+    # The lost turn's call comes from the cache; the rest is new.
+    pworld.campaign(PModel(P_STEPS[5:]), conditions=["P"]).run()
+
+    (record,) = pworld.records()
+    assert record["status"] == "submitted" and record["resumes"] == 1
+    assert record["calls"][4]["cached"] is True
+    assert "+    return 2" in record["patch"]["text"]
+    assert normalise(replay(pworld, record)) == normalise(record)

@@ -2941,3 +2941,177 @@ the ranking and for every file's symbol spans.
 
 The result is reported as measured. The parameters are not tuned on it; a
 change would be a new version with its own entry.
+
+### Result (measured 2026-12-18; `experiments/w3/localisation_recall.{json,md}`)
+
+13 validated development tasks (10 from W1, 3 from T3), 0 model calls.
+
+| Measure | @5 | @10 |
+|---|---|---|
+| File recall (mean over tasks) | 0.513 (n = 13) | 0.667 (n = 13) |
+| Symbol recall (mean over tasks) | 0.246 (n = 12) | 0.315 (n = 12) |
+| Tasks with a gold file ranked | 9 / 13 | 10 / 13 |
+| Tasks with a gold-touched symbol ranked | 6 / 12 | 6 / 12 |
+
+One task's gold lines are all at module level, so it has no gold symbols
+(n = 12). The tool finds the right file more often than the right function.
+That supports handing over spans *and* letting the Explainer read on with
+`view_symbol` and `search`, rather than handing over the top spans
+unread.
+
+## 2026-12-18 — P: the role pipeline (W3 T5)
+
+**Status:** Accepted for the P probe. The items under "Decisions needed" are
+proposals awaiting the owner.
+**Milestone:** v1 W3 — T5
+
+### Decision
+
+`devagent/swe/pipeline/`, graph version `p-v1`: a LangGraph `StateGraph`.
+
+- **Roles, in order:** Code Explainer → Test Generator → Code Generator →
+  Verify (harness) → Debugger (at most 3 rounds, each followed by Verify) →
+  Documentation Writer (one call, only after the gate passes).
+- **Tools** (tools v2, the same implementations as B1):
+
+  | Role | B1's tools | Its own tools |
+  |---|---|---|
+  | Code Explainer | view, view_symbol, search, run | `localise`, `handoff(spans, summary)` |
+  | Test Generator | the same, plus edit and create (test files only) | `handoff(path)` |
+  | Code Generator | view, view_symbol, search, run, edit, create | `done`, `abstain` |
+  | Debugger | the same as the Code Generator | `done` |
+  | Documentation Writer | none | none (text only; recorded, not graded) |
+
+- **Typed handoffs** (Pydantic models in `pipeline/state.py`), checked by the
+  harness. A refused handoff is a tool error the role sees, and it goes on.
+  - **Spans.** The Explainer gives `path:start-end` lines (at most 8). The
+    harness fills in each span's current code from the repository (at most
+    100 lines per span, 400 in all). Later roles receive the code, not file
+    names.
+  - **Reproduction test.** It must be a test file (excluded from the
+    patch), new or changed, and fail on the current code. pytest exit 1
+    counts; exit 2 (collection error, e.g. an import of a symbol the fix will
+    add) counts unless the test itself is broken (a syntax error, or a file
+    or usage error).
+- **Context isolation.** Each role, and each Debugger round, starts a fresh
+  conversation with only the task prompt and the rendered handoffs. The
+  Debugger gets the spans, the reproduction test, the change so far and the
+  gate's result.
+- **Role discipline.** Source edits made before the Code Generator (through
+  `run`) are reverted by the harness when the Explainer or the Test Generator
+  hands over, and recorded (`reverted`).
+- **Out of calls.**
+  - The Explainer: the harness hands over the localisation tool's top 5
+    spans, marked `forced`.
+  - The Test Generator: no reproduction test (see the gate).
+  - The Code Generator: its current diff is checked (P-pre with
+    `declared: false`).
+  - A Debugger round: Verify runs.
+- **Outcomes.**
+  - Gate passed: the Documentation Writer, then `submitted` with the gated
+    patch.
+  - Gate failed after the last Debugger round: `abstained`, with no patch.
+  - **P-pre** is the Code Generator's first patch declared done. It is
+    recorded and graded separately (`grading.pre`); when it equals the
+    final patch it is not graded twice.
+- **Parity with B1:**
+  - the same model, no temperature, the same sandbox and patch rule (w2-v3);
+  - the same caps, across all roles: 60 calls, 1,800 s of active time
+    (harness steps included), and the token ceiling;
+  - the same quota, infrastructure and error rules, graders and no-tool
+    replies.
+- **Prompts.** Each tool-using role's prompt is B1's task prompt, with these
+  changes only:
+  - the Overview names the role's step of B1's own Recommended Workflow;
+  - "Submission" is replaced by the role's handoff mechanics (the Code
+    Generator and Debugger keep B1's submission rules verbatim).
+
+  Every other section is sliced verbatim from B1's prompt at import (tested).
+  Each role prompt is fingerprinted, and the record carries the
+  fingerprints. Prompts do not state role budgets, as B1 is not told its cap.
+
+### Per-role call budgets (inside the 60-call cap)
+
+| Role | Owner's starting point | Proposed (in use) |
+|---|---|---|
+| Code Explainer | 12 | **10** |
+| Test Generator | 12 | **10** |
+| Code Generator | 15 | **18** |
+| Debugger | 3 × 5 | **3 × 6** |
+| Documentation Writer | 1 | **1** |
+| Total | 55 | **57** (3 left unassigned; the 60-call cap still applies) |
+
+The budget analysis is in `experiments/w3/budget_analysis.md`:
+- the first view of a gold file came early: medians of 1–5 calls across
+  conditions;
+- the long phase was after it: median calls before the first gold-file edit
+  were 30–45, with 9–13 repeated views per attempt.
+
+So locating code is cheap, and the cost is in re-reading it before editing.
+With the localisation tool and spans handed over as code, the Explainer and
+the Test Generator need less, and the calls move to the Code Generator, which
+starts with the code in its context. A Debugger round starts fresh (it
+re-orients, edits, re-runs the test), so it gets 6 rather than 5. Unused
+calls do not roll over to the next role.
+
+### The gate and "related tests" (proposed)
+
+The gate passes when the reproduction test passes on the changed tree and no
+related existing test regresses.
+
+- **Related tests.** For each non-test Python file the source patch changes:
+  - tracked test files named `test_<stem>.py` or `<stem>_test.py` (for
+    `__init__.py`, the package name);
+  - then test files that import the module (`import a.b.c`,
+    `from a.b.c import …`, `from a.b import c`; a leading `src/` or `lib/`
+    is dropped).
+
+  Name matches come first, each group sorted; at most 8 files, in one pytest
+  run of at most 300 s.
+- **Regression:** a related test that passed on the base commit does not
+  pass on the changed tree. Base outcomes come from the same command after
+  reverse-applying the source patch, which is re-applied at once; they are
+  cached per test file for the attempt.
+- **Against gaming:** before each gate run, the reproduction test is restored
+  to the content handed over, and changed related tests are restored to the
+  base commit.
+- **Stale bytecode.** Python trusts a `.pyc` whose source mtime (in seconds)
+  and size match. So a same-size edit, or a reverse-applied patch, within the
+  second after an earlier run would be tested as the old code; the offline
+  tests hit exactly this. Each gate run first deletes the bytecode of the
+  changed files and of every file git reports as changed.
+- **Without a reproduction test** (the Test Generator ran out of calls), the
+  gate is the regression check on a non-empty source patch, and its result
+  says so.
+
+### Checkpointing and resume (proposed)
+
+Every graph node is one step: one model call of the current role with its
+tools, or Verify. So LangGraph's SQLite checkpointer
+(`langgraph-checkpoint-sqlite`, one database and thread per attempt under
+`work/pipeline/`) saves the state after every call. That is the same
+granularity, and the same `PState`, as the campaign's JSON checkpoint, which
+the campaign still writes after every step. The campaign resumes P from the
+JSON checkpoint, exactly as it resumes B1, so one resume path serves every
+condition. `load_checkpoint` reads the same state from SQLite, and the
+kill-and-resume test resumes from both stores to the uninterrupted result.
+Replay is B1's: the cache plus the exec log. A replayed P record is
+identical (tested).
+
+### Records and metrics
+
+A P record adds a `pipeline` block: budgets, per-role calls and tokens, the
+role sequence, the spans, the reproduction test, every gate run, the
+Debugger rounds, P-pre and the summary. Its `tool_calls` name each tool's
+role and call. Records of B0 and B1 are unchanged; the W2 and probe records
+still replay identically.
+
+### Decisions needed
+
+1. The related-tests definition and the regression rule above.
+2. The gate without a reproduction test: check related tests only (as
+   implemented), or treat it as a failed gate?
+3. Resume from the campaign's JSON checkpoint, with SQLite as LangGraph's own
+   store (as implemented), versus SQLite as the only resume source.
+4. The per-role budgets (10 / 10 / 18 / 3 × 6 / 1) versus the starting point
+   (12 / 12 / 15 / 3 × 5 / 1).

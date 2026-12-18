@@ -1,0 +1,215 @@
+"""P's state: the attempt, its roles, and the typed handoffs between them.
+
+One :class:`PState` per attempt, as :class:`~devagent.swe.baseline.AttemptState`
+is for B1: it is the checkpoint, the LangGraph state and the run record's
+source. ``calls`` and ``tools`` are global and ordered, as B1's are, so caps
+and metrics read the same fields; ``call_roles`` and ``tool_call_index`` say
+which role made each call and which call ran each tool.
+
+Context isolation: each role's conversation lives in its own :class:`RoleRun`
+and is never sent to another role. A role sees only the task prompt and the
+typed handoffs (:class:`SpanHandoff`, :class:`ReproTest`, :class:`GateResult`),
+rendered by the harness.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Literal, Optional
+
+from pydantic import BaseModel, Field, model_validator
+
+from devagent.schemas import ConversationTurn
+from devagent.swe.baseline import TEMPERATURE_SETTING, Caps, ModelCall, ProviderEvent
+from devagent.swe.patch import PATCH_RULE_VERSION
+from devagent.swe.tools import TOOLS_VERSION, ToolCallRecord
+
+__all__ = [
+    "P_CONDITION",
+    "ROLES",
+    "GateResult",
+    "PState",
+    "ReproTest",
+    "RoleBudgets",
+    "RoleRun",
+    "SpanHandoff",
+    "Stage",
+]
+
+P_CONDITION = "P"
+ROLES = ("explainer", "testgen", "codegen", "debugger", "docwriter")
+
+Stage = Literal["explainer", "testgen", "codegen", "verify", "debugger", "docwriter", "done"]
+Status = Literal[
+    "running", "submitted", "abstained", "budget_exhausted", "quota_paused", "infrastructure",
+    "error",
+]  # fmt: skip
+
+
+class RoleBudgets(BaseModel):
+    """Model calls per role, inside the attempt's call cap (DECISIONS, 2026-12-18)."""
+
+    explainer: int = 10
+    testgen: int = 10
+    codegen: int = 18
+    debugger_rounds: int = 3
+    debugger: int = 6
+    docwriter: int = 1
+
+    @property
+    def total(self) -> int:
+        return (
+            self.explainer + self.testgen + self.codegen
+            + self.debugger_rounds * self.debugger + self.docwriter
+        )  # fmt: skip
+
+    def of(self, role: str) -> int:
+        return int(getattr(self, role))
+
+
+class HandoffSpanItem(BaseModel):
+    path: str
+    start: int
+    end: int
+    #: Numbered lines, filled by the harness from the repository.
+    code: str = ""
+
+
+class SpanHandoff(BaseModel):
+    """Code Explainer → every later role: code spans, not file names."""
+
+    spans: list[HandoffSpanItem] = Field(default_factory=list)
+    summary: str = ""
+    #: True when the Explainer ran out of calls and the harness handed over
+    #: the localisation tool's top spans instead.
+    forced: bool = False
+
+
+class ReproTest(BaseModel):
+    """Test Generator → Code Generator, Debugger and the gate."""
+
+    path: str
+    content: str
+    command: str
+    base_exit_code: int
+    base_output: str
+
+
+class GateResult(BaseModel):
+    """One run of the gate on the current working tree."""
+
+    after: str  # "codegen" or "debugger-<n>"
+    passed: bool
+    repro_exit_code: Optional[int] = None
+    repro_output: str = ""
+    related_files: list[str] = Field(default_factory=list)
+    regressions: list[str] = Field(default_factory=list)
+    related_timed_out: bool = False
+    reason: str = ""
+
+
+class RoleRun(BaseModel):
+    """One role's own conversation (a fresh context)."""
+
+    role: str
+    round: int = 0
+    budget: int
+    #: The handoffs the role received, rendered once when it starts (part of its prompt).
+    handoff_text: str = ""
+    history: list[ConversationTurn] = Field(default_factory=list)
+    calls: int = 0
+    no_tool_turns: int = 0
+    status: Literal["running", "handed_off", "out_of_calls", "abstained"] = "running"
+    #: Source files the harness reverted after a role that may not change them.
+    reverted: list[str] = Field(default_factory=list)
+
+
+class PState(BaseModel):
+    """Everything about one P attempt; the checkpoint and the run record's source."""
+
+    condition: str = P_CONDITION
+    instance_id: str
+    base_commit: str
+    model_name: str
+    #: Fingerprints of the task prompt and of every role prompt.
+    prompt: dict[str, Any]
+    no_tool_prompt: dict[str, Any]
+    caps: Caps
+    budgets: RoleBudgets = Field(default_factory=RoleBudgets)
+    patch_rule: str = PATCH_RULE_VERSION
+    tools_version: str = TOOLS_VERSION
+    temperature: str = TEMPERATURE_SETTING
+    status: Status = "running"
+    cap_hit: Optional[Literal["calls", "tokens", "wall_time"]] = None
+    infrastructure_reason: Optional[str] = None
+    limiter_wait_s: float = 0.0
+    elapsed_s: float = 0.0
+
+    stage: Stage = "explainer"
+    current: Optional[RoleRun] = None
+    finished_roles: list[RoleRun] = Field(default_factory=list)
+
+    calls: list[ModelCall] = Field(default_factory=list)
+    call_roles: list[str] = Field(default_factory=list)
+    tools: list[ToolCallRecord] = Field(default_factory=list)
+    tool_call_index: list[int] = Field(default_factory=list)
+    provider_events: list[ProviderEvent] = Field(default_factory=list)
+    no_tool_turns: int = 0
+
+    preexisting: list[str] = Field(default_factory=list)
+    snapshot: str = ""
+    resumes: int = 0
+
+    spans: Optional[SpanHandoff] = None
+    #: The localisation tool's last result in this attempt (for a forced handoff).
+    localised: Optional[list[dict[str, Any]]] = None
+    repro: Optional[ReproTest] = None
+    #: Related-test outcomes on the base commit, per test file: {file: {test id: status}}.
+    related_base: dict[str, dict[str, str]] = Field(default_factory=dict)
+    gate_runs: list[GateResult] = Field(default_factory=list)
+    debug_rounds: int = 0
+
+    #: P-pre: the Code Generator's first patch declared done (graded separately).
+    pre_patch: Optional[str] = None
+    pre_patch_info: Optional[dict[str, Any]] = None
+    patch: Optional[str] = None
+    patch_info: Optional[dict[str, Any]] = None
+    doc_summary: Optional[str] = None
+    abstain_reason: Optional[str] = None
+    error: Optional[str] = None
+    quota_limit: Optional[str] = None
+    quota_resets_at: Optional[str] = None
+
+    @model_validator(mode="after")
+    def _budgets_fit(self) -> "PState":
+        if self.budgets.total > self.caps.calls:
+            raise ValueError(
+                f"role budgets ({self.budgets.total} calls) exceed the call cap ({self.caps.calls})"
+            )
+        return self
+
+    @property
+    def tokens_used(self) -> int:
+        return sum((c.input_tokens or 0) + (c.output_tokens or 0) for c in self.calls)
+
+    @property
+    def finished(self) -> bool:
+        return self.status in ("submitted", "abstained", "budget_exhausted")
+
+    def cap_reached(self) -> Optional[Literal["calls", "tokens", "wall_time"]]:
+        if len(self.calls) >= self.caps.calls:
+            return "calls"
+        if self.tokens_used >= self.caps.tokens:
+            return "tokens"
+        if self.elapsed_s >= self.caps.wall_time_s:
+            return "wall_time"
+        return None
+
+    def role_usage(self) -> dict[str, dict[str, int]]:
+        """Calls and tokens per role (the Debugger's rounds summed)."""
+        usage: dict[str, dict[str, int]] = {}
+        for call, role in zip(self.calls, self.call_roles):
+            row = usage.setdefault(role, {"calls": 0, "input_tokens": 0, "output_tokens": 0})
+            row["calls"] += 1
+            row["input_tokens"] += call.input_tokens or 0
+            row["output_tokens"] += call.output_tokens or 0
+        return usage
