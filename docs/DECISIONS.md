@@ -2874,3 +2874,70 @@ limit are unchanged.
   W2 development 16/16 and W3 probe 7/7 identical, 0 provider calls.
 - `swe.task@v2` and B1's other prompts are unchanged; the tool declarations
   carry the new mechanics.
+
+---
+
+## 2026-12-18 — P's localisation tool: BM25 with an identifier boost, at symbol level
+
+**Status:** Accepted (owner, 18 Dec 2026: "BM25 + ripgrep boost at symbol level
+(functions/classes with docstrings), returning code spans … No MiniLM").
+Parameters fixed here **before any recall was measured**.
+**Milestone:** v1 W3 — T5
+
+### Decision
+
+`devagent/swe/localise.py`, version `bm25-ident-v1`. It is deterministic and
+offline: no model, no embedding, no network. It runs inside the task's
+container through the sandbox's `exec`, so it is in the exec log and replays
+like any tool.
+
+- **Index.** Every tracked `.py` file that the patch rule does not treat as a
+  test file, up to 1 MB, parsed with `ast`. One document per symbol:
+  - a function or method: its whole source, decorators and docstring
+    included;
+  - a class: its header (decorators, `class` line, docstring and class body,
+    up to its first method), so methods rank on their own;
+  - a module: its path and first 40 lines.
+
+  Every document includes its path tokens.
+- **BM25.** k1 = 1.2, b = 0.75. Tokens are identifiers, lowercased, plus their
+  snake_case and camelCase parts. Each token is at least 2 characters and not
+  in a short stopword list. The query is the problem statement.
+- **Identifier boost** (the "ripgrep boost").
+  - The statement's code-like identifiers count: those in backticks, with an
+    underscore, part of a dotted name, with an inner capital, or followed by
+    `(`, of 3 characters or more.
+  - They are matched as fixed strings on word boundaries, case sensitive, as
+    `rg -w -F` matches ASCII identifiers. This runs inside the index script
+    because not every task image ships `rg`.
+- **Score.** `bm25 / max_bm25 + 0.5 × min(3, identifiers matched) + 1.0 ×
+  [the symbol's own name is one of them]`. Ties are broken by path, then by
+  start line.
+- **Output.** The top 10 spans, each with path, qualified name, kind, line
+  span, score and code (numbered, at most 60 lines). P's Code Explainer gets
+  the tool. Its handoff carries spans with their code, not file names.
+
+### Recall check (0 model calls; gold used for scoring only)
+
+`scripts/localisation_recall.py` runs the tool with each task's problem
+statement on every validated development task. These are W1's validated tasks
+plus those T3 validated, development pool only. Each runs in the task's own
+container, and the results are scored against the gold patch on the host. The
+gold patch never enters the container: the script asks the container only for
+the ranking and for every file's symbol spans.
+
+- **Gold files:** Python, non-test files the gold patch changes that exist at
+  the base commit. New files and non-Python files are counted, not scored.
+- **Gold-touched symbols:** for each hunk, the base-side lines it removes or
+  changes, or for a pure addition the base line before it. Each line maps to
+  its innermost enclosing function or class. Lines at module level are
+  counted separately.
+- **Reported:**
+  - file recall@5 and symbol recall@5: the share of gold files and of
+    gold-touched symbols among the top 5 spans, averaged over tasks with a
+    non-empty denominator;
+  - hit@5: at least one in the top 5;
+  - the same at 10.
+
+The result is reported as measured. The parameters are not tuned on it; a
+change would be a new version with its own entry.
