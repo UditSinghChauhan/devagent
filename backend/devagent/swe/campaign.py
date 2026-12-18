@@ -52,6 +52,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping, Optional, Protocol, Sequence
 
 from devagent.experiment.errors import ManifestError
+from devagent.llm.cache import SCOPED_KEYING, CacheScope
 from devagent.llm.errors import ProviderError
 from devagent.llm.gateway import LLMGateway
 from devagent.swe.baseline import AttemptState, Caps, run_b1
@@ -506,6 +507,10 @@ def build_record(
         "started_at": started_at,
         "finished_at": _now(),
     }
+    if context.get("cache_keying"):
+        # Absent from records made before the campaign-scoped cache keying:
+        # those replay under request-hash keys (DECISIONS, 2026-12-18).
+        record["cache_keying"] = context["cache_keying"]
     if condition == "P":
         # Only P records carry it, so B0 and B1 records (and W2's replays) are unchanged.
         record["pipeline"] = _pipeline_record(state)
@@ -630,6 +635,9 @@ class Campaign:
     preflight: Callable[[], Optional[str]] = lambda: None
     #: Makes each attempt's host-suspend watch (injected so tests can move the clocks).
     suspend_watch: Callable[[], SuspendWatch] = SuspendWatch
+    #: Campaign-scoped cache keys (DECISIONS, 2026-12-18, "Cache keying").
+    #: ``False`` only reproduces the request-hash keying of earlier campaigns.
+    cache_scoped: bool = True
 
     def _check_preflight(self) -> None:
         problem = self.preflight()
@@ -638,13 +646,16 @@ class Campaign:
 
     @property
     def context(self) -> dict[str, Any]:
-        return {
+        context = {
             "campaign_id": self.campaign_id,
             "mode": self.mode,
             "seed": self.seed,
             "git_revision": dict(self.git),
             "dataset": self.dataset,
         }
+        if self.cache_scoped:
+            context["cache_keying"] = SCOPED_KEYING
+        return context
 
     def _state_path(self, task_id: str, condition: str) -> Path:
         return self.work_dir / "state" / f"{task_id}__{condition}.json"
@@ -690,6 +701,7 @@ class Campaign:
         supersedes: Optional[str] = None
         for _ in range(MAX_RERUNS + 1):
             checkpoint = self._load_checkpoint(task_id, condition)
+            cache_counts: dict[str, int] = {}
             if checkpoint is None:
                 n = counts.get((task_id, condition), 0) + 1
                 attempt, started_at, state = f"{task_id}__{condition}__{n}", _now(), None
@@ -699,8 +711,11 @@ class Campaign:
                 attempt, started_at = checkpoint["attempt"], checkpoint["started_at"]
                 supersedes = checkpoint.get("supersedes", supersedes)
                 state = STATE_TYPES[condition].model_validate(checkpoint["state"])
+                cache_counts = checkpoint.get("cache_occurrences") or {}
             if state is None or not state.finished:
-                state = self._attempt(task, condition, attempt, started_at, state, supersedes)
+                state = self._attempt(
+                    task, condition, attempt, started_at, state, supersedes, cache_counts
+                )
             record_args: dict[str, Any] = dict(
                 context=self.context, task_id=task_id, condition=condition, attempt=attempt,
                 condition_order=order, started_at=started_at, supersedes=supersedes,
@@ -751,6 +766,7 @@ class Campaign:
         started_at: str,
         state: Optional[State],
         supersedes: Optional[str],
+        cache_counts: Optional[Mapping[str, int]] = None,
     ) -> State:
         self._check_preflight()
         remaining = self.remaining_today()
@@ -768,6 +784,11 @@ class Campaign:
             log.path.unlink(missing_ok=True)
         state_path = self._state_path(task.instance_id, condition)
         watch = self.suspend_watch()
+        # A resumed attempt continues its occurrence numbering; a new attempt
+        # (an infrastructure re-run included) starts at zero.
+        scope = (
+            CacheScope(self.campaign_id, dict(cache_counts or {})) if self.cache_scoped else None
+        )
 
         def checkpoint(current: State) -> None:
             # A host suspend since the last checkpoint ends the attempt as
@@ -789,6 +810,7 @@ class Campaign:
                         "started_at": started_at,
                         "supersedes": supersedes,
                         "state": current.model_dump(mode="json"),
+                        "cache_occurrences": dict(scope.counts) if scope is not None else None,
                     }
                 ),
             )
@@ -803,6 +825,7 @@ class Campaign:
                 "checkpoint_db": self.work_dir / "pipeline" / f"{attempt}.sqlite",
                 "thread_id": attempt,
             }
+        self.gateway.cache_scope = scope
         try:
             with self.sandbox_factory(task.public.docker_image) as box:
                 result: State = self.runners[condition](
@@ -821,6 +844,8 @@ class Campaign:
             # Docker could not start or stop a container. The checkpoint (if
             # any turn finished) is kept: the next run resumes the attempt.
             raise CampaignStop("sandbox", f"{attempt}: {error}") from error
+        finally:
+            self.gateway.cache_scope = None
         if result.status == "quota_paused":
             raise CampaignStop("ledger quota", f"{attempt} paused; resets {result.quota_resets_at}")
         if result.status == "running":
@@ -917,17 +942,27 @@ def replay_record(
         extra["tools_version"] = original.get("tools_version", "v1")
     if condition == "P":
         extra["budgets"] = RoleBudgets(**original["pipeline"]["budgets"])
-    state = run(
-        task.public,
-        gateway=gateway,
-        sandbox=sandbox,
-        model_name=original["model"]["id"],
-        state=None,
-        caps=Caps(**original["caps"]),
-        # The rule the record was extracted under, so its patch replays unchanged.
-        patch_rule=original["patch_rule"],
-        **extra,
-    )
+    # A record made under campaign-scoped keys replays under its own campaign's
+    # keys, counted from zero as a new attempt; an earlier record under
+    # request-hash keys.
+    keying = original.get("cache_keying")
+    if keying not in (None, SCOPED_KEYING):
+        raise ReplayDivergence(f"{original['attempt_id']}: unknown cache keying {keying!r}")
+    gateway.cache_scope = CacheScope(original["campaign_id"]) if keying else None
+    try:
+        state = run(
+            task.public,
+            gateway=gateway,
+            sandbox=sandbox,
+            model_name=original["model"]["id"],
+            state=None,
+            caps=Caps(**original["caps"]),
+            # The rule the record was extracted under, so its patch replays unchanged.
+            patch_rule=original["patch_rule"],
+            **extra,
+        )
+    finally:
+        gateway.cache_scope = None
     patch_sha = content_hash(state.patch) if state.patch is not None else None
     grading = original["grading"] if patch_sha == original["patch"]["sha256"] else None
     context = {
@@ -936,6 +971,7 @@ def replay_record(
         "seed": original["seed"],
         "git_revision": original["git_revision"],
         "dataset": original.get("dataset"),
+        "cache_keying": keying,
     }
     replayed = build_record(
         state,

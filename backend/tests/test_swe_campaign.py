@@ -441,6 +441,47 @@ def test_an_infrastructure_ending_is_kept_superseded_and_rerun_from_the_cache(wo
     assert normalise(replay(world, records[1])) == normalise(records[1])
 
 
+@BOTH
+def test_a_new_campaign_never_reads_another_campaigns_cache_entries(world, first):
+    seed = seed_with_first(world.task.instance_id, first)
+    world.campaign(ScriptedModel(**script_for(first, steps_of(first))), seed=seed,
+                   conditions=[first]).run()  # fmt: skip
+
+    model = ScriptedModel(**script_for(first, steps_of(first)))
+    world.campaign(
+        model, campaign_id="w2-test-other", seed=seed, conditions=[first],
+        records=RecordStore(world.tmp / "other.jsonl"), work_dir=world.tmp / "work-other",
+    ).run()  # fmt: skip
+
+    [record] = RecordStore(world.tmp / "other.jsonl").load()
+    assert record["status"] == "submitted" and record["cache_keying"] == "campaign-occurrence-v1"
+    assert [c["cached"] for c in record["calls"]] == [False, False, False]
+    assert len(model.requests) == 3  # every call went to the provider again
+
+
+@BOTH
+def test_a_record_under_request_hash_keys_still_replays(world, first):
+    # Records made before campaign-scoped keys (W2, W3 to 2026-12-18) carry no
+    # ``cache_keying`` and replay under request-hash keys.
+    seed = seed_with_first(world.task.instance_id, first)
+    world.campaign(
+        ScriptedModel(**script_for(first, steps_of(first))), seed=seed, conditions=[first],
+        cache_scoped=False,
+    ).run()  # fmt: skip
+
+    [record] = world.records()
+    assert "cache_keying" not in record and record["status"] == "submitted"
+    assert normalise(replay(world, record)) == normalise(record)
+
+
+def test_a_replay_refuses_an_unknown_cache_keying(world):
+    world.campaign(ScriptedModel(), conditions=["B1"]).run()
+    [record] = world.records()
+
+    with pytest.raises(ReplayDivergence, match="unknown cache keying"):
+        replay(world, {**record, "cache_keying": "something-else"})
+
+
 class SuspendingClock:
     """A wall clock that jumps ``jump_s`` ahead of the monotonic clock at its ``at``-th reading.
 

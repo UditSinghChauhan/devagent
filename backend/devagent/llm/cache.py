@@ -31,11 +31,18 @@ __all__ = [
     "CACHE_KEY_FIELDS",
     "CONVERSATION_KEY_FIELDS",
     "CACHE_SCHEMA_VERSION",
+    "SCOPED_KEYING",
+    "CacheScope",
     "cache_key_payload",
     "compute_cache_key",
+    "scoped_cache_key",
     "ResponseCache",
     "NullCache",
 ]
+
+#: The name of the campaign-scoped keying, recorded on every campaign record
+#: that used it (DECISIONS, 2026-12-18, "Cache keying").
+SCOPED_KEYING = "campaign-occurrence-v1"
 
 #: Bump when the key derivation or the stored record shape changes, so that
 #: entries written by an older version are never served to a newer one.
@@ -99,6 +106,49 @@ def compute_cache_key(request: LLMRequest) -> str:
         ensure_ascii=False,
     )
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+
+def scoped_cache_key(scope: str, request_key: str, occurrence: int) -> str:
+    """The key of the ``occurrence``-th answer (from 1) to ``request_key`` within ``scope``."""
+    encoded = json.dumps(
+        {"_keying": SCOPED_KEYING, "scope": scope, "request": request_key, "n": occurrence},
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+
+class CacheScope:
+    """Campaign-scoped keying for one attempt (DECISIONS, 2026-12-18, "Cache keying").
+
+    The key of a request is ``(campaign_id, request hash, occurrence)``, where
+    the occurrence counts the earlier *answered* requests with the same hash
+    in this attempt. So:
+
+    - a repeated identical request within an attempt is a fresh sample;
+    - a later attempt of the same campaign (an infrastructure re-run, a
+      replay) starts counting again and is answered from the cache wherever
+      it repeats an earlier attempt;
+    - a new campaign never reads another campaign's entries.
+
+    A request that fails (a quota pause, a provider error) is not counted, so
+    retrying it later keeps its key. ``counts`` is saved with each checkpoint
+    so a resumed attempt continues the numbering.
+    """
+
+    def __init__(self, campaign_id: str, counts: Optional[dict[str, int]] = None):
+        if not campaign_id:
+            raise ValueError("a cache scope needs a campaign id")
+        self.campaign_id = campaign_id
+        self.counts: dict[str, int] = dict(counts or {})
+
+    def key_for(self, request_key: str) -> tuple[str, int]:
+        """The key this request is looked up and stored under, and its occurrence."""
+        occurrence = self.counts.get(request_key, 0) + 1
+        return scoped_cache_key(self.campaign_id, request_key, occurrence), occurrence
+
+    def answered(self, request_key: str, occurrence: int) -> None:
+        self.counts[request_key] = max(self.counts.get(request_key, 0), occurrence)
 
 
 class ResponseCache:

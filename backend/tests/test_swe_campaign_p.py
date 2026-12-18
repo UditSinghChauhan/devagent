@@ -125,6 +125,27 @@ def test_p_pre_is_graded_separately_when_the_debugger_changed_the_patch(pworld):
     assert normalise(replay(pworld, record)) == normalise(record)
 
 
+def test_debugger_rounds_with_identical_input_are_fresh_samples_not_cache_replays(pworld):
+    # The 2026-12-18 probe's failure mode: no source edit, so every Debugger
+    # round saw the same request. Under campaign-scoped keys each round is
+    # sampled again (DECISIONS, 2026-12-18, "Cache keying").
+    model = PModel(P_STEPS[:4] + [[("done", {})]] + [[("done", {})]] * 3)
+    pworld.campaign(model, conditions=["P"]).run()
+
+    (record,) = pworld.records()
+    roles = record["pipeline"]["call_roles"]
+    assert record["status"] == "abstained" and roles.count("debugger") == 3
+    debugger = [c for role, c in zip(roles, record["calls"]) if role == "debugger"]
+    assert [c["cached"] for c in debugger] == [False, False, False]
+    assert len(model.requests) == 8
+    first, second, third = (r for r, role in zip(model.requests, roles) if role == "debugger")
+    # Identical requests: under request-hash keys rounds 2 and 3 were cache hits.
+    assert first.prompt == second.prompt == third.prompt
+    assert first.history == second.history == third.history
+    assert record["cache_keying"] == "campaign-occurrence-v1"
+    assert normalise(replay(pworld, record)) == normalise(record)
+
+
 def test_a_host_suspend_ends_a_p_attempt_as_infrastructure_and_it_is_rerun(pworld):
     clock = SuspendingClock(at=3)  # between the first and second checkpoints
     pworld.campaign(PModel(P_STEPS), conditions=["P"], suspend_watch=clock.watch).run()

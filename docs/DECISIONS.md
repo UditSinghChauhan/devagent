@@ -3367,3 +3367,69 @@ Records: `experiments/w3/p_probe_records.jsonl` (header
 made by `scripts/summarise_p_probe.py` (no model call). The diagnosis of why P
 made no edit on 3.5 is reported to the owner separately; no harness change
 follows from this entry.
+
+## 2026-12-18 — Cache keying: campaign, request and occurrence
+
+**Status:** Approved (owner, 18 Dec 2026: "key = (campaign ID, request hash,
+occurrence index within the attempt)").
+**Milestone:** v1 W3 — Stage 2
+
+**Problem.** The response cache was keyed by the request alone. This caused
+two problems:
+
+- An identical request made twice in one attempt got the first answer again,
+  not a new sample. The P probe's Debugger rounds 2 and 3 were never sampled
+  (entry above).
+- A campaign could be answered from another campaign's entry whenever the
+  requests matched.
+
+**Rule.** Every campaign attempt keys its responses by
+`sha256({"_keying": "campaign-occurrence-v1", "scope": <campaign ID>,
+"request": <request hash>, "n": <occurrence>})`.
+
+- The request hash is the existing key (`compute_cache_key`), unchanged.
+- The occurrence is 1 + the number of earlier *answered* requests with the
+  same hash in this attempt. A request that fails does not use up an
+  occurrence, so the retry gets the same key.
+- The occurrence counts are stored in the attempt's checkpoint. A resumed
+  attempt carries on the numbering instead of restarting it.
+- The counts start again for each new attempt. An infrastructure re-run of an
+  attempt (same campaign, new attempt) therefore replays the superseded
+  attempt's answers in order, as it did before.
+- A new campaign never reads another campaign's entries.
+- When a fallback model answers, the key is computed again from the fallback
+  request, with the same scope and occurrence.
+
+**Records and replay.**
+
+- A record made under this rule carries `"cache_keying":
+  "campaign-occurrence-v1"`, and its replay uses the record's own campaign ID.
+- A record without `cache_keying` (every W2 and W3 record so far) replays
+  under the request-hash key, as it was made.
+- A record with any other keying refuses to replay (`ReplayDivergence`).
+- `CACHE_SCHEMA_VERSION` is unchanged: stored entries are untouched, and only
+  the file name they are looked up by changes.
+
+**Applies to** B0, B1 and P alike, through the gateway (`LLMGateway.cache_scope`,
+which the campaign sets for each attempt and clears afterwards). Calls made
+outside a campaign keep the request-hash key.
+
+**Tests:**
+
+- `test_llm_cache_scope.py`:
+  - a fresh sample within an attempt;
+  - a later attempt replays the occurrences in order;
+  - a new campaign never reads another campaign's entries;
+  - a failure uses no occurrence;
+  - a resumed attempt carries on the numbering;
+  - with no scope, the key is the request hash.
+- `test_swe_campaign.py`:
+  - a new campaign never reads another campaign's entries;
+  - a record under the request-hash key still replays;
+  - a replay refuses an unknown keying.
+- `test_swe_campaign_p.py`: Debugger rounds that get identical input are
+  fresh samples, and the attempt replays identically.
+
+The full offline suite passes: 2107 tests. W2 dev (16/16), W2 smoke (2/2),
+the W3 B1 probe (7/7) and the W3 P probe (6/6) replay identically, with 0
+provider calls.

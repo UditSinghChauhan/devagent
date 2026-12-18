@@ -24,7 +24,7 @@ from typing import Any, Callable, Iterator, Optional, Sequence
 
 from devagent.config import Settings, get_settings
 from devagent.llm.base import LLMProvider
-from devagent.llm.cache import ResponseCache, compute_cache_key
+from devagent.llm.cache import CacheScope, ResponseCache, compute_cache_key
 from devagent.llm.errors import (
     AllProvidersFailedError,
     LLMError,
@@ -105,6 +105,9 @@ class LLMGateway:
         self.record_sink = record_sink
         self.attempt_sink = attempt_sink
         self.last_record: Optional[LLMCallRecord] = None
+        #: Set by the campaign runner around each attempt; ``None`` keeps the
+        #: request-hash keying every other caller uses.
+        self.cache_scope: Optional[CacheScope] = None
 
         self.cache = cache if cache is not None else self._build_cache()
         builds_real_primary = primary is None
@@ -239,10 +242,15 @@ class LLMGateway:
         """
         started = time.perf_counter()
         cache_key = compute_cache_key(request) if use_cache else None
+        scope, request_key, occurrence = self.cache_scope, cache_key, 0
+        if cache_key is not None and scope is not None:
+            cache_key, occurrence = scope.key_for(request_key)
 
         if cache_key is not None:
             hit = self.cache.get(cache_key)
             if hit is not None:
+                if scope is not None:
+                    scope.answered(request_key, occurrence)
                 return self._finish_cache_hit(request, hit, cache_key, started)
             self.log.debug(
                 "llm.cache.miss",
@@ -265,13 +273,20 @@ class LLMGateway:
                 continue
 
             attempts_used += attempts
+            if is_fallback and cache_key is not None:
+                cache_key = compute_cache_key(attempt_request)
+                if scope is not None:
+                    request_key = cache_key
+                    cache_key, occurrence = scope.key_for(request_key)
+            if scope is not None and cache_key is not None:
+                scope.answered(request_key, occurrence)
             return self._finish_success(
                 request=attempt_request,
                 response=response,
                 attempts=attempts,
                 total_attempts=attempts_used,
                 used_fallback=is_fallback,
-                cache_key=cache_key if not is_fallback else compute_cache_key(attempt_request),
+                cache_key=cache_key,
                 started=started,
             )
 
