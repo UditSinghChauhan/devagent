@@ -375,6 +375,19 @@ class ReplaySandbox:
 # ---------------------------------------------------------------------------
 
 
+#: B0's tools are mini-swe-agent's own bash tool, versioned by its package.
+B0_TOOLS_VERSION = "mini-swe-agent-bash"
+#: Keys a record gained after W2. A replay of a record that lacks one drops it
+#: from the replayed record too, so W2 and probe records still compare whole.
+ADDED_AFTER_W2 = ("tools_version",)
+
+
+def tools_version_of(condition: str, state: State) -> str:
+    if condition == "B0":
+        return B0_TOOLS_VERSION
+    return state.tools_version
+
+
 def _prompt_fingerprints(condition: str, state: State) -> dict[str, Any]:
     if condition == "B1":
         return {"task": state.prompt, "replies": state.no_tool_prompt}
@@ -442,6 +455,7 @@ def build_record(
         "prompts": _prompt_fingerprints(condition, state),
         "interface_shown": False,
         "patch_rule": state.patch_rule,
+        "tools_version": tools_version_of(condition, state),
         "caps": state.caps.model_dump(),
         "status": state.status,
         "outcome": outcome_class(state.status),
@@ -805,6 +819,10 @@ def replay_record(
     condition = original["condition"]
     sandbox = ReplaySandbox(exec_entries)
     run = (runners or RUNNERS)[condition]
+    extra: dict[str, Any] = {}
+    if condition != "B0":
+        # The tools the attempt ran with: a record from before W3 T4 used v1.
+        extra["tools_version"] = original.get("tools_version", "v1")
     state = run(
         task.public,
         gateway=gateway,
@@ -814,6 +832,7 @@ def replay_record(
         caps=Caps(**original["caps"]),
         # The rule the record was extracted under, so its patch replays unchanged.
         patch_rule=original["patch_rule"],
+        **extra,
     )
     patch_sha = content_hash(state.patch) if state.patch is not None else None
     grading = original["grading"] if patch_sha == original["patch"]["sha256"] else None
@@ -837,4 +856,7 @@ def replay_record(
     )
     if not sandbox.exhausted:
         raise ReplayDivergence(f"{original['attempt_id']}: the replay stopped before the log ended")
+    for key in ADDED_AFTER_W2:
+        if key not in original:
+            replayed.pop(key, None)
     return replayed

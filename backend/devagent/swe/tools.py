@@ -1,15 +1,28 @@
-"""The agent's tools for a SWE task (T1).
+"""The agent's tools for a SWE task (T1; v2 in W3 T4).
 
-Seven tools, each with Pydantic-typed arguments and a JSON schema the gateway
-sends as a function declaration:
+Each tool has Pydantic-typed arguments and a JSON schema the gateway sends as
+a function declaration:
 
-``view``     numbered lines of a file
-``search``   regular-expression search (ripgrep, or grep if the image lacks it)
-``edit``     replace exactly one occurrence of a string in a file
-``create``   write a new file; never overwrites
-``run``      a shell command, with a timeout
-``submit``   end the attempt; the harness extracts the patch (:mod:`devagent.swe.patch`)
-``abstain``  end the attempt with no patch, giving a reason
+``view``         numbered lines of a file
+``view_symbol``  (v2) a whole function, method or class, found by name
+``search``       regular-expression search (ripgrep, or grep if the image lacks it)
+``edit``         replace exactly one occurrence of a string in a file
+``create``       write a new file; never overwrites
+``run``          a shell command, with a timeout
+``submit``       end the attempt; the harness extracts the patch (:mod:`devagent.swe.patch`)
+``abstain``      end the attempt with no patch, giving a reason
+
+**Versions** (``docs/DECISIONS.md``, 2026-12-18, "Tools v2"). Every attempt
+records its ``tools_version``. ``v1`` is W2's and the W3 probe's, unchanged
+byte for byte so their records still replay from the cache. ``v2``, used by B1
+and P from W3 Stage 2:
+
+- ``view_symbol`` is added;
+- ``view`` widens a request for fewer than :data:`MIN_VIEW_LINES` lines to that
+  many, starting up to :data:`VIEW_CONTEXT_BEFORE` lines before ``start_line``;
+- when ``view``'s output is longer than the output limit, whole lines are cut
+  from the middle and the header names the lines actually shown (v1 cut
+  characters from the middle and its header still claimed the full range).
 
 Everything runs inside the task container through the sandbox's ``exec``.
 Paths are checked twice: lexically here (``..`` and absolute paths outside the
@@ -28,13 +41,14 @@ from __future__ import annotations
 
 import base64
 import binascii
+import json
 import posixpath
 import shlex
 import time
 import types
 import typing
 from dataclasses import dataclass
-from typing import AbstractSet, Any, Callable, Literal, Optional, Union
+from typing import AbstractSet, Any, Callable, Literal, Optional, Sequence, Union
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -48,9 +62,14 @@ __all__ = [
     "PATH_ESCAPE_EXIT",
     "RUN_DEFAULT_TIMEOUT_S",
     "RUN_MAX_TIMEOUT_S",
+    "MIN_VIEW_LINES",
     "SEARCH_MAX_MATCHES",
+    "TOOLS_VERSION",
+    "TOOLS_VERSIONS",
     "TOOL_NAMES",
+    "VIEW_CONTEXT_BEFORE",
     "VIEW_MAX_LINES",
+    "tool_names",
     "PathEscapeError",
     "ToolBox",
     "ToolCallRecord",
@@ -82,7 +101,27 @@ _NOT_FOUND_EXIT = 3
 _EXISTS_EXIT = 4
 _TOO_LARGE_EXIT = 5
 
+#: v2: a ``view`` asking for fewer lines than this is widened to this many.
+MIN_VIEW_LINES = 100
+#: v2: lines shown before ``start_line`` when a short request is widened.
+VIEW_CONTEXT_BEFORE = 10
+#: Symbols listed when ``view_symbol`` does not find the name.
+SYMBOL_LIST_MAX = 60
+
+TOOLS_VERSIONS = ("v1", "v2")
+#: The version new attempts use.
+TOOLS_VERSION = "v2"
+
+#: v1's tools, in declaration order (kept: W2 records name them).
 TOOL_NAMES = ("view", "search", "edit", "create", "run", "submit", "abstain")
+_V2_NAMES = ("view", "view_symbol", "search", "edit", "create", "run", "submit", "abstain")
+
+
+def tool_names(version: str = TOOLS_VERSION) -> tuple[str, ...]:
+    """The tools of ``version``, in declaration order."""
+    if version not in TOOLS_VERSIONS:
+        raise ValueError(f"unknown tools version {version!r}; known: {TOOLS_VERSIONS}")
+    return TOOL_NAMES if version == "v1" else _V2_NAMES
 
 
 class PathEscapeError(ValueError):
@@ -128,6 +167,28 @@ class ViewArgs(_Args):
         default=None,
         ge=1,
         description=f"Last line to show. At most {VIEW_MAX_LINES} lines are shown per call.",
+    )
+
+
+class ViewArgsV2(ViewArgs):
+    end_line: Optional[int] = Field(
+        default=None,
+        ge=1,
+        description=(
+            f"Last line to show. At most {VIEW_MAX_LINES} lines are shown per call; a "
+            f"request for fewer than {MIN_VIEW_LINES} lines is widened to {MIN_VIEW_LINES}."
+        ),
+    )
+
+
+class ViewSymbolArgs(_Args):
+    path: str = Field(description="Python file path, relative to the repository root.")
+    symbol: str = Field(
+        min_length=1,
+        description=(
+            "Function, method or class name, optionally qualified by its class, e.g. "
+            "`parse` or `Parser.parse`."
+        ),
     )
 
 
@@ -190,6 +251,13 @@ _DESCRIPTIONS = {
     "submit": "Finish: your changes to the repository are collected as the final patch.",
     "abstain": "Finish without submitting a fix, and say why.",
 }
+_DESCRIPTIONS_V2 = {
+    **_DESCRIPTIONS,
+    "view_symbol": (
+        "Show a whole function, method or class of a Python file, with line numbers, found "
+        "by name. If the name is not found, lists the file's functions and classes."
+    ),
+}
 
 _ARGS: dict[str, type[_Args]] = {
     "view": ViewArgs,
@@ -200,6 +268,48 @@ _ARGS: dict[str, type[_Args]] = {
     "submit": SubmitArgs,
     "abstain": AbstainArgs,
 }
+_ARGS_V2: dict[str, type[_Args]] = {
+    **_ARGS,
+    "view": ViewArgsV2,
+    "view_symbol": ViewSymbolArgs,
+}
+
+#: Lists a Python file's functions and classes as JSON, with qualified names and
+#: line spans (decorators included). Runs with the task's own interpreter when
+#: it exists, so the file parses under the Python it is written for; before 3.8
+#: (no ``end_lineno``) a symbol ends at the last line any of its nodes starts on.
+_SYMBOLS_PY = r"""
+import ast, json, sys
+path = sys.argv[1]
+with open(path, encoding="utf-8", errors="replace") as handle:
+    source = handle.read()
+try:
+    tree = ast.parse(source)
+except SyntaxError as error:
+    print(json.dumps({"error": "the file does not parse: %s" % error}))
+    sys.exit(0)
+found = []
+def end_of(node):
+    end = getattr(node, "end_lineno", None)
+    return end if end else max(getattr(n, "lineno", node.lineno) for n in ast.walk(node))
+def visit(node, prefix):
+    for child in ast.iter_child_nodes(node):
+        if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            name = prefix + child.name
+            start = min([child.lineno] + [d.lineno for d in child.decorator_list])
+            kind = "class" if isinstance(child, ast.ClassDef) else "function"
+            found.append({"name": name, "kind": kind, "start": start, "end": end_of(child)})
+            visit(child, name + ".")
+        else:
+            visit(child, prefix)
+visit(tree, "")
+print(json.dumps({"symbols": found}))
+"""
+_PYTHON = (
+    'PY=/opt/conda/envs/testbed/bin/python; [ -x "$PY" ] || '
+    "PY=$(command -v python3 || command -v python) || "
+    "{ echo 'no Python interpreter in the container' >&2; exit 3; }\n"
+)
 
 
 def _json_type(annotation: Any) -> str:
@@ -297,25 +407,40 @@ class ToolBox:
         preexisting: AbstractSet[str] = frozenset(),
         clock: Callable[[], float] = time.monotonic,
         patch_rule: str = PATCH_RULE_VERSION,
+        version: str = TOOLS_VERSION,
     ):
         """``preexisting``: :func:`~devagent.swe.patch.untracked_files` at container start.
 
         ``patch_rule``: the T2 rule version ``submit`` extracts under.
+        ``version``: the tools version (``v1`` for W2 and the W3 probe).
         """
+        tool_names(version)  # validates the version
         self.sandbox = sandbox
         self.base_commit = base_commit
         self.root = posixpath.normpath(root)
         self.preexisting = frozenset(preexisting)
         self._clock = clock
         self.patch_rule = patch_rule
+        self.version = version
 
-    @staticmethod
-    def specs() -> list[ToolSpec]:
+    @property
+    def _args(self) -> dict[str, type[_Args]]:
+        return _ARGS if self.version == "v1" else _ARGS_V2
+
+    def specs(self, names: Optional[Sequence[str]] = None) -> list[ToolSpec]:
+        """The function declarations of this version's tools (or of ``names``, in order)."""
+        descriptions = _DESCRIPTIONS if self.version == "v1" else _DESCRIPTIONS_V2
+        chosen = tool_names(self.version) if names is None else tuple(names)
+        unknown = [n for n in chosen if n not in self._args]
+        if unknown:
+            raise ValueError(f"not a {self.version} tool: {unknown}")
         return [
             ToolSpec(
-                name=name, description=_DESCRIPTIONS[name], parameters=parameters_schema(model)
+                name=name,
+                description=descriptions[name],
+                parameters=parameters_schema(self._args[name]),
             )
-            for name, model in _ARGS.items()
+            for name in chosen
         ]
 
     # -- dispatch
@@ -323,14 +448,15 @@ class ToolBox:
     def call(self, name: str, arguments: Optional[dict[str, Any]] = None) -> ToolOutcome:
         arguments = dict(arguments or {})
         started = self._clock()
-        model = _ARGS.get(name)
+        model = self._args.get(name)
         terminal: Optional[Literal["submit", "abstain"]] = None
         patch: Optional[PatchExtraction] = None
         reason: Optional[str] = None
         exit_code: Optional[int] = None
         try:
             if model is None:
-                raise _ToolError(f"unknown tool {name!r}; available: {', '.join(TOOL_NAMES)}")
+                available = ", ".join(tool_names(self.version))
+                raise _ToolError(f"unknown tool {name!r}; available: {available}")
             try:
                 args = model.model_validate(arguments)
             except ValidationError as exc:
@@ -386,7 +512,9 @@ class ToolBox:
 
     def _dispatch(self, args: _Args) -> tuple[str, Optional[int], dict[str, Any]]:
         if isinstance(args, ViewArgs):
-            return self._view(args)
+            return self._view(args) if self.version == "v1" else self._view_v2(args)
+        if isinstance(args, ViewSymbolArgs):
+            return self._view_symbol(args)
         if isinstance(args, SearchArgs):
             return self._search(args)
         if isinstance(args, EditArgs):
@@ -462,6 +590,139 @@ class ToolBox:
         if clamped:
             header += f" (at most {VIEW_MAX_LINES} lines per call)"
         return header + "\n" + result.stdout, 0, {"_captured_truncated": result.truncated}
+
+    # -- v2 views
+
+    def _numbered(self, path: str, start: int, end: int) -> tuple[list[str], Optional[int], bool]:
+        """Numbered lines ``start..end`` of ``path`` (each ending in a newline) and its length."""
+        script = (
+            self._guard(path) + f'[ -f "$p" ] || {{ echo "not a file: {self._relative(path)}" >&2; '
+            f"exit {_NOT_FOUND_EXIT}; }}\n"
+            + f"awk -v s={start} -v e={end} "
+            + '\'NR>=s && NR<=e {printf "%6d\\t%s\\n", NR, $0} END {print NR > "/dev/stderr"}\' '
+            + '"$p"\n'
+        )
+        result = self._exec(script, activate=False)
+        if not result.ok:
+            self._fail(result, "view")
+        try:
+            total: Optional[int] = int(result.stderr.strip().splitlines()[-1])
+        except (IndexError, ValueError):
+            total = None
+        return result.stdout.splitlines(keepends=True), total, result.truncated
+
+    def _fit(self, rel: str, lines: list[str], start: int, total: Optional[int], note: str) -> str:
+        """Header and lines, cutting whole lines from the middle to fit the output limit.
+
+        The header names the lines actually shown, so it never claims lines the
+        model does not see.
+        """
+        of = f" of {total}" if total is not None else ""
+        if not lines:
+            if total is not None and start > total:
+                return f"{rel}: start_line {start} is past the end ({total} lines)\n"
+            return f"{rel}: no lines{of}{note}\n"
+        first, last = start, start + len(lines) - 1
+        budget = OUTPUT_LIMIT_CHARS - 400  # room for the header and the cut marker
+        if sum(len(line) for line in lines) <= budget:
+            return f"{rel}: lines {first}-{last}{of}{note}\n" + "".join(lines)
+        head: list[str] = []
+        tail: list[str] = []
+        used = 0
+        for line in lines:
+            if used + len(line) > budget // 2:
+                break
+            head.append(line)
+            used += len(line)
+        used = 0
+        for line in reversed(lines[len(head) :]):
+            if used + len(line) > budget // 2:
+                break
+            tail.insert(0, line)
+            used += len(line)
+        if not head or not tail:
+            # A line longer than half the limit: cut characters, and say so.
+            text, _ = truncate("".join(lines), budget)
+            header = f"{rel}: lines {first}-{last}{of}{note}, with characters cut from the middle"
+            return header + "\n" + text
+        cut_from, cut_to = first + len(head), last - len(tail)
+        header = (
+            f"{rel}: lines {first}-{cut_from - 1} and {cut_to + 1}-{last}{of}{note}; "
+            f"lines {cut_from}-{cut_to} are not shown (output limit of {OUTPUT_LIMIT_CHARS} "
+            "characters); view them with a narrower range"
+        )
+        marker = f"[... lines {cut_from}-{cut_to} not shown ...]\n"
+        return header + "\n" + "".join(head) + marker + "".join(tail)
+
+    def _view_v2(self, args: ViewArgs) -> tuple[str, Optional[int], dict[str, Any]]:
+        path = self._path(args.path)
+        start = args.start_line
+        if args.end_line is not None and args.end_line < start:
+            raise _ToolError(f"end_line ({args.end_line}) is before start_line ({start})")
+        end = args.end_line if args.end_line is not None else start + VIEW_MAX_LINES - 1
+        note = ""
+        if end - start + 1 > VIEW_MAX_LINES:
+            end = start + VIEW_MAX_LINES - 1
+            note = f" (at most {VIEW_MAX_LINES} lines per call)"
+        elif end - start + 1 < MIN_VIEW_LINES:
+            start = max(1, start - VIEW_CONTEXT_BEFORE)
+            end = max(end, start + MIN_VIEW_LINES - 1)
+            note = f" (widened to at least {MIN_VIEW_LINES} lines)"
+        lines, total, cut = self._numbered(path, start, end)
+        text = self._fit(self._relative(path), lines, start, total, note)
+        return text, 0, {"_captured_truncated": cut}
+
+    def _symbols(self, path: str) -> list[dict[str, Any]]:
+        script = (
+            self._guard(path) + f'[ -f "$p" ] || {{ echo "not a file: {self._relative(path)}" >&2; '
+            f"exit {_NOT_FOUND_EXIT}; }}\n"
+            + _PYTHON
+            + '"$PY" - "$p" <<\'DEVAGENT_SYMBOLS_PY\'\n'
+            + _SYMBOLS_PY.strip("\n")
+            + "\nDEVAGENT_SYMBOLS_PY\n"
+        )
+        result = self._exec(script, activate=False)
+        if not result.ok or result.truncated:
+            self._fail(result, "view_symbol")
+        try:
+            listing = json.loads(result.stdout.strip().splitlines()[-1])
+        except (IndexError, ValueError):
+            raise _ToolError("view_symbol failed: could not list the file's symbols") from None
+        if "error" in listing:
+            raise _ToolError(f"view_symbol failed: {listing['error']}")
+        return listing["symbols"]
+
+    def _view_symbol(self, args: ViewSymbolArgs) -> tuple[str, Optional[int], dict[str, Any]]:
+        path = self._path(args.path)
+        rel = self._relative(path)
+        if not rel.endswith(".py"):
+            raise _ToolError(f"view_symbol reads Python files only, not {rel}")
+        symbols = self._symbols(path)
+        want = args.symbol.strip()
+        matches = [s for s in symbols if s["name"] == want] or [
+            s for s in symbols if s["name"].endswith("." + want)
+        ]
+        if not matches:
+            names = [f"{s['name']} ({s['kind']}, lines {s['start']}-{s['end']})" for s in symbols]
+            listed = "\n".join(names[:SYMBOL_LIST_MAX])
+            more = (
+                f"\n[{len(names) - SYMBOL_LIST_MAX} more not listed]"
+                if len(names) > SYMBOL_LIST_MAX
+                else ""
+            )
+            body = listed + more if names else "(no functions or classes)"
+            return f"{want!r} is not defined in {rel}. Its functions and classes:\n{body}", 1, {}
+        symbol = matches[0]
+        start, end = symbol["start"], symbol["end"]
+        note = f" ({symbol['kind']} {symbol['name']})"
+        if end - start + 1 > VIEW_MAX_LINES:
+            end = start + VIEW_MAX_LINES - 1
+            note += f"; it is longer than {VIEW_MAX_LINES} lines, the rest is not shown"
+        if len(matches) > 1:
+            others = ", ".join(f"{s['name']} (line {s['start']})" for s in matches[1:6])
+            note += f"; also defined: {others}"
+        lines, total, cut = self._numbered(path, start, end)
+        return self._fit(rel, lines, start, total, note), 0, {"_captured_truncated": cut}
 
     def _search(self, args: SearchArgs) -> tuple[str, Optional[int], dict[str, Any]]:
         path = self._path(args.path)

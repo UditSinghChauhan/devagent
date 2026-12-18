@@ -2826,3 +2826,51 @@ task started. The evidence shows a network outage, not a broken image.
 
 Code: `devagent/swe/candidates.py` (`is_transport_error`, `pull_with_retries`,
 `amend_pull_failures_from_log`), with tests for each branch.
+
+---
+
+## 2026-12-18 — Tools v2 (W3 T4), shared by B1 and P
+
+**Status:** Accepted (owner, 18 Dec 2026: "symbol/whole-function view, larger
+default windows, view header fix")
+**Milestone:** v1 W3 — T4
+
+### Decision
+
+Every attempt records `tools_version`. B0's is `mini-swe-agent-bash`. `v1` is
+the W2 and W3-probe toolset, kept byte for byte. `v2` is used by B1 and P from
+Stage 2 on, and differs from v1 in three ways only:
+
+1. **`view_symbol(path, symbol)`** shows a whole Python function, method or
+   class by name, with its decorators and line numbers.
+   - `symbol` is a name (`parse`) or a qualified name (`Parser.parse`). An
+     exact qualified match wins over a suffix match; other matches are named in
+     the header.
+   - An unknown name lists the file's functions and classes with their line
+     spans (at most 60).
+   - Symbols come from `ast`, run inside the container with the task's own
+     interpreter (`/opt/conda/envs/testbed/bin/python`, else `python3`).
+   - Bounded like `view`: at most 400 lines, then the output limit.
+2. **Minimum window.** A `view` asking for fewer than **100** lines is widened
+   to 100, starting up to **10** lines before `start_line`, and the header says
+   so. The default with no `end_line` is unchanged at 400 lines.
+   - Why: in the budget analysis (`experiments/w3/budget_analysis.md`) agents
+     re-viewed the same file 9–13 times per attempt (median). On 3.5, up to
+     21 of 39 views were 30 lines or fewer.
+3. **The view header states the lines actually shown.**
+   - v1 cut characters from the middle of an over-limit output, but its header
+     still said `lines 1-400`.
+   - v2 cuts whole lines from the middle and says, for example,
+     `lines 1-118 and 284-400 of 400; lines 119-283 are not shown`.
+   - A fail-first test documents v1's wrong header and checks v2's.
+
+The output limit (16,000 characters), the view cap (400 lines) and every other
+limit are unchanged.
+
+### Consequences
+
+- W2 and W3-probe records carry no `tools_version` and replay as v1. A replay
+  drops the key from the replayed record when the original lacks it. Checked:
+  W2 development 16/16 and W3 probe 7/7 identical, 0 provider calls.
+- `swe.task@v2` and B1's other prompts are unchanged; the tool declarations
+  carry the new mechanics.

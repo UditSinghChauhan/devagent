@@ -57,7 +57,7 @@ from devagent.swe.patch import (
 from devagent.swe.prompting import TaskPrompt, build_task_prompt
 from devagent.swe.sandbox import WORKDIR
 from devagent.swe.tasks import SweTaskPublic
-from devagent.swe.tools import ToolBox, ToolCallRecord
+from devagent.swe.tools import TOOLS_VERSION, ToolBox, ToolCallRecord
 
 __all__ = [
     "AttemptState",
@@ -205,6 +205,8 @@ class AttemptState(BaseModel):
     caps: Caps
     #: The T2 rule version the attempt's patch is extracted under.
     patch_rule: str = PATCH_RULE_VERSION
+    #: The tools version; a state saved before W3 T4 has none and used v1.
+    tools_version: str = "v1"
     temperature: str = TEMPERATURE_SETTING
     status: Status = "running"
     cap_hit: Optional[Cap] = None
@@ -254,9 +256,11 @@ def new_state(
     model_name: str,
     caps: Optional[Caps] = None,
     patch_rule: str = PATCH_RULE_VERSION,
+    tools_version: str = TOOLS_VERSION,
 ) -> AttemptState:
     return AttemptState(
         patch_rule=patch_rule,
+        tools_version=tools_version,
         instance_id=task.instance_id,
         base_commit=task.base_commit,
         model_name=model_name,
@@ -313,12 +317,14 @@ def run_b1(
     root: str = WORKDIR,
     clock: Callable[[], float] = time.monotonic,
     patch_rule: str = PATCH_RULE_VERSION,
+    tools_version: str = TOOLS_VERSION,
 ) -> AttemptState:
     """Run (or resume) one B1 attempt in ``sandbox``, a freshly started container.
 
     ``state`` is the last checkpoint of a paused or interrupted attempt; omit
     it to start a new one. A finished state is returned unchanged.
-    ``patch_rule`` applies to a new attempt; a resumed one keeps its own.
+    ``patch_rule`` and ``tools_version`` apply to a new attempt; a resumed one
+    keeps its own.
 
     The gateway must have no fallback provider: a fallback would silently
     change the model under test.
@@ -327,7 +333,10 @@ def run_b1(
         raise ValueError("B1 runs on one model; build the gateway with fallback=None")
     prompt = build_task_prompt(task, patch_rule=patch_rule if state is None else state.patch_rule)
     if state is None:
-        state = new_state(task, prompt, model_name=model_name, caps=caps, patch_rule=patch_rule)
+        state = new_state(
+            task, prompt, model_name=model_name, caps=caps, patch_rule=patch_rule,
+            tools_version=tools_version,
+        )  # fmt: skip
         state.preexisting = sorted(untracked_files(sandbox, root=root))
     else:
         if state.instance_id != task.instance_id or state.model_name != model_name:
@@ -349,6 +358,7 @@ def run_b1(
         preexisting=frozenset(state.preexisting),
         clock=clock,
         patch_rule=state.patch_rule,
+        version=state.tools_version,
     )
     specs = toolbox.specs()
 
