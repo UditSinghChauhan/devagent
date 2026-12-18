@@ -3217,8 +3217,9 @@ and does not count.
 
 **Status:** Accepted (owner, 18 Dec 2026: "If a suspend can count toward the
 30-minute cap, add detection … ends the attempt as infrastructure (re-run,
-never scored), with a test"). The threshold and the scope are proposals
-(Decisions needed).
+never scored), with a test"). The threshold, the scope and the clock change
+below were approved the same day ("Approved: suspend detection (120 s, all
+conditions) and wall-clock-minus-limiter-waits timing for all conditions").
 **Milestone:** v1 W3 — Stage 2
 
 ### What a host suspend does to the clocks (measured, 18 Dec 2026)
@@ -3305,17 +3306,26 @@ No probe attempt was affected.
 - No attempt hit the time cap. The active time per completed attempt was
   105–347 s.
 
-### Decisions needed
+### Owner decisions (18 Dec 2026)
 
-1. **Threshold:** 120 s, as above.
-2. **Scope:** all conditions, as implemented, or B0 only. A suspend does not
-   reach B1's or P's clock, but it still breaks their connections and
-   containers.
-3. **The slow guest clock.** B1's and P's active time currently runs about
-   3.5% under real time; B0's does not, because it uses the wall clock. That
-   is a parity gap between the conditions' 30-minute caps. Recommendation,
-   before the freeze: measure every condition's active time on wall-clock
-   deltas, minus limiter waits. The suspend rule removes the only case where
-   wall-clock deltas mislead. Replay is unaffected, because timings are
-   normalised. The alternative is to keep monotonic time and record the
-   measured rate with each campaign.
+1. **Threshold:** 120 s, as above. Approved.
+2. **Scope:** all conditions (B0, B1, P), as implemented. Approved.
+3. **Active time is measured on the wall clock, minus limiter waits, for every
+   condition.** Approved.
+   - The problem: B1's and P's active time was measured on `time.monotonic`,
+     which ran about 3.5% under real time here. B0's was measured on the wall
+     clock. So the conditions' 30-minute caps were not equal.
+   - The change: `run_b1` and `run_p` now default to
+     `devagent.swe.baseline.active_clock`, which reads `time.time()` when
+     called. B0 is unchanged: mini-swe-agent's `time.time`, with limiter waits
+     moved out of its clock.
+   - The suspend rule removes the one case where wall-clock deltas mislead.
+   - Replay is unaffected, because timings are normalised.
+   - Tests:
+     - `test_active_time_is_measured_on_the_wall_clock` (B1 and P) makes every
+       `time.time()` read jump 1,000 s while the monotonic clock runs
+       normally;
+     - `test_the_time_cap_binds_on_the_wall_clock` (B1), and the P test, reach
+       the 1,800 s cap that way.
+   - All three tests failed on the previous monotonic default.
+   - Tool `seconds` in records use the same clock.

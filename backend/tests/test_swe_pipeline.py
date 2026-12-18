@@ -300,6 +300,21 @@ def test_the_attempt_caps_apply_across_roles(make_settings, public_task, repo):
     assert state.patch == ""  # the diff is still extracted: only a test file so far
 
 
+def test_active_time_is_measured_on_the_wall_clock(make_settings, public_task, repo, monkeypatch):
+    # DECISIONS, 2026-12-18, "Host suspend": P's active time uses the wall clock,
+    # as B0's and B1's do. Each wall-clock read jumps 1,000 s; the monotonic
+    # clock moves a few seconds, so on it this attempt would submit.
+    import time
+
+    from test_swe_baseline import JumpingWall
+
+    monkeypatch.setattr(time, "time", JumpingWall())
+    state, _, _ = attempt(public_task, repo, HAPPY, make_settings)  # the default 1,800 s cap
+
+    assert state.status == "budget_exhausted" and state.cap_hit == "wall_time"
+    assert state.elapsed_s >= 1800
+
+
 def test_role_budgets_must_fit_the_call_cap(public_task):
     with pytest.raises(ValueError, match="exceed the call cap"):
         PState(

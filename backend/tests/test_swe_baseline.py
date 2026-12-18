@@ -345,6 +345,45 @@ def test_the_token_cap_counts_input_and_output(make_settings, public_task, repo)
     assert state.patch == ""
 
 
+class JumpingWall:
+    """``time.time`` that advances ``step`` seconds at every read (the monotonic clock is untouched)."""
+
+    def __init__(self, step: float = 1000.0):
+        import time
+
+        self.now, self.step = time.time(), step
+
+    def __call__(self) -> float:
+        self.now += self.step
+        return self.now
+
+
+def test_active_time_is_measured_on_the_wall_clock(make_settings, public_task, repo, monkeypatch):
+    # DECISIONS, 2026-12-18, "Host suspend": B1's active time uses the wall
+    # clock, as B0's does. The monotonic clock moves only a few seconds here.
+    import time
+
+    monkeypatch.setattr(time, "time", JumpingWall())
+    gateway = gateway_for(make_settings, [step(VIEW), step(SUBMIT)])
+
+    state, _ = attempt(public_task, repo, gateway, caps=Caps(wall_time_s=1e9))
+
+    assert state.status == "submitted"
+    assert state.elapsed_s >= 2000  # at least two turns, each spanning a wall-clock jump
+
+
+def test_the_time_cap_binds_on_the_wall_clock(make_settings, public_task, repo, monkeypatch):
+    import time
+
+    monkeypatch.setattr(time, "time", JumpingWall())
+    gateway = gateway_for(make_settings, [step(VIEW)] * 5)
+
+    state, _ = attempt(public_task, repo, gateway)  # the default 1,800 s cap
+
+    assert state.status == "budget_exhausted" and state.cap_hit == "wall_time"
+    assert len(state.calls) < 5
+
+
 def test_the_wall_time_cap_uses_active_time(make_settings, public_task, repo):
     ticks = iter(range(0, 10_000, 100))  # every clock read advances 100 s
     gateway = gateway_for(make_settings, [step(VIEW)] * 20)

@@ -36,7 +36,6 @@ from __future__ import annotations
 
 import shlex
 import sqlite3
-import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Optional, TypedDict
@@ -49,6 +48,7 @@ from devagent.swe.baseline import (
     SWE_B1_TRUNCATED_V1,
     Caps,
     ProviderEvent,
+    active_clock,
     call_record,
     infrastructure_reason,
     limiter_waited,
@@ -171,7 +171,7 @@ def run_p(
     caps: Optional[Caps] = None,
     checkpoint: Callable[[PState], None] = lambda state: None,
     root: str = WORKDIR,
-    clock: Callable[[], float] = time.monotonic,
+    clock: Callable[[], float] = active_clock,
     patch_rule: str = PATCH_RULE_VERSION,
     tools_version: str = TOOLS_VERSION,
     budgets: Optional[RoleBudgets] = None,

@@ -70,6 +70,7 @@ __all__ = [
     "SWE_B1_NO_TOOL_V2",
     "SWE_B1_TRUNCATED_V1",
     "TEMPERATURE_SETTING",
+    "active_clock",
     "call_record",
     "infrastructure_reason",
     "limiter_waited",
@@ -305,6 +306,19 @@ def infrastructure_reason(error: InfrastructureError) -> str:
     return "server_quota" if isinstance(error, ServerQuotaExhausted) else "provider"
 
 
+def active_clock() -> float:
+    """The clock B1's and P's active time is measured on: the wall clock.
+
+    The same clock B0 uses (mini-swe-agent's ``time.time``), so the
+    conditions' 30-minute caps are equal. Measured in WSL2, the guest's monotonic
+    clock ran about 3.5% slow. A host suspend, the one case where wall-clock
+    deltas would mislead, ends the attempt as infrastructure
+    (:mod:`devagent.swe.suspend`). DECISIONS, 2026-12-18, "Host suspend".
+    Read at call time, so a test can move it.
+    """
+    return time.time()
+
+
 def run_b1(
     task: SweTaskPublic,
     *,
@@ -315,7 +329,7 @@ def run_b1(
     caps: Optional[Caps] = None,
     checkpoint: Callable[[AttemptState], None] = lambda state: None,
     root: str = WORKDIR,
-    clock: Callable[[], float] = time.monotonic,
+    clock: Callable[[], float] = active_clock,
     patch_rule: str = PATCH_RULE_VERSION,
     tools_version: str = TOOLS_VERSION,
 ) -> AttemptState:
