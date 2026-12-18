@@ -3329,3 +3329,41 @@ No probe attempt was affected.
        the 1,800 s cap that way.
    - All three tests failed on the previous monotonic default.
    - Tool `seconds` in records use the same clock.
+
+## 2026-12-18 — Result: the P probe on `gemini-3.5-flash-lite` is NO-GO
+
+**Status:** Recorded (owner, 18 Dec 2026: "Do not resume. Record the P probe
+as NO-GO: 0/6 completed, smolvm and eodag not completed, counted as not
+resolved per the pre-registration").
+**Milestone:** v1 W3 — Stage 2
+
+Development probe, not the evaluation. Pre-registered above, run on
+2026-12-18 (Pacific) at `bbe82b6`.
+
+- **Resolved: 0 of 8.** Six tasks completed: all six abstained, and none was
+  resolved by either grader. **Decision: NO-GO** (rule: ≥ 2 of 8).
+- **Not completed, counted as not resolved:**
+  - `celestoai__smolvm-172`: three infrastructure endings (HTTP 503 "high
+    demand" at the same call), so the campaign stopped on repeated
+    infrastructure endings;
+  - `cs-si__eodag-2176`: never started.
+  - Neither is run on another date. 293 of the day's 480 requests were used.
+- **P-pre:** resolved on 0 of 6. Every patch was empty.
+- **B1, same model and tasks (T1 probe):** 0 of 8.
+- **Every gate failure** (4 per task: after the Code Generator and after each
+  Debugger round) had the reason "the change edits no source file".
+- **Not one `edit` or `create` call** came from the Code Generator or a
+  Debugger on any task; the only one in the whole probe was a Test Generator's
+  `create`. Five of six tasks had no reproduction test.
+- **Debugger rounds 2 and 3 were never sampled.** Each round saw a request
+  identical to round 1's (same handoff, same failure reason, empty patch), so
+  the response cache answered all 12 of their calls in every attempt.
+- **No attempt was affected by a host suspend**, and no attempt hit the time
+  cap.
+- **Replay:** all six completed attempts replay identically from the cache.
+
+Records: `experiments/w3/p_probe_records.jsonl` (header
+`p_probe_records_campaign.json`). Summary: `experiments/w3/p_probe_summary.{md,json}`,
+made by `scripts/summarise_p_probe.py` (no model call). The diagnosis of why P
+made no edit on 3.5 is reported to the owner separately; no harness change
+follows from this entry.
