@@ -1,0 +1,13 @@
+{
+  "generated_at": "2026-12-18T10:49:09+00:00",
+  "records": "experiments/w3/p_v2_smoke_records.jsonl",
+  "attempts": 1,
+  "identical": 1,
+  "provider_calls": 0,
+  "results": [
+    {
+      "attempt_id": "huggingface__huggingface_hub-4056__P__1",
+      "result": "identical"
+    }
+  ]
+}

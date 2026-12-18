@@ -3602,3 +3602,50 @@ positions, never the IDs. Only these files may name an evaluation-pool task:
 
 Ignored paths (`.cache/`, `state/`, the dataset copy, the official grader's
 runs) are not part of the repository and are not checked.
+
+## 2026-12-18 — P v2: validation on the 3.1 smoke task
+
+**Status:** Recorded (owner, 18 Dec 2026: "Validate on the 3.1 smoke task
+with 0 new calls where possible, otherwise ≤ 60 calls on 3.1").
+**Milestone:** v1 W3 — Stage 2
+
+**Why calls were needed.** p-v2's prompts and requests differ from p-v1's,
+so no cached response could answer them; a validation with 0 calls was not
+possible.
+
+**Run.**
+
+- Campaign `w3-p-v2-smoke`: P `p-v2` on `huggingface__huggingface_hub-4056`
+  (a development task, not one of the 8 probe tasks), on
+  `gemini-3.1-flash-lite`.
+- Pacific date 2026-12-18. **30 requests** on 3.1 that day; no 429 or 503.
+- Code at `5d694f0`. The record says `dirty`: the next commit's two files
+  (DECISIONS.md and an eval-ID test) were being edited during the run, and
+  neither is P code.
+
+**Result.**
+
+- `submitted` after 30 calls. **Resolved by both graders**, and P-pre is the
+  same patch.
+- Calls by role:
+  - Explainer 10: it **handed over itself**, on a narrowed turn, one span;
+  - Test Generator 8: it handed over a reproduction test;
+  - Code Generator 11: edits at calls 19 and 22, then `done`;
+  - Documentation Writer 1.
+- The gate passed on its first run, so no Debugger round was needed.
+- Gemini accepted a narrowed tool list alongside earlier calls to tools no
+  longer offered. One narrowed-out call (the Test Generator's `run`) was
+  refused with the list of available tools, as designed.
+- 0 cached calls, keying `campaign-occurrence-v1`. The record replays
+  identically with 0 calls (`p_v2_smoke_records_replay.json`).
+
+**Comparison with p-v1 on this task (code `c7957c3`):** 44 calls; the
+Explainer ran out of calls; the gate passed only after Debugger round 2;
+P-pre was not resolved.
+
+This is one task on the development model. It shows that p-v2 runs end to
+end and that the narrowing works with the provider. It does not estimate
+P's resolve rate.
+
+Records: `experiments/w3/p_v2_smoke_records.jsonl`, with its header and
+official reports.
