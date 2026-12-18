@@ -138,6 +138,67 @@ def test_the_w3_p_probe_selection_is_the_same_eight_tasks_in_w2_order():
     assert tasks == w2["tasks"] and len(tasks) == 8 and held == []
 
 
+@pytest.mark.parametrize(
+    "extra",
+    [
+        ["--model", "gemini-3.5-flash-lite"],  # B0 and B1 by default
+        ["--model", "gemini-3.1-flash-lite", "--conditions", "B1"],
+        ["--model", "gemini-3.5-flash-lite", "--conditions", "P", "B1"],
+        ["--model", "gemini-3.5-flash", "--conditions", "P"],
+        ["--model", "gemini-3.1-flash-lite", "--conditions", "P", "--mode", "eval",
+         "--manifest", "m.json"],
+    ],
+)  # fmt: skip
+def test_the_w3_p_select_runs_only_p_on_the_two_flash_lite_models_in_dev_mode(
+    no_loading, tmp_path, capsys, extra
+):
+    code = script.main(
+        ["--name", "t", "--records", str(tmp_path / "r.jsonl"), "--select", "w3-p-select", *extra]
+    )
+
+    err = capsys.readouterr().err
+    assert code == 2 and "w3-p-select" in err
+    assert "gemini-3.5-flash-lite or gemini-3.1-flash-lite" in err
+    assert not (tmp_path / "r.jsonl").exists()
+
+
+def test_the_w3_p_select_selection_is_the_same_eight_tasks_in_w2_order_and_needs_a_clean_tree():
+    w2 = json.loads((ROOT / "experiments" / "w2" / "dev_records_campaign.json").read_text())
+    args = script.argparse.Namespace(
+        select="w3-p-select", tasks=None, seed=0, pools_file=str(script.POOLS)
+    )
+
+    tasks, held = script.select(args)
+
+    assert tasks == w2["tasks"] and len(tasks) == 8 and held == []
+    assert script.CLEAN_TREE_SELECTIONS == {"w3-p-select"}
+
+
+def test_a_campaigns_own_outputs_are_its_records_header_reports_and_replay():
+    own = script.own_outputs(ROOT / "experiments" / "w3" / "p_select_35_records.jsonl")
+    assert own == [
+        "experiments/w3/p_select_35_records.jsonl",
+        "experiments/w3/p_select_35_records_campaign.json",
+        "experiments/w3/p_select_35_records_official_reports/",
+        "experiments/w3/p_select_35_records_replay.json",
+    ]
+
+
+def test_a_clean_tree_selection_refuses_a_dirty_tree_before_loading_anything(
+    no_loading, tmp_path, capsys, monkeypatch
+):
+    monkeypatch.setattr(script, "tree_problem", lambda *a: "uncommitted changes: x.py")
+    records = ROOT / "experiments" / "w3" / "never_written_records.jsonl"
+    code = script.main(
+        ["--name", "t", "--records", str(records), "--select", "w3-p-select",
+         "--model", "gemini-3.1-flash-lite", "--conditions", "P"]
+    )  # fmt: skip
+
+    assert code == 2
+    assert "clean, committed tree: uncommitted changes: x.py" in capsys.readouterr().err
+    assert not records.exists()
+
+
 def test_a_p_campaign_header_carries_ps_prompt_fingerprints_and_others_do_not():
     assert "P" not in script.prompts(["B0", "B1"])
     p = script.prompts(["P"])["P"]

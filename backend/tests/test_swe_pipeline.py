@@ -295,6 +295,28 @@ def test_a_p_v2_explainer_out_of_calls_hands_over_the_code_it_viewed_first(
     assert state.status == "submitted"
 
 
+def test_an_exhausted_explainers_handoff_is_cut_to_its_token_cap(
+    make_settings, public_task, repo, monkeypatch
+):
+    from devagent.swe.pipeline import graph
+
+    # 10 estimated tokens = 40 characters: lines 1 (16 chars) and 2 (20 chars) of
+    # pkg/mod.py fit, line 3 does not, and no localisation span fits after them.
+    monkeypatch.setattr(graph, "EXPLORED_HANDOFF_MAX_TOKENS", 10)
+    view = step(("view", {"path": "pkg/mod.py"}))
+    script = [view, CREATE_REPRO, HANDOFF_TEST, FIX, DONE, DOC]
+    state, _, _ = attempt(
+        public_task, repo, script, make_settings, budgets=RoleBudgets(explainer=1)
+    )
+
+    (only,) = state.spans.spans
+    assert state.spans.explored == 1 and (only.path, only.start, only.end) == ("pkg/mod.py", 1, 6)
+    shown, marker = only.code.split("[... ", 1)
+    assert shown == "     1\tdef f():\n     2\t    return 1\n" and len(shown) <= 40
+    assert marker.startswith("lines 3-6 of this span not shown")
+    assert graph.EXPLORED_HANDOFF_MAX_TOKENS * graph.CHARS_PER_TOKEN == 40
+
+
 def test_p_v2_shows_each_role_its_calls_left(make_settings, public_task, repo):
     _, _, provider = attempt(public_task, repo, HAPPY, make_settings)
     requests = provider.requests

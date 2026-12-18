@@ -3460,9 +3460,10 @@ The W2 and W3 results stand as recorded. Output:
 
 ## 2026-12-18 — P v2 (`p-v2`): handoff, calls left, narrowing, budgets
 
-**Status:** Approved (owner, 18 Dec 2026), components (a)–(c). Component (a)
-is implemented as interpreted below; the owner confirms or corrects that
-interpretation in the review.
+**Status:** Approved (owner, 18 Dec 2026), components (a)–(c). The
+interpretation of (a) below, a token cap on that handoff, and the Code
+Generator's lost `abstain` once narrowed were confirmed the same day; see
+"P v2: owner confirmations and the handoff's token cap" below.
 **Milestone:** v1 W3 — Stage 2
 
 These are P-only changes. B0, B1, the tools, the gate, the caps, the patch
@@ -3597,8 +3598,8 @@ positions, never the IDs. Only these files may name an evaluation-pool task:
   agreement).
 - `experiments/w1/swe_pools_draft.json`: the pool definition the check reads.
 - `experiments/w1/swe_stats.json`: W1's statistics, a research artifact
-  recorded in W1, which this rule does not rewrite. *Owner to confirm this
-  exception.*
+  recorded in W1, which this rule does not rewrite. Exception confirmed by
+  the owner (18 Dec 2026: "exempt swe_stats.json").
 
 Ignored paths (`.cache/`, `state/`, the dataset copy, the official grader's
 runs) are not part of the repository and are not checked.
@@ -3649,3 +3650,251 @@ P's resolve rate.
 
 Records: `experiments/w3/p_v2_smoke_records.jsonl`, with its header and
 official reports.
+
+## 2026-12-18 — P v2: owner confirmations and the handoff's token cap
+
+**Status:** Approved (owner, 18 Dec 2026: "(1) the exhausted-Explainer
+handoff as you describe, with a token cap on the handoff, recorded in
+DECISIONS; (2) keep no-abstain after narrowing").
+**Milestone:** v1 W3 — Stage 2
+
+**Confirmed:**
+
+- Component (a) of "P v2" as recorded: an Explainer that runs out of calls
+  hands over the code it viewed, then the localisation tool's matches.
+- Once its tools narrow, the Code Generator has no `abstain`.
+
+**Token cap.** The code in an exhausted Explainer's handoff is capped at
+**4,000 estimated tokens** (`EXPLORED_HANDOFF_MAX_TOKENS`). The estimate is 4
+characters a token, the one `estimate_request_tokens` uses.
+
+- The cap applies on top of the line limits: 8 spans, 100 lines a span, 400
+  lines in all. A voluntary handoff's 400 lines are about 4,000 tokens.
+- The Explainer's viewed spans are taken most recent first. A span that only
+  partly fits is cut to the whole lines that fit, with the usual "not shown"
+  marker. Once nothing more fits, no further span is added.
+- A localisation match tops the handoff up only if it fits whole.
+- p-v1 and a voluntary handoff are unchanged.
+
+**Effect on recorded runs:** none.
+
+- The validation run (`w3-p-v2-smoke`) had a voluntary handoff, so the cap
+  never applied, and its record still replays identically.
+- No P prompt changes, so the p-v2 fingerprints are unchanged.
+
+**Test:** `test_an_exhausted_explainers_handoff_is_cut_to_its_token_cap`.
+
+## 2026-12-18 — Clean-tree campaigns and a per-date daily limit
+
+**Status:** Approved (owner, 18 Dec 2026: "The probe must run from a clean,
+committed tree: no edits during either campaign, and abort if the record
+would be dirty"; "480 allowances for 3.5 and 3.1 on that date only").
+**Milestone:** v1 W3 — Stage 2
+
+**Clean tree** (`scripts/run_campaign.py`, `CLEAN_TREE_SELECTIONS`;
+`Campaign.tree_check`; `campaign.tree_problem`). For a clean-tree selection
+(so far only `w3-p-select`), "clean" means HEAD is the starting commit and
+`git status` shows no change except the campaign's own outputs. The own
+outputs are its records, its header, its official reports and its replay
+file, which a resumed campaign already has. Ignored paths do not count.
+
+- **Before anything is read:** the script refuses to start (exit 2) unless
+  the tree is clean.
+- **Before each task, each attempt and each record:** the campaign checks
+  again. If the tree has changed, it stops with `dirty tree`, a halt (stop
+  and ask), before the record is written. The attempt's checkpoint is kept,
+  so a later run can record it without a new call.
+- **The record's `git_revision.dirty`** is `false` exactly when the start
+  check passed.
+- **Two campaigns in a row:** the first campaign's outputs are new files,
+  so they must be committed before the second campaign starts.
+
+**Per-date daily limit** (`devagent.llm.ratelimit`, `daily_overrides`). A
+model's daily request limit can now differ on one named Pacific date. Before
+this, a budget could only lower the daily limit, never raise it, so 3.1 could
+not get 480 on one date. Every other date keeps the model's
+`requests_per_day`.
+
+**Tests:**
+
+- tree checks before tasks, attempts and records;
+- a stopped attempt is recorded later without a new call;
+- `tree_problem` on a real repository;
+- the script's refusal before loading;
+- the daily override on its date only.
+
+## 2026-12-19 — Pre-registration: P v2 on both models, and the model-selection rule
+
+**Status:** Accepted (owner, 18 Dec 2026: "commit the pre-registration as
+drafted with the config change and push before any request, with 3.1
+running even if 3.5 passes"). Registered and pushed before any request of
+this probe.
+**Milestone:** v1 W3 — Stage 2
+
+### Purpose
+
+Choose the evaluation model, or stop.
+
+- Earlier results on these 8 tasks, all on 3.5:
+  - P resolved 0 of 8 on 2026-12-18 (NO-GO, P v1);
+  - B1 resolved 0 of 8 on 2026-12-17.
+- The diagnosis found two causes:
+  - **P's design:** the Code Generator started from a fresh context with 18
+    calls, and the Explainer never handed over;
+  - **a cache defect:** the Debugger's rounds 2 and 3 were never sampled.
+- Both are now addressed:
+  - P v2 for the design;
+  - campaign-scoped cache keys for the defect.
+- This probe runs P v2 on both models, on the same 8 development tasks, on
+  one Pacific date.
+
+**This is the final design iteration.** If neither model reaches 2 of 8, the
+probe stops and is reported. No further P change or model probe follows
+without a new owner decision.
+
+It is a development probe, not the evaluation. Its tasks are
+development-pool tasks, and none of its numbers is pooled with any
+evaluation result.
+
+### Probe date
+
+**2026-12-19 (Pacific)**, which starts at 13:30 IST. Every probe request for
+both models is sent on that date, and none on any other date.
+
+### What runs
+
+Nothing in this table changes between the first and the last probe request.
+
+| Item | Value |
+|---|---|
+| Condition | P only, **graph `p-v2`**, code at this entry's commit (DECISIONS, 2026-12-18, "P v2" and "P v2: owner confirmations and the handoff's token cap") |
+| Models | `gemini-3.5-flash-lite`, then `gemini-3.1-flash-lite`; every `modelVersion` recorded |
+| Order | **sequential**: the 3.5 campaign first and to its end, then the 3.1 campaign. Never both at once |
+| Temperature | provider default (not sent) |
+| Prompts | listed below the table |
+| Tools | tools v2; localisation `bm25-ident-v1`. Narrowing at a third of the calls left or fewer (p-v2) |
+| Role budgets | Explainer 12, Test Generator 8, Code Generator 22, Debugger 3 × 5, Documentation Writer 1 (58 in all) |
+| Exhausted-Explainer handoff | the Explainer's viewed code, then localisation matches; at most 4,000 estimated tokens |
+| Gate | as in "P: the role pipeline (W3 T5)", with the related-tests `<prefix>` form |
+| Patch rule | `w2-v3` |
+| Caps | 60 model calls across all roles; 1,800 s of active time on the wall clock, minus limiter waits; 4,000,000-token safety ceiling |
+| Host suspend | an attempt that spans a suspend (a jump of more than 120 s between the wall and monotonic clocks) ends as infrastructure and is re-run |
+| Response cache | **keying `campaign-occurrence-v1`**, explained under the table |
+| Tree | **clean and committed** (DECISIONS, "Clean-tree campaigns") |
+| Tasks | the 8 W2 development tasks, in W2's order: `astronomy-commons__lsdb-1349`, `macbre__sql-metadata-625_interface`, `ultraplot__ultraplot-696`, `schemathesis__schemathesis-3778`, `pyinfra-dev__pyinfra-1679_interface`, `itsdnns__docsight-437`, `celestoai__smolvm-172`, `cs-si__eodag-2176` |
+| Campaigns | `w3-p-select-35` and `w3-p-select-31`, `--mode dev`, seed 0, `scripts/run_campaign.py --select w3-p-select` (P only, these 8 tasks, these two models) |
+| Dataset | the verified local copy of revision `34d5a58864acf91613740a09ec5d205228dcfa39` |
+| Grading | ours and the official SWE-rebench grader (`e4907b7a`); a disagreement stops the campaign (W2 rule) |
+| Interface | not shown (`interface_shown: false`) |
+
+**Prompts (p-v2 fingerprints):**
+
+| Prompt | Fingerprint |
+|---|---|
+| system `swe_b1.system@v2` | `f7a93a747fb95c5a` |
+| `swe_p.explainer@v2` | `d43ea306f963830f` |
+| `swe_p.testgen@v2` | `e1b2efb32eacd752` |
+| `swe_p.codegen@v2` | `7fcd967b5bed4961` |
+| `swe_p.debugger@v2` | `1ce0585d7479f184` |
+| `swe_p.docwriter@v1` | `85fcc06a3b6acec2` |
+
+The replies are `swe_b1.no_tool@v2` and `swe_b1.truncated@v1`.
+
+**Response cache:** the key is (campaign ID, request hash, occurrence within
+the attempt). As a result:
+
+- no response recorded on 2026-12-18, or in any other campaign, is reused;
+- a request repeated within an attempt is sampled fresh;
+- only a re-run of an attempt in the same campaign replays its answers.
+
+**Tree:**
+
+- No repository file is edited during either campaign.
+- The campaign refuses to start, or stops before writing a record, if the
+  tree is not the starting commit plus its own outputs.
+
+No prompt, tool, budget, gate, cache or pipeline code changes during the
+probe. If a change becomes necessary, the probe stops and the change goes to
+the owner. A runner halt stops the probe until the owner decides.
+
+### Procedure on the day
+
+1. **13:00 IST:** T3 (evaluation-candidate validation) is paused if it is
+   running, and `experiments/w3/validation_report.{json,md}` are committed.
+   The tree is then clean.
+2. **From 13:30 IST** (00:00 Pacific): the 3.5 campaign
+   (`experiments/w3/p_select_35_records.jsonl`).
+3. The 3.5 campaign's outputs and summary are committed (no code change), so
+   the 3.1 campaign also starts from a clean tree.
+4. The 3.1 campaign (`experiments/w3/p_select_31_records.jsonl`).
+5. Its outputs and summary are committed, and T3 resumes.
+
+### Allowances (2026-12-19 only)
+
+- **`gemini-3.5-flash-lite`:** at most **480 requests** on 2026-12-19
+  (Pacific), in the budget `w3-p-select-3.5-2026-12-19`.
+  - The zero budget `w3-after-probe-no-evaluation-model` now starts on
+    2026-12-20.
+  - 3.5 stays at 0 on every other date from 2026-12-12 to 2027-12-31, except
+    the two earlier probe dates.
+- **`gemini-3.1-flash-lite`:** at most **480 requests** on 2026-12-19
+  (Pacific), in the daily override `w3-p-select-3.1-2026-12-19`.
+  - For that date only, this overrides the working agreement's 450 a day.
+  - The measured free-tier limit is 500.
+  - Every other date keeps 450.
+- A test checks both models on every date from 2026-12-12 to 2027-12-31.
+- As in both earlier probes, a task is **not completed** and counts as **not
+  resolved** if:
+  - fewer than 60 requests remain before an attempt;
+  - an attempt pauses on the allowance; or
+  - an `infrastructure` ending cannot be re-run within the allowance, or the
+    campaign stops on repeated infrastructure endings.
+
+  It is not run on another date.
+
+### Outputs
+
+- `experiments/w3/p_select_35_records.jsonl` and
+  `experiments/w3/p_select_31_records.jsonl`, each with its header and
+  official reports.
+- Summaries from `scripts/summarise_p_probe.py`, headed "Development probe:
+  not the evaluation". Each covers, per task:
+  - P resolved (official grader), and P-pre;
+  - calls, cache hits and edits by role;
+  - gate runs and Debugger rounds;
+  - the paired B1 result on the same model: the T1 probe for 3.5, W2's dev
+    records for 3.1.
+
+### Model-selection rule (a planning heuristic, not a statistical test)
+
+**P resolved** means the final P attempt: a submitted, gated patch that the
+official grader resolves. Abstentions and P-pre do not count.
+
+1. **3.5:** if P v2 on `gemini-3.5-flash-lite` resolves **≥ 2 of 8**, the
+   evaluation model is `gemini-3.5-flash-lite`.
+2. **Else 3.1:** if P v2 on `gemini-3.1-flash-lite` resolves **≥ 2 of 8**,
+   the evaluation model is `gemini-3.1-flash-lite`.
+3. **Else:** stop and report. This is the final design iteration.
+
+The 3.1 campaign runs after the 3.5 campaign in every case, so both results
+are on record. If 3.5 reaches 2 of 8, 3.1's result does not change the
+choice.
+
+### Context (recorded before any request)
+
+- **Earlier results on these 8 tasks:**
+  - B1 on 3.1 (W2): 0 of 8;
+  - B1 on 3.5 (T1 probe): 0 of 8;
+  - P v1 on 3.5 (2026-12-18): 0 of 8.
+- **P successes so far:**
+  - the P v1 3.1 smoke run, on a different development task
+    (`huggingface__huggingface_hub-4056`);
+  - the P v2 validation run on that same task (30 calls, both graders
+    resolved).
+- **Published knowledge cutoffs:**
+  - `gemini-3.1-flash-lite`: January 2025;
+  - `gemini-3.5-flash-lite`: March 2026, with some domains at January 2025.
+
+  If 3.1 is chosen, the evaluation model's cutoff is not later than 3.5's.
+- **Cache audit:** no scored W2 or W3 attempt received a cached response
+  from outside its own re-run chain (`experiments/w3/cache_origin_audit.md`).

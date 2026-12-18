@@ -35,7 +35,7 @@ import shutil
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Optional, Sequence
+from typing import Any, Callable, Optional, Sequence
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
@@ -67,6 +67,7 @@ from devagent.swe.campaign import (  # noqa: E402
     normalise,
     replay_record,
     select_dev_tasks,
+    tree_problem,
 )
 from devagent.swe.dataset_copy import (  # noqa: E402
     DatasetCopy,
@@ -99,8 +100,24 @@ PROBE_CONDITIONS = ["B1"]
 #: model, on the same 8 tasks in the same order; the 2026-12-18 allowance applies.
 P_PROBE_SELECTION = "w3-p-probe"
 P_PROBE_CONDITIONS = ["P"]
+#: W3 P model-selection probe (DECISIONS.md, 2026-12-19 pre-registration): P v2 on
+#: both models, on the same 8 tasks in the same order; the 2026-12-19 allowances apply.
+P_SELECT_SELECTION = "w3-p-select"
 #: Every selection allowed to send requests to the evaluation model, with its conditions.
-EVAL_MODEL_SELECTIONS = {PROBE_SELECTION: PROBE_CONDITIONS, P_PROBE_SELECTION: P_PROBE_CONDITIONS}
+EVAL_MODEL_SELECTIONS = {
+    PROBE_SELECTION: PROBE_CONDITIONS,
+    P_PROBE_SELECTION: P_PROBE_CONDITIONS,
+    P_SELECT_SELECTION: P_PROBE_CONDITIONS,
+}
+#: The models each of those selections may run on.
+SELECTION_MODELS = {
+    PROBE_SELECTION: (PROBE_MODEL,),
+    P_PROBE_SELECTION: (PROBE_MODEL,),
+    P_SELECT_SELECTION: (PROBE_MODEL, DEV_MODEL),
+}
+#: Selections that run only from a clean, committed tree, and stop rather than
+#: write a record from a changed one (owner, 18 Dec 2026).
+CLEAN_TREE_SELECTIONS = frozenset({P_SELECT_SELECTION})
 W2_DEV_HEADER = ROOT / "experiments" / "w2" / "dev_records_campaign.json"
 #: The keys a resumed campaign must not change.
 FIXED = (
@@ -274,8 +291,37 @@ def gateway(settings, *, replay: bool) -> tuple[LLMGateway, Optional[RateLimiter
     return built, limiter, provider
 
 
+def no_tree_problem() -> Optional[str]:
+    return None
+
+
+def refuse_dirty(args: argparse.Namespace, problem: str) -> int:
+    print(
+        f"error: --select {args.select} runs only from a clean, committed tree: {problem}",
+        file=sys.stderr,
+    )
+    return 2
+
+
+def own_outputs(records: Path) -> list[str]:
+    """The repository paths a campaign writing ``records`` creates itself."""
+    rel = records.resolve().relative_to(ROOT).as_posix()
+    stem = rel[: -len(".jsonl")] if rel.endswith(".jsonl") else rel
+    return [rel, f"{stem}_campaign.json", f"{stem}_official_reports/", f"{stem}_replay.json"]
+
+
 def run(args: argparse.Namespace, settings, ids: list[str], held: list[str]) -> int:
     git = git_revision(ROOT)
+    tree_check: Callable[[], Optional[str]] = no_tree_problem
+    if args.select in CLEAN_TREE_SELECTIONS:
+        # Clean means HEAD with no change but this campaign's own outputs (which
+        # a resumed campaign already has); the record's ``dirty`` says the same.
+        own = own_outputs(Path(args.records))
+        problem = tree_problem(ROOT, git["commit"], own)
+        if problem:
+            return refuse_dirty(args, problem)
+        git = {"commit": git["commit"], "dirty": False}
+        tree_check = functools.partial(tree_problem, ROOT, git["commit"], own)
     copy = dataset_copy(args, settings)
     if args.mode == "dev":
         tasks = load_tasks(ids, copy)
@@ -382,6 +428,7 @@ def run(args: argparse.Namespace, settings, ids: list[str], held: list[str]) -> 
         dataset=header["dataset"],
         log=functools.partial(print, flush=True),
         preflight=first_problem,
+        tree_check=tree_check,
     )
     try:
         result = campaign.run()
@@ -448,7 +495,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--records", required=True)
     chosen = parser.add_mutually_exclusive_group()
     chosen.add_argument("--tasks", nargs="+")
-    chosen.add_argument("--select", choices=("w2-dev", PROBE_SELECTION, P_PROBE_SELECTION))
+    chosen.add_argument("--select", choices=("w2-dev", *EVAL_MODEL_SELECTIONS))
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--model", default=DEV_MODEL)
     parser.add_argument(
@@ -475,16 +522,22 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     if args.select in EVAL_MODEL_SELECTIONS:
         wanted = EVAL_MODEL_SELECTIONS[args.select]
-        if args.mode != "dev" or args.model != PROBE_MODEL or list(args.conditions) != wanted:
+        models = SELECTION_MODELS[args.select]
+        if args.mode != "dev" or args.model not in models or list(args.conditions) != wanted:
             print(
-                f"error: --select {args.select} runs only {' '.join(wanted)} on {PROBE_MODEL} "
-                "in --mode dev (DECISIONS.md, W3 probe pre-registrations)",
+                f"error: --select {args.select} runs only {' '.join(wanted)} on "
+                f"{' or '.join(models)} in --mode dev (DECISIONS.md, W3 probe pre-registrations)",
                 file=sys.stderr,
             )
             return 2
     elif args.model.startswith("gemini-3.5"):
         print("error: no requests to gemini-3.5 before W4", file=sys.stderr)
         return 2
+    if args.select in CLEAN_TREE_SELECTIONS and not args.replay:
+        # Refused before anything is read; run() checks again and keeps checking.
+        problem = tree_problem(ROOT, git_revision(ROOT)["commit"], own_outputs(Path(args.records)))
+        if problem:
+            return refuse_dirty(args, problem)
     if not args.replay:
         if args.mode == "dev" and not (args.tasks or args.select):
             parser.error("--mode dev needs --tasks or --select")

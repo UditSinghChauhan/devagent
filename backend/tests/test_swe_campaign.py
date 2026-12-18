@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
 from contextlib import contextmanager
 from functools import partial
 from pathlib import Path
@@ -37,6 +38,7 @@ from devagent.swe.campaign import (
     normalise,
     replay_record,
     select_dev_tasks,
+    tree_problem,
 )
 from devagent.swe.metrics import condition_summary
 from devagent.swe.patch import PATCH_RULE_VERSION
@@ -326,6 +328,56 @@ def test_the_preflight_runs_again_before_every_attempt(world):
 
     assert stop.value.reason == "preflight"
     assert len(world.records()) == 1  # the first attempt finished and was recorded
+
+
+def test_a_changed_tree_stops_the_campaign_before_the_record_and_keeps_the_attempt(world):
+    # Checks: the task, attempt 1, then attempt 1's record: the tree changed meanwhile.
+    checks = iter([None, None, "uncommitted changes: notes.md"])
+    seed = seed_with_first(world.task.instance_id, "B1")
+
+    with pytest.raises(CampaignStop) as stop:
+        world.campaign(ScriptedModel(), seed=seed, tree_check=lambda: next(checks)).run()
+
+    assert stop.value.reason == "dirty tree" and "notes.md" in stop.value.detail
+    assert world.records() == []  # no record from a changed tree
+    assert list((world.tmp / "work" / "state").glob("*__B1.json"))  # the attempt is kept
+
+    # Once the tree is clean again, the finished attempt is recorded without a new call.
+    provider = ScriptedModel(b1=[])
+    world.campaign(provider, seed=seed).run()
+    assert [r["condition"] for r in world.records()] == ["B1", "B0"]
+    assert all(not r.get("superseded") for r in world.records())
+    assert [r for r in provider.requests if [t.name for t in r.tools] != ["bash"]] == []
+
+
+def test_the_tree_check_runs_before_every_task_and_attempt(world):
+    provider = ScriptedModel()
+
+    with pytest.raises(CampaignStop) as stop:
+        world.campaign(provider, tree_check=lambda: "HEAD moved from abc to def").run()
+
+    assert stop.value.reason == "dirty tree"
+    assert provider.requests == [] and world.containers == 0 and world.pulled == []
+
+
+def test_tree_problem_ignores_only_the_campaigns_own_outputs(tmp_path):
+    root = tmp_path / "r"
+    commit = make_repo(root, {"a.py": "x = 1\n"})
+    own = ["exp/r.jsonl", "exp/r_campaign.json", "exp/r_official_reports/"]
+
+    assert tree_problem(root, commit) is None
+    (root / "exp" / "r_official_reports").mkdir(parents=True)
+    (root / "exp" / "r.jsonl").write_text("{}\n")
+    (root / "exp" / "r_official_reports" / "one.json").write_text("{}")
+    assert tree_problem(root, commit, own) is None
+    assert "exp/r.jsonl" in tree_problem(root, commit)  # not exempt without ``own``
+    (root / "notes.md").write_text("draft")
+    assert tree_problem(root, commit, own) == "uncommitted changes: notes.md"
+    (root / "notes.md").unlink()
+    (root / "a.py").write_text("x = 2\n")
+    assert tree_problem(root, commit, own) == "uncommitted changes: a.py"
+    subprocess.run(["git", "commit", "-qam", "edit"], cwd=root, check=True)
+    assert tree_problem(root, commit, own).startswith(f"HEAD moved from {commit[:7]}")
 
 
 def seed_with_first(task_id: str, first: str) -> int:

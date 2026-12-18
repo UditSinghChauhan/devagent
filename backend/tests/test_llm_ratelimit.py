@@ -457,6 +457,8 @@ class TestRepositoryConfig:
     #: pre-registration) and P (2026-12-18 pre-registration).
     PROBE_DATE = date(2026, 12, 17)
     P_PROBE_DATE = date(2026, 12, 18)
+    #: The P model-selection probe (2026-12-19 pre-registration): both models.
+    P_SELECT_DATE = date(2026, 12, 19)
     PROBE_ALLOWANCE = 480
 
     def test_the_evaluation_model_allowance_is_480_on_each_probe_date_and_0_on_every_other(self):
@@ -466,12 +468,41 @@ class TestRepositoryConfig:
             for hour, minute in ((0, 0), (12, 0), (23, 59)):
                 clock = FakeClock(pacific(day.year, day.month, day.day, hour, minute, 0))
                 room = RateLimiter(self.CONFIG, clock=clock).remaining_today(EVAL_MODEL)
-                probe_dates = (self.PROBE_DATE, self.P_PROBE_DATE)
+                probe_dates = (self.PROBE_DATE, self.P_PROBE_DATE, self.P_SELECT_DATE)
                 expected = self.PROBE_ALLOWANCE if day in probe_dates else 0
                 if room != expected:
                     wrong.append((day.isoformat(), hour, minute, room))
             day += timedelta(days=1)
         assert wrong == []
+
+    def test_the_development_model_allows_480_on_the_selection_date_and_450_on_every_other(self):
+        day, last = date(2026, 12, 12), date(2027, 12, 31)
+        wrong = []
+        while day <= last:
+            for hour, minute in ((0, 0), (12, 0), (23, 59)):
+                clock = FakeClock(pacific(day.year, day.month, day.day, hour, minute, 0))
+                room = RateLimiter(self.CONFIG, clock=clock).remaining_today(DEV_MODEL)
+                expected = 480 if day == self.P_SELECT_DATE else 450
+                if room != expected:
+                    wrong.append((day.isoformat(), hour, minute, room))
+            day += timedelta(days=1)
+        assert wrong == []
+
+    def test_the_selection_allowances_stop_at_480_and_lapse_at_the_next_pacific_midnight(self):
+        for model, limit in (
+            (EVAL_MODEL, "budget:w3-p-select-3.5-2026-12-19"),
+            (DEV_MODEL, "requests_per_day"),
+        ):
+            clock = FakeClock(pacific(2026, 12, 19, 0, 0, 30))
+            rl = RateLimiter(self.CONFIG, clock=clock)
+            for _ in range(self.PROBE_ALLOWANCE):
+                rl.acquire(model, 1)
+                clock.advance(5)  # stay under 15 requests a minute
+            with pytest.raises(QuotaExhausted) as raised:
+                rl.acquire(model, 1)
+            assert (raised.value.limit, raised.value.allowed) == (limit, self.PROBE_ALLOWANCE)
+            clock.advance((pacific(2026, 12, 20, 0, 0, 1) - clock.now()).total_seconds())
+            assert rl.remaining_today(model) == (0 if model == EVAL_MODEL else 450)
 
     def test_the_probe_allowance_stops_at_480_and_lapses_at_the_next_pacific_midnight(self):
         clock = FakeClock(pacific(2026, 12, 17, 0, 0, 30))
@@ -499,18 +530,16 @@ class TestRepositoryConfig:
         assert raised.value.allowed == self.PROBE_ALLOWANCE
         assert raised.value.limit == "budget:w3-p-probe-2026-12-18"
 
+        # The next Pacific day is the selection probe's own date, with its own 480.
         clock.advance((pacific(2026, 12, 19, 0, 0, 1) - clock.now()).total_seconds())
-        with pytest.raises(QuotaExhausted) as raised:
-            rl.acquire(EVAL_MODEL, 1)
-        assert raised.value.allowed == 0
-        assert raised.value.limit == "budget:w3-after-probe-no-evaluation-model"
+        assert rl.remaining_today(EVAL_MODEL) == self.PROBE_ALLOWANCE
 
     @pytest.mark.parametrize(
         ("moment", "budget"),
         [
             (pacific(2026, 12, 12, 9, 0, 0), "w2-to-w4-no-evaluation-model"),
             (pacific(2026, 12, 16, 23, 59, 59), "w2-to-w4-no-evaluation-model"),
-            (pacific(2026, 12, 19, 0, 0, 0), "w3-after-probe-no-evaluation-model"),
+            (pacific(2026, 12, 20, 0, 0, 0), "w3-after-probe-no-evaluation-model"),
             (pacific(2026, 12, 25, 23, 59, 0), "w3-after-probe-no-evaluation-model"),
         ],
     )
@@ -524,6 +553,26 @@ class TestRepositoryConfig:
 
     def test_the_development_model_has_no_budget(self):
         assert self.CONFIG.for_model(DEV_MODEL).budgets == ()
+
+    def test_a_daily_override_applies_on_its_date_only_and_must_be_unique(self):
+        config = RateLimitConfig.from_dict(
+            {"models": {"m": {"requests_per_day": 3, "daily_overrides": [
+                {"name": "o", "date": "2026-12-19", "requests_per_day": 5}]}}}
+        )  # fmt: skip
+        limits = config.for_model("m")
+        assert limits.daily_limit(date(2026, 12, 19)) == 5
+        assert limits.daily_limit(date(2026, 12, 18)) == 3
+        with pytest.raises(ValueError, match="same date"):
+            RateLimitConfig.from_dict(
+                {"models": {"m": {"daily_overrides": [
+                    {"name": "a", "date": "2026-12-19", "requests_per_day": 5},
+                    {"name": "b", "date": "2026-12-19", "requests_per_day": 6}]}}}
+            )  # fmt: skip
+        with pytest.raises(ValueError, match="positive"):
+            RateLimitConfig.from_dict(
+                {"models": {"m": {"daily_overrides": [
+                    {"name": "a", "date": "2026-12-19", "requests_per_day": 0}]}}}
+            )  # fmt: skip
 
 
 class TestConfigLoading:

@@ -125,6 +125,11 @@ RECURSION_LIMIT = 400
 #: Spans the harness hands over when the Explainer runs out of calls (p-v2: at
 #: least this many, the Explainer's viewed code first).
 FORCED_SPANS = 5
+#: p-v2: the most code, in estimated tokens, an exhausted Explainer's handoff
+#: carries (owner, 18 Dec 2026). A voluntary handoff's 400 lines are about this.
+EXPLORED_HANDOFF_MAX_TOKENS = 4_000
+#: The estimate the rate limiter uses (``estimate_request_tokens``).
+CHARS_PER_TOKEN = 4
 #: The header of a successful ``view`` or ``view_symbol`` result (tools v2).
 _VIEWED = re.compile(r"^(?P<path>[^\s:]+): lines (?P<start>\d+)-(?P<a>\d+)(?: and \d+-(?P<b>\d+))?")
 _MUTATING = frozenset({"edit", "create", "run"})
@@ -562,12 +567,16 @@ def _explored_spans(ctx: _Ctx, s: PState, run: RoleRun) -> SpanHandoff:
 
     Within the handoff's limits (:data:`~.roles.HANDOFF_MAX_SPANS` spans,
     :data:`~.roles.HANDOFF_SPAN_MAX_LINES` lines each,
-    :data:`~.roles.HANDOFF_MAX_LINES` in all); a range overlapping one already
-    taken is skipped. The localisation tool's matches fill up to
-    :data:`FORCED_SPANS` spans.
+    :data:`~.roles.HANDOFF_MAX_LINES` in all) and a token cap of
+    :data:`EXPLORED_HANDOFF_MAX_TOKENS` on all the code handed over (estimated at
+    4 characters a token, as the rate limiter estimates). A range overlapping
+    one already taken is skipped; a span that only partly fits the token cap is
+    cut to whole lines that fit. The localisation tool's matches fill up to
+    :data:`FORCED_SPANS` spans, each only if it fits whole.
     """
     items: list[HandoffSpanItem] = []
     used = 0
+    chars_left = EXPLORED_HANDOFF_MAX_TOKENS * CHARS_PER_TOKEN
 
     def overlaps(path: str, start: int, end: int) -> bool:
         return any(i.path == path and start <= i.end and i.start <= end for i in items)
@@ -584,12 +593,23 @@ def _explored_spans(ctx: _Ctx, s: PState, run: RoleRun) -> SpanHandoff:
             lines, _, _ = ctx.toolbox._numbered(ctx.toolbox._path(path), start, shown_end)
         except _ToolError:
             continue
-        if not lines:
+        kept: list[str] = []
+        size = 0
+        for line in lines:
+            if size + len(line) > chars_left:
+                break
+            kept.append(line)
+            size += len(line)
+        if not kept:
+            if lines:
+                break  # the token cap is reached
             continue
-        code = "".join(lines)
+        shown_end = start + len(kept) - 1
+        code = "".join(kept)
         if shown_end < end:
             code += f"[... lines {shown_end + 1}-{end} of this span not shown ...]\n"
-        used += len(lines)
+        used += len(kept)
+        chars_left -= size
         items.append(HandoffSpanItem(path=path, start=start, end=end, code=code))
     explored = len(items)
     if explored < FORCED_SPANS:
@@ -597,9 +617,11 @@ def _explored_spans(ctx: _Ctx, s: PState, run: RoleRun) -> SpanHandoff:
             if len(items) >= FORCED_SPANS:
                 break
             size = sp.code.count("\n")
-            if overlaps(sp.path, sp.start, sp.end) or used + size > HANDOFF_MAX_LINES:
+            fits = used + size <= HANDOFF_MAX_LINES and len(sp.code) <= chars_left
+            if overlaps(sp.path, sp.start, sp.end) or not fits:
                 continue
             used += size
+            chars_left -= len(sp.code)
             items.append(sp)
     return SpanHandoff(spans=items, forced=True, explored=explored)
 

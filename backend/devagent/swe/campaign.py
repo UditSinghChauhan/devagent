@@ -89,6 +89,7 @@ __all__ = [
     "normalise",
     "replay_record",
     "select_dev_tasks",
+    "tree_problem",
 ]
 
 RECORD_SCHEMA = "devagent.swe.run_record/v1"
@@ -124,6 +125,34 @@ def git_revision(root: Path) -> dict[str, Any]:
         ).stdout
 
     return {"commit": git("rev-parse", "HEAD").strip(), "dirty": bool(git("status", "--porcelain"))}
+
+
+def tree_problem(root: Path, commit: str, own: Sequence[str] = ()) -> Optional[str]:
+    """Why the tree is not ``commit`` exactly, or ``None``.
+
+    ``own`` are repository-relative paths the running campaign writes (its
+    records, header and reports; a directory ends in ``/``): changes there
+    do not count. Any other change, tracked or untracked (ignored files
+    aside), or a moved HEAD, does.
+    """
+
+    def git(*args: str) -> str:
+        return subprocess.run(
+            ["git", *args], cwd=root, capture_output=True, text=True, check=True
+        ).stdout
+
+    head = git("rev-parse", "HEAD").strip()
+    if head != commit:
+        return f"HEAD moved from {commit[:7]} to {head[:7]}"
+    changed = []
+    for line in git("status", "--porcelain", "--untracked-files=all").splitlines():
+        path = line[3:].split(" -> ")[-1].strip('"')
+        if not any(path == o or (o.endswith("/") and path.startswith(o)) for o in own):
+            changed.append(path)
+    if changed:
+        more = f" and {len(changed) - 5} more" if len(changed) > 5 else ""
+        return f"uncommitted changes: {', '.join(changed[:5])}{more}"
+    return None
 
 
 # ---------------------------------------------------------------------------
@@ -643,11 +672,27 @@ class Campaign:
     #: Campaign-scoped cache keys (DECISIONS, 2026-12-18, "Cache keying").
     #: ``False`` only reproduces the request-hash keying of earlier campaigns.
     cache_scoped: bool = True
+    #: Returns why the tree is not the campaign's clean starting commit, or
+    #: ``None`` (:func:`tree_problem`). Checked before each task, before each
+    #: attempt and before each record is written: a campaign that must run from
+    #: a clean tree stops (``dirty tree``, a halt) rather than write a record
+    #: from a changed one. The attempt's checkpoint is kept.
+    tree_check: Callable[[], Optional[str]] = lambda: None
 
     def _check_preflight(self) -> None:
         problem = self.preflight()
         if problem:
             raise CampaignStop("preflight", problem)
+        self._check_tree()
+
+    def _check_tree(self) -> None:
+        problem = self.tree_check()
+        if problem:
+            raise CampaignStop("dirty tree", problem)
+
+    def _append(self, record: dict[str, Any]) -> None:
+        self._check_tree()
+        self.records.append(record)
 
     @property
     def context(self) -> dict[str, Any]:
@@ -726,7 +771,7 @@ class Campaign:
                 condition_order=order, started_at=started_at, supersedes=supersedes,
             )  # fmt: skip
             if state.status == "infrastructure":
-                self.records.append(build_record(state, grading=None, **record_args))
+                self._append(build_record(state, grading=None, **record_args))
                 self._retire(task_id, condition, attempt)
                 counts[(task_id, condition)] = counts.get((task_id, condition), 0) + 1
                 self.log(f"    {condition}: infrastructure ({state.infrastructure_reason})")
@@ -735,11 +780,11 @@ class Campaign:
                 supersedes = attempt
                 continue
             if state.status == "error":
-                self.records.append(build_record(state, grading=None, **record_args))
+                self._append(build_record(state, grading=None, **record_args))
                 self._retire(task_id, condition, attempt)
                 raise CampaignStop("error", f"{attempt}: {state.error}")
             grading = self._grade(task, condition, attempt, state, record_args)
-            self.records.append(build_record(state, grading=grading, **record_args))
+            self._append(build_record(state, grading=grading, **record_args))
             self._retire(task_id, condition, attempt)
             counts[(task_id, condition)] = counts.get((task_id, condition), 0) + 1
             resolved = grading["official"]["resolved"]
