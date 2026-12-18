@@ -23,7 +23,7 @@ from devagent.schemas import LLMRequest, LLMResponse, TokenUsage, ToolCall
 from devagent.swe.baseline import Caps
 from devagent.swe.harness_metrics import harness_metrics
 from devagent.swe.pipeline import PState, RoleBudgets, load_checkpoint, run_p
-from devagent.swe.pipeline.gate import regressions, repro_failure_accepted
+from devagent.swe.pipeline.gate import regressions, related_test_files, repro_failure_accepted
 from devagent.swe.pipeline.prompts import ROLE_PROMPTS, build_role_prompt
 from devagent.swe.pipeline.roles import parse_span_lines
 from devagent.swe.prompting import SWE_TASK_V2
@@ -432,6 +432,28 @@ def test_which_reproduction_failures_count():
     assert not repro_failure_accepted(_result(0))[0]
     assert not repro_failure_accepted(_result(5))[0]
     assert not repro_failure_accepted(_result(1, timed_out=True))[0]
+
+
+def test_related_tests_match_names_then_imports(tmp_path):
+    files = {
+        "src/lib/utils/tqdm.py": "X = 1\n",
+        "tests/test_tqdm.py": "def test_a():\n    pass\n",
+        "tests/test_utils_tqdm.py": "def test_b():\n    pass\n",
+        "tests/tqdm_test.py": "def test_c():\n    pass\n",
+        "tests/test_other.py": "from lib.utils.tqdm import X\n",
+        "tests/test_unrelated.py": "import os\n",
+        "tests/test_mytqdm.py": "def test_d():\n    pass\n",
+        "tests/conftest.py": "from lib.utils.tqdm import X\n",
+    }
+    root = tmp_path / "r"
+    make_repo(root, files)
+
+    related = related_test_files(LocalShellSandbox(root), ["src/lib/utils/tqdm.py"], root=str(root))
+
+    assert related == [
+        "tests/test_tqdm.py", "tests/test_utils_tqdm.py", "tests/tqdm_test.py",
+        "tests/test_other.py",
+    ]  # fmt: skip
 
 
 def test_regressions_are_base_passes_that_no_longer_pass():

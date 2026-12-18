@@ -10,7 +10,8 @@ The gate passes when, on the current working tree,
 **Related tests** (proposed; DECISIONS, 2026-12-18, "P's gate"): for each
 non-test Python file the source patch changes, the tracked test files
 
-- named ``test_<stem>.py`` or ``<stem>_test.py`` (for ``__init__.py`` the
+- named ``test_<stem>.py``, ``test_<prefix>_<stem>.py`` (such as
+  ``test_utils_<stem>.py``) or ``<stem>_test.py`` (for ``__init__.py`` the
   package's name), then
 - that import the module (``import a.b.c`` / ``from a.b.c import ...`` /
   ``from a.b import c``, with a leading ``src/`` or ``lib/`` dropped),
@@ -167,7 +168,10 @@ def related_test_files(
         parts = source[:-3].split("/")
         stem = parts[-2] if parts[-1] == "__init__" and len(parts) > 1 else parts[-1]
         wanted = {f"test_{stem}.py", f"{stem}_test.py"}
-        by_name += [t for t in tests if t.rsplit("/", 1)[-1] in wanted]
+        prefixed = re.compile(rf"^test_\w+_{re.escape(stem)}\.py$")  # e.g. test_utils_<stem>.py
+        by_name += [
+            t for t in tests if (name := t.rsplit("/", 1)[-1]) in wanted or prefixed.match(name)
+        ]
     patterns = [pat for source in sources for pat in _import_patterns(source)]
     by_import: list[str] = []
     if patterns and tests:

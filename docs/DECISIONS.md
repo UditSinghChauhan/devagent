@@ -3060,8 +3060,13 @@ The gate passes when the reproduction test passes on the changed tree and no
 related existing test regresses.
 
 - **Related tests.** For each non-test Python file the source patch changes:
-  - tracked test files named `test_<stem>.py` or `<stem>_test.py` (for
-    `__init__.py`, the package name);
+  - tracked test files named `test_<stem>.py`, `test_<prefix>_<stem>.py` or
+    `<stem>_test.py` (for `__init__.py`, the package name). The `<prefix>`
+    form was added after the 3.1 smoke run, before this probe was
+    pre-registered. In that run, `utils/tqdm.py` had no related test
+    because the repository names its test file `tests/test_utils_tqdm.py`
+    and imports the module in a multi-line `from … import (…)`, which the
+    single-line import patterns do not match;
   - then test files that import the module (`import a.b.c`,
     `from a.b.c import …`, `from a.b import c`; a leading `src/` or `lib/`
     is dropped).
@@ -3105,6 +3110,24 @@ role sequence, the spans, the reproduction test, every gate run, the
 Debugger rounds, P-pre and the summary. Its `tool_calls` name each tool's
 role and call. Records of B0 and B1 are unchanged; the W2 and probe records
 still replay identically.
+
+### Smoke run (3.1, one development task; `experiments/w3/p_smoke_records.jsonl`)
+
+`huggingface__huggingface_hub-4056` on `gemini-3.1-flash-lite`, code at
+`c7957c3`. It ended `submitted` after 44 calls, and both graders resolved it.
+
+- Calls per role: Explainer 10 (out of calls, so the localisation spans
+  were handed over), Test Generator 9, Code Generator 12, Debugger 6 + 6,
+  Documentation Writer 1.
+- The Explainer's `run` edits (two scratch scripts and one source file)
+  were reverted at its handoff.
+- The first gate failed: P-pre does not pass the reproduction test, and the
+  official grader does not resolve it either. Debugger round 1 failed the
+  gate again. Round 2 passed it, and that final patch is resolved.
+- No related test was found (see the `<prefix>` name form above).
+
+This is one task on the development model. It shows that the pipeline runs
+end to end in a real container; it does not estimate P's resolve rate.
 
 ### Decisions needed
 

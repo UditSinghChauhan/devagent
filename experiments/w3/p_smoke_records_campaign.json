@@ -1,0 +1,67 @@
+{
+  "schema": "devagent.swe.run_record/v1",
+  "campaign_id": "w3-p-smoke",
+  "created_at": "2026-12-18T06:49:20+00:00",
+  "mode": "dev",
+  "seed": 0,
+  "model": "gemini-3.1-flash-lite",
+  "temperature": "provider default",
+  "conditions": [
+    "P"
+  ],
+  "tasks": [
+    "huggingface__huggingface_hub-4056"
+  ],
+  "held_back": [],
+  "caps": {
+    "calls": 60,
+    "tokens": 4000000,
+    "wall_time_s": 1800.0
+  },
+  "prompts": {
+    "B1": {
+      "swe_b1.system@v2": "f7a93a747fb95c5a",
+      "swe.task@v2": "064d04b105714ad3"
+    },
+    "B0": {
+      "mini_swe_agent": "2.4.6",
+      "config": "94a094bb5925bd56"
+    },
+    "P": {
+      "roles": {
+        "explainer": "928e352d5a66d2eb",
+        "testgen": "179341284fb4bc97",
+        "codegen": "7f430fbb2b17f594",
+        "debugger": "fd88cf9400a428c1",
+        "docwriter": "85fcc06a3b6acec2",
+        "system": "f7a93a747fb95c5a"
+      },
+      "graph_version": "p-v1",
+      "budgets": {
+        "explainer": 10,
+        "testgen": 10,
+        "codegen": 18,
+        "debugger_rounds": 3,
+        "debugger": 6,
+        "docwriter": 1
+      }
+    }
+  },
+  "interface_shown": false,
+  "patch_rule": "w2-v3",
+  "dataset": {
+    "name": "nebius/SWE-rebench-leaderboard",
+    "revision": "34d5a58864acf91613740a09ec5d205228dcfa39",
+    "local_copy_sha256": "66eef490d24761523b804de04af773cfec6c26e2c70057bf5a047db9a44bce3d",
+    "local_copy_rows": 1720
+  },
+  "official_harness": {
+    "repo": "github.com/SWE-rebench/SWE-bench-fork",
+    "commit": "e4907b7a90eafaa1f0a6428fd04fe31cdd8b4284"
+  },
+  "git_revision_at_start": {
+    "commit": "c7957c3cab494764133d674155f9fa470f9b708f",
+    "dirty": true
+  },
+  "min_calls_remaining": 60
+}
