@@ -264,6 +264,12 @@ def test_a_campaign_runs_both_conditions_grades_them_and_prunes(world):
     assert "native" in b0["grading"]
     b1 = next(r for r in records if r["condition"] == "B1")
     assert [t["tool"] for t in b1["tool_calls"]] == ["view", "edit", "submit"]
+    assert b1["tools_version"] == "v2" and b0["tools_version"] == "mini-swe-agent-bash"
+    # W3: computed at grading time, for every condition.
+    for record in records:
+        metrics = record["grading"]["harness_metrics"]
+        assert metrics["calls"] >= 1 and metrics["gold_files"]
+        assert set(metrics) >= {"calls_before_first_gold_edit", "edit_share"}
     assert world.pulled == world.pruned == [world.task.public.docker_image]
     # The conversation is kept beside the records, not in them.
     for record in records:

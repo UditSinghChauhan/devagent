@@ -55,8 +55,10 @@ from devagent.llm.gateway import LLMGateway
 from devagent.swe.baseline import AttemptState, Caps, run_b1
 from devagent.swe.baseline_b0 import B0State, run_b0
 from devagent.swe.grading import Grader, GradingDisagreement, grade_attempt
+from devagent.swe.harness_metrics import harness_metrics
 from devagent.swe.manifest import draw_order, pools_from_manifest
 from devagent.swe.metrics import outcome_class
+from devagent.swe.patch import changed_paths
 from devagent.swe.sandbox import ExecResult, SandboxError
 from devagent.swe.tasks import SweTask
 from devagent.utils.hashing import content_hash
@@ -762,7 +764,7 @@ class Campaign:
         if condition == "B0" and state.status == "submitted":
             native = state.native_submission or ""
         try:
-            return grade_attempt(
+            grading = grade_attempt(
                 task,
                 state.patch or "",
                 attempt,
@@ -770,6 +772,11 @@ class Campaign:
                 official=self.official,
                 native_patch=native,
             )
+            # Computed here, after the attempt: the gold file list never reaches it.
+            grading["harness_metrics"] = harness_metrics(
+                condition, state, changed_paths(task.evaluation.patch)
+            )
+            return grading
         except GradingDisagreement as error:
             record = build_record(state, grading=error.grading, **record_args)
             record["grading_disagreement"] = True

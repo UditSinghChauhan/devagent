@@ -16,15 +16,10 @@ The gold patch is read from the pinned local dataset copy for these
 development tasks only, to locate the files a fix touches. It is used for this
 analysis and never reaches a prompt or a tool.
 
-Each call's tool calls are known by name and order (``calls[i].tool_calls``), so
-B1's flat tool log and B0's per-message actions are assigned to calls exactly.
-B0's bash commands, and B1's ``run`` commands, are put in a category by the
-patterns below (documented in the output), matched against the command with
-comment lines, heredoc bodies and quoted text removed; the first matching
-category wins in the order edit, test, view, search, script (``python -c``
-probes, reproduction scripts, installs), other. ``rm``/``git checkout`` count as
-edits: they change the working tree. A call is counted once, by its
-highest-ranked action.
+Actions per call and their categories come from :mod:`devagent.swe.harness_metrics`
+(shared with the campaign's grading-time metrics); the patterns are copied into
+the output. Test runs use the W2 audit's runner pattern. A call is counted
+once, by its highest-ranked action.
 """
 
 from __future__ import annotations
@@ -32,8 +27,6 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
-import re
-import shlex
 import statistics
 import sys
 from datetime import datetime, timezone
@@ -43,31 +36,31 @@ from typing import Any, Iterable, Optional, Sequence
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
+from devagent.swe.harness_metrics import (  # noqa: E402
+    CATEGORIES,
+    EDIT_PATTERN,
+    PY_WRITE_PATTERN,
+    SCRIPT_PATTERN,
+    SEARCH_PATTERN,
+    VIEW_PATTERN,
+    attempt_actions,
+    classify_command,
+    command_files,
+    command_window,
+    first_call,
+    shell_skeleton,
+)
 from devagent.swe.patch import changed_paths  # noqa: E402
 from devagent.swe.tools import VIEW_MAX_LINES  # noqa: E402
+
+#: Re-exported: the analysis's categories are the shared module's.
+__all__ = ["classify_command", "command_files", "command_window", "shell_skeleton"]
 
 CAMPAIGNS = {
     "w3-probe": ROOT / "experiments" / "w3" / "probe_records.jsonl",
     "w2-dev": ROOT / "experiments" / "w2" / "dev_records.jsonl",
 }
 OUT = ROOT / "experiments" / "w3" / "budget_analysis.json"
-CATEGORIES = ("edit", "test", "view", "search", "script", "other", "submit")
-
-_EDIT = re.compile(
-    r"\bsed\s+(?:-\S*\s+)*-i|\bperl\s+(?:-\S*\s+)*-i|\btee\b|\bgit\s+(?:apply|checkout)\b|"
-    r"\bpatch\s+-|\b(?:rm|mv|cp)\s|(?<![0-9&<>=-])>{1,2}\s*(?!&|/dev/null)[\w./-]+"
-)
-_PY_WRITE = re.compile(r"\.write(?:_text)?\(|open\([^)]*['\"][wa]")
-# A pager after a pipe (``find . | head``) filters output; it does not view a file.
-_VIEW = re.compile(r"(?:^|[;&(]\s*)(?:cat|head|tail|nl|less|more|sed\s+-n|awk)\b", re.M)
-_SEARCH = re.compile(
-    r"(?:^|[;&|(]\s*)(?:grep|rg|ag|find|ls|tree|git\s+(?:grep|ls-files|log|show|diff|status))\b",
-    re.M,
-)
-_SCRIPT = re.compile(r"(?:^|[;&|(]\s*)(?:python3?|pip|poetry|uv)\b", re.M)
-_HEREDOC = re.compile(r"<<-?\s*['\"]?(\w+)['\"]?")
-_SED_RANGE = re.compile(r"sed\s+-n\s+['\"]?(\d+)\s*,\s*(\d+)\s*p")
-_HEAD = re.compile(r"\b(?:head|tail)\s+-n?\s*(\d+)")
 
 
 def _audit():
@@ -81,140 +74,7 @@ def _audit():
     return module
 
 
-def norm_path(path: str) -> str:
-    path = path.strip().strip("'\"")
-    for prefix in ("/testbed/", "./"):
-        if path.startswith(prefix):
-            path = path[len(prefix) :]
-    return path
-
-
-def shell_skeleton(command: str) -> str:
-    """The command's shell structure: comment lines, heredoc bodies and quoted text removed."""
-    lines, out, marker = command.splitlines(), [], None
-    for line in lines:
-        if marker is not None:
-            if line.strip() == marker:
-                marker = None
-            continue
-        if line.lstrip().startswith("#"):
-            continue
-        if m := _HEREDOC.search(line):
-            marker = m[1]
-        out.append(line)
-    text = "\n".join(out)
-    return re.sub(r"'[^']*'|\"(?:[^\"\\]|\\.)*\"", "''", text)
-
-
-def classify_command(command: str, runner_invocations) -> str:
-    """edit > test > view > search > script > other (see the module docstring)."""
-    skeleton = shell_skeleton(command)
-    if _EDIT.search(skeleton) or (_SCRIPT.search(skeleton) and _PY_WRITE.search(command)):
-        return "edit"
-    if runner_invocations(command):
-        return "test"
-    if _VIEW.search(skeleton):
-        return "view"
-    if _SEARCH.search(skeleton):
-        return "search"
-    if _SCRIPT.search(skeleton):
-        return "script"
-    return "other"
-
-
-def command_files(command: str) -> list[str]:
-    """Path-like arguments of a shell command (``a/b.py``, ``/testbed/x.py``)."""
-    try:
-        tokens = shlex.split(command, posix=True)
-    except ValueError:
-        tokens = command.split()
-    return [norm_path(t) for t in tokens if "/" in t or re.search(r"\.\w{1,5}$", t)]
-
-
-def command_window(command: str) -> Optional[int]:
-    """Lines a shell read asks for: ``sed -n a,bp``, ``head/tail -n N``; None if unbounded."""
-    if m := _SED_RANGE.search(command):
-        return int(m[2]) - int(m[1]) + 1
-    if m := _HEAD.search(command):
-        return int(m[1])
-    return None
-
-
-def b1_actions(state: dict[str, Any], runner_invocations) -> list[dict[str, Any]]:
-    out = []
-    for t in state["tools"]:
-        args, tool = t.get("arguments") or {}, t["tool"]
-        action: dict[str, Any] = {"tool": tool, "files": [], "window": None}
-        if tool == "view":
-            action["category"] = "view"
-            action["files"] = [norm_path(args.get("path", ""))]
-            start = int(args.get("start_line") or 1)
-            end = args.get("end_line")
-            # Lines asked for, as the tool clamps them; no end_line asks for a whole page.
-            asked = (int(end) - start + 1) if end else VIEW_MAX_LINES
-            action["window"] = max(1, min(asked, VIEW_MAX_LINES))
-            action["open_ended"] = end is None
-        elif tool in ("edit", "create"):
-            action["category"], action["files"] = "edit", [norm_path(args.get("path", ""))]
-        elif tool == "search":
-            action["category"] = "search"
-        elif tool in ("submit", "abstain"):
-            action["category"] = "submit"
-        else:
-            command = args.get("command") or ""
-            action["category"] = classify_command(command, runner_invocations)
-            action["command"] = command
-            action["files"] = command_files(command)
-            if action["category"] == "view":
-                action["window"] = command_window(command)
-        out.append(action)
-    return out
-
-
-def b0_actions_by_call(state: dict[str, Any], runner_invocations) -> list[list[dict[str, Any]]]:
-    per_call = []
-    for message in state["messages"]:
-        if message.get("role") != "assistant":
-            continue
-        actions = []
-        for a in (message.get("extra") or {}).get("actions", []):
-            command = a.get("command") or ""
-            category = classify_command(command, runner_invocations)
-            if "COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT" in command:
-                category = "submit"
-            actions.append(
-                {
-                    "tool": "bash",
-                    "category": category,
-                    "command": command,
-                    "files": command_files(command),
-                    "window": command_window(command) if category == "view" else None,
-                }
-            )
-        per_call.append(actions)
-    return per_call
-
-
-def assign_b1(state: dict[str, Any], actions: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
-    """Give each call the tool results it produced, in order."""
-    it, per_call = iter(actions), []
-    for call in state["calls"]:
-        mine = []
-        for _ in call.get("tool_calls") or []:
-            nxt = next(it, None)
-            if nxt is None:
-                break
-            mine.append(nxt)
-        per_call.append(mine)
-    return per_call
-
-
-def _first(per_call: list[list[dict[str, Any]]], test) -> Optional[int]:
-    """Calls made before the first call with an action satisfying ``test``."""
-    for index, actions in enumerate(per_call):
-        if any(test(a) for a in actions):
-            return index
-    return None
+_first = first_call
 
 
 def _median(values: Iterable[float]) -> Optional[float]:
@@ -225,10 +85,7 @@ def _median(values: Iterable[float]) -> Optional[float]:
 def analyse_attempt(
     record: dict[str, Any], state: dict[str, Any], gold_files: Sequence[str], runner_invocations
 ) -> dict[str, Any]:
-    if record["condition"] == "B1":
-        per_call = assign_b1(state, b1_actions(state, runner_invocations))
-    else:
-        per_call = b0_actions_by_call(state, runner_invocations)
+    per_call = attempt_actions(record["condition"], state, runner_invocations, VIEW_MAX_LINES)
     actions = [a for call in per_call for a in call]
     gold = set(gold_files)
     views = [f for a in actions if a["category"] == "view" for f in a["files"] if f]
@@ -443,11 +300,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             "categories": "edit > test > view > search > script > other; B1 tools map directly "
             "(view, search, edit/create, submit/abstain); B0 bash and B1 run commands by pattern "
             "on the command with comments, heredoc bodies and quoted text removed",
-            "edit_pattern": _EDIT.pattern,
-            "python_write_pattern": _PY_WRITE.pattern,
-            "script_pattern": _SCRIPT.pattern,
-            "view_pattern": _VIEW.pattern,
-            "search_pattern": _SEARCH.pattern,
+            "edit_pattern": EDIT_PATTERN.pattern,
+            "python_write_pattern": PY_WRITE_PATTERN.pattern,
+            "script_pattern": SCRIPT_PATTERN.pattern,
+            "view_pattern": VIEW_PATTERN.pattern,
+            "search_pattern": SEARCH_PATTERN.pattern,
             "test_pattern": "the W2 audit's runner pattern (scripts/audit_campaign.py)",
             "calls_before_first_X": "number of calls made before the first call containing X; "
             "null if never",

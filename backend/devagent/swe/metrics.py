@@ -38,6 +38,7 @@ from typing import Any, Iterable, Mapping, Optional, Sequence
 __all__ = [
     "OUTCOMES",
     "condition_summary",
+    "harness_summary",
     "mcnemar_exact",
     "outcome_class",
     "paired_comparison",
@@ -215,6 +216,31 @@ def condition_summary(records: Iterable[Record]) -> dict[str, Any]:
         ),
         "graders_agree": sum(1 for r in rows if r["grading"].get("agree", True)),
         "reliability": reliability_counts(records),
+        "harness": harness_summary(rows),
+    }
+
+
+def harness_summary(rows: Sequence[Record]) -> dict[str, Any]:
+    """The grading-time harness metrics (W3) over scored records that carry them.
+
+    ``calls_before_first_gold_edit`` is summarised over the attempts that edited
+    a gold file; the others are counted. Records graded before W3 carry no
+    metrics and are left out (``records_with_metrics`` says how many count).
+    """
+    metrics = [r["grading"]["harness_metrics"] for r in rows if "harness_metrics" in r["grading"]]
+    gold = [m["calls_before_first_gold_edit"] for m in metrics]
+    reached = [g for g in gold if g is not None]
+    shares = [m["edit_share"] for m in metrics if m["edit_share"] is not None]
+    return {
+        "records_with_metrics": len(metrics),
+        "edited_a_gold_file": len(reached),
+        "never_edited_a_gold_file": len(gold) - len(reached),
+        "calls_before_first_gold_edit": {
+            "mean": _mean(reached),
+            "median": _median(reached),
+            "max": max(reached) if reached else None,
+        },
+        "edit_share": {"mean": _mean(shares), "median": _median(shares)},
     }
 
 
