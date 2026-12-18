@@ -2726,3 +2726,57 @@ campaign header and the W3 report.
   must guard against (W3 report, risks).
 - The probe's process loaded the runner at `145af97` before this change
   landed; its own records and behaviour are unaffected.
+
+---
+
+## 2026-12-18 — Plan amendment: W3 re-plan after the 3.5 probe's NO-GO
+
+**Status:** Accepted (owner, 18 Dec 2026)
+**Milestone:** v1 W3 — amends `WEEK3_BRIEF.md` and plan revision 4
+
+### Context
+
+The W3 floor probe (B1 on `gemini-3.5-flash-lite`, 2026-12-17 Pacific)
+resolved 0 of 8 development tasks: NO-GO under its pre-registered rule
+(`experiments/w3/probe_summary.md`). Six of the seven completed attempts ended
+at the 60-call cap. The owner accepted the NO-GO, and also accepted the resume
+after the DNS halt (pre-registered re-runs, an empty diff over the B1 path).
+
+### Decision
+
+1. **Budget-exhaustion analysis first, with 0 model calls.** It covers the 7
+   scored probe records and the 16 scored W2 development records (B0 and B1
+   on 3.1). Per attempt it reports calls by tool, calls before the first
+   edit, calls before the first view of a gold-patch file, repeated views of
+   a file, view-window sizes, test runs, and context growth per turn. The
+   gold patch is used only to locate files, for development tasks only, and
+   never reaches a prompt or a tool. Output:
+   `experiments/w3/budget_analysis.{json,md}` (`scripts/analyse_budget.py`).
+   It is reported to the owner before any Stage 2 code.
+2. **Stage 2 as briefed, plus:**
+   - (a) **tools v2**, shared by B1 and P: a whole-function/symbol view and
+     larger default view windows, plus the view-header fix already briefed;
+   - (b) **a deterministic localisation tool for P's Code Explainer.** It
+     ranks files and symbols against the problem statement over a per-task
+     repository index, offline and reproducible. The retrieval method
+     (BM25 with ripgrep, or the paper's MiniLM embedder) is the owner's
+     choice on the analysis report and is recorded here when made.
+3. **All development work runs on `gemini-3.1-flash-lite`.** 3.5 is used only
+   by the P probe below.
+4. **P probe at the end of Stage 2.** P runs on the same 8 development tasks
+   on `gemini-3.5-flash-lite`. It is pre-registered in this file before any
+   call, with a new date-scoped allowance of 480 requests on one Pacific date
+   and 0 on every other date (tested). The date is fixed in the
+   pre-registration. **Rule:** ≥ 2 of 8 resolved (official grader) →
+   proceed to Stage 3 and the freeze; 0–1 → stop and report to the owner.
+5. **A runner halt means stop and ask.** After any `halted` stop, and after
+   any stop of the T3 validator, nothing is resumed without the owner's
+   approval, even where a pre-registered re-run would allow it.
+6. **Network-dependent tasks.** The exclusion rule stays as pre-registered:
+   a task whose gold runs fail in our network-less sandbox but pass under the
+   official grader is invalid (`graders_disagree`). The cause is confirmed
+   per task (reframe-3660; pdm-3759 and azure-search-openai-demo-3025 still to
+   confirm) in the W3 report.
+7. **Unattended W4.** A tested way to keep the WSL distro running unattended
+   is proposed in Stage 2. No Windows setting is changed without the owner's
+   approval.
