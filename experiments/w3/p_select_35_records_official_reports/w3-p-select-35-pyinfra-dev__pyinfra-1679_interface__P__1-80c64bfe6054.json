@@ -1,0 +1,42 @@
+{
+    "pyinfra-dev__pyinfra-1679_interface": {
+        "patch_is_None": false,
+        "patch_exists": true,
+        "patch_successfully_applied": true,
+        "resolved": false,
+        "tests_status": {
+            "FAIL_TO_PASS": {
+                "success": [
+                    "tests/test_connectors/test_sshuserclient.py::TestSSHUserConfig::test_connecttimeout_sets_timeout_kwarg"
+                ],
+                "failure": [
+                    "tests/test_connectors/test_sshuserclient.py::TestSSHUserConfig::test_load_ssh_config_proxyjump",
+                    "tests/test_connectors/test_sshuserclient.py::TestSSHUserConfig::test_proxyjump_propagates_connecttimeout"
+                ]
+            },
+            "PASS_TO_PASS": {
+                "success": [
+                    "tests/test_connectors/test_sshuserclient.py::TestSSHUserConfigMissing::test_load_ssh_config_no_exist",
+                    "tests/test_connectors/test_sshuserclient.py::TestSSHUserConfig::test_include_loop_ssh_config",
+                    "tests/test_connectors/test_sshuserclient.py::TestSSHUserConfig::test_invalid_ssh_config",
+                    "tests/test_connectors/test_sshuserclient.py::TestSSHUserConfig::test_load_ssh_config",
+                    "tests/test_connectors/test_sshuserclient.py::TestSSHUserConfig::test_load_ssh_config_identity_agent",
+                    "tests/test_connectors/test_sshuserclient.py::TestSSHUserConfig::test_load_ssh_config_identity_agent_none",
+                    "tests/test_connectors/test_sshuserclient.py::TestSSHUserConfig::test_load_ssh_config_inline_comments",
+                    "tests/test_connectors/test_sshuserclient.py::TestSSHUserConfig::test_load_ssh_config_multiple_known_hosts",
+                    "tests/test_connectors/test_sshuserclient.py::TestSSHUserConfig::test_missing_hostkey",
+                    "tests/test_connectors/test_sshuserclient.py::TestSSHUserConfig::test_test_paramiko_connect_kwargs"
+                ],
+                "failure": []
+            },
+            "FAIL_TO_FAIL": {
+                "success": [],
+                "failure": []
+            },
+            "PASS_TO_FAIL": {
+                "success": [],
+                "failure": []
+            }
+        }
+    }
+}

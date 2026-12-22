@@ -1,0 +1,428 @@
+{
+  "title": "Development probe: not the evaluation",
+  "condition": "P",
+  "model": "gemini-3.5-flash-lite",
+  "tasks": 8,
+  "completed": 8,
+  "resolved": 0,
+  "not_completed": [],
+  "decision": "NO-GO",
+  "rule": ">= 2 of 8 resolved (official grader) proceeds",
+  "paired_resolved": 0,
+  "superseded_attempts": [
+    {
+      "attempt_id": "astronomy-commons__lsdb-1349__P__1",
+      "reason": "provider",
+      "calls": 33,
+      "error": "ProviderOverloadedError: HTTP 503 UNAVAILABLE: This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later."
+    },
+    {
+      "attempt_id": "astronomy-commons__lsdb-1349__P__2",
+      "reason": "provider",
+      "calls": 13,
+      "error": "ProviderOverloadedError: HTTP 503 UNAVAILABLE: This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later."
+    }
+  ],
+  "rows": [
+    {
+      "task_id": "astronomy-commons__lsdb-1349",
+      "p": {
+        "completed": true,
+        "resolved": false,
+        "graders_agree": true,
+        "outcome": "abstained",
+        "cap_hit": null,
+        "calls": 54,
+        "tokens": 775069,
+        "tokens_per_call": 14353,
+        "test_runs": 2,
+        "model_versions": [
+          "gemini-3.5-flash-lite"
+        ],
+        "pre_resolved": false,
+        "calls_by_role": {
+          "explainer": 9,
+          "testgen": 8,
+          "codegen": 22,
+          "debugger": 15,
+          "docwriter": 0
+        },
+        "cached_calls_by_role": {
+          "explainer": 8
+        },
+        "edit_calls_by_role": {
+          "testgen": 1
+        },
+        "gate_runs": 4,
+        "gates_passed": 0,
+        "gate_reasons": [
+          "the change edits no source file"
+        ],
+        "debug_rounds": 3,
+        "repro_test": true,
+        "abstain_reason": "the gate failed after 3 Debugger round(s): the change edits no source file"
+      },
+      "b1": {
+        "completed": true,
+        "resolved": false,
+        "graders_agree": true,
+        "outcome": "no_decision",
+        "cap_hit": "calls",
+        "calls": 60,
+        "tokens": 2767753,
+        "tokens_per_call": 46129,
+        "test_runs": 1,
+        "model_versions": [
+          "gemini-3.5-flash-lite"
+        ]
+      }
+    },
+    {
+      "task_id": "macbre__sql-metadata-625_interface",
+      "p": {
+        "completed": true,
+        "resolved": false,
+        "graders_agree": true,
+        "outcome": "submitted",
+        "cap_hit": null,
+        "calls": 43,
+        "tokens": 473638,
+        "tokens_per_call": 11015,
+        "test_runs": 2,
+        "model_versions": [
+          "gemini-3.5-flash-lite"
+        ],
+        "pre_resolved": false,
+        "calls_by_role": {
+          "explainer": 12,
+          "testgen": 8,
+          "codegen": 22,
+          "debugger": 0,
+          "docwriter": 1
+        },
+        "cached_calls_by_role": {},
+        "edit_calls_by_role": {
+          "codegen": 1
+        },
+        "gate_runs": 1,
+        "gates_passed": 1,
+        "gate_reasons": [],
+        "debug_rounds": 0,
+        "repro_test": false,
+        "abstain_reason": null
+      },
+      "b1": {
+        "completed": true,
+        "resolved": false,
+        "graders_agree": true,
+        "outcome": "no_decision",
+        "cap_hit": "calls",
+        "calls": 60,
+        "tokens": 1531240,
+        "tokens_per_call": 25521,
+        "test_runs": 2,
+        "model_versions": [
+          "gemini-3.5-flash-lite"
+        ]
+      }
+    },
+    {
+      "task_id": "ultraplot__ultraplot-696",
+      "p": {
+        "completed": true,
+        "resolved": false,
+        "graders_agree": true,
+        "outcome": "abstained",
+        "cap_hit": null,
+        "calls": 51,
+        "tokens": 777435,
+        "tokens_per_call": 15244,
+        "test_runs": 3,
+        "model_versions": [
+          "gemini-3.5-flash-lite"
+        ],
+        "pre_resolved": false,
+        "calls_by_role": {
+          "explainer": 12,
+          "testgen": 2,
+          "codegen": 22,
+          "debugger": 15,
+          "docwriter": 0
+        },
+        "cached_calls_by_role": {},
+        "edit_calls_by_role": {
+          "testgen": 1
+        },
+        "gate_runs": 4,
+        "gates_passed": 0,
+        "gate_reasons": [
+          "the change edits no source file"
+        ],
+        "debug_rounds": 3,
+        "repro_test": true,
+        "abstain_reason": "the gate failed after 3 Debugger round(s): the change edits no source file"
+      },
+      "b1": {
+        "completed": true,
+        "resolved": false,
+        "graders_agree": true,
+        "outcome": "no_decision",
+        "cap_hit": "calls",
+        "calls": 60,
+        "tokens": 1881744,
+        "tokens_per_call": 31362,
+        "test_runs": 0,
+        "model_versions": [
+          "gemini-3.5-flash-lite"
+        ]
+      }
+    },
+    {
+      "task_id": "schemathesis__schemathesis-3778",
+      "p": {
+        "completed": true,
+        "resolved": false,
+        "graders_agree": true,
+        "outcome": "abstained",
+        "cap_hit": null,
+        "calls": 57,
+        "tokens": 767682,
+        "tokens_per_call": 13468,
+        "test_runs": 0,
+        "model_versions": [
+          "gemini-3.5-flash-lite"
+        ],
+        "pre_resolved": false,
+        "calls_by_role": {
+          "explainer": 12,
+          "testgen": 8,
+          "codegen": 22,
+          "debugger": 15,
+          "docwriter": 0
+        },
+        "cached_calls_by_role": {},
+        "edit_calls_by_role": {},
+        "gate_runs": 4,
+        "gates_passed": 0,
+        "gate_reasons": [
+          "the change edits no source file"
+        ],
+        "debug_rounds": 3,
+        "repro_test": false,
+        "abstain_reason": "the gate failed after 3 Debugger round(s): the change edits no source file"
+      },
+      "b1": {
+        "completed": true,
+        "resolved": false,
+        "graders_agree": true,
+        "outcome": "no_decision",
+        "cap_hit": "calls",
+        "calls": 60,
+        "tokens": 1641572,
+        "tokens_per_call": 27360,
+        "test_runs": 0,
+        "model_versions": [
+          "gemini-3.5-flash-lite"
+        ]
+      }
+    },
+    {
+      "task_id": "pyinfra-dev__pyinfra-1679_interface",
+      "p": {
+        "completed": true,
+        "resolved": false,
+        "graders_agree": true,
+        "outcome": "submitted",
+        "cap_hit": null,
+        "calls": 43,
+        "tokens": 702001,
+        "tokens_per_call": 16326,
+        "test_runs": 0,
+        "model_versions": [
+          "gemini-3.5-flash-lite"
+        ],
+        "pre_resolved": false,
+        "calls_by_role": {
+          "explainer": 12,
+          "testgen": 8,
+          "codegen": 22,
+          "debugger": 0,
+          "docwriter": 1
+        },
+        "cached_calls_by_role": {},
+        "edit_calls_by_role": {
+          "testgen": 1,
+          "codegen": 2
+        },
+        "gate_runs": 1,
+        "gates_passed": 1,
+        "gate_reasons": [],
+        "debug_rounds": 0,
+        "repro_test": true,
+        "abstain_reason": null
+      },
+      "b1": {
+        "completed": true,
+        "resolved": false,
+        "graders_agree": true,
+        "outcome": "no_decision",
+        "cap_hit": "calls",
+        "calls": 60,
+        "tokens": 1748350,
+        "tokens_per_call": 29139,
+        "test_runs": 1,
+        "model_versions": [
+          "gemini-3.5-flash-lite"
+        ]
+      }
+    },
+    {
+      "task_id": "itsdnns__docsight-437",
+      "p": {
+        "completed": true,
+        "resolved": false,
+        "graders_agree": true,
+        "outcome": "abstained",
+        "cap_hit": null,
+        "calls": 57,
+        "tokens": 788884,
+        "tokens_per_call": 13840,
+        "test_runs": 0,
+        "model_versions": [
+          "gemini-3.5-flash-lite"
+        ],
+        "pre_resolved": false,
+        "calls_by_role": {
+          "explainer": 12,
+          "testgen": 8,
+          "codegen": 22,
+          "debugger": 15,
+          "docwriter": 0
+        },
+        "cached_calls_by_role": {},
+        "edit_calls_by_role": {
+          "testgen": 1,
+          "codegen": 1
+        },
+        "gate_runs": 4,
+        "gates_passed": 0,
+        "gate_reasons": [
+          "9 related test(s) that passed before now fail; no reproduction test: only related tests were checked"
+        ],
+        "debug_rounds": 3,
+        "repro_test": false,
+        "abstain_reason": "the gate failed after 3 Debugger round(s): 9 related test(s) that passed before now fail; no reproduction test: only related tests were checked"
+      },
+      "b1": {
+        "completed": true,
+        "resolved": false,
+        "graders_agree": true,
+        "outcome": "submitted",
+        "cap_hit": null,
+        "calls": 53,
+        "tokens": 3721079,
+        "tokens_per_call": 70209,
+        "test_runs": 5,
+        "model_versions": [
+          "gemini-3.5-flash-lite"
+        ]
+      }
+    },
+    {
+      "task_id": "celestoai__smolvm-172",
+      "p": {
+        "completed": true,
+        "resolved": false,
+        "graders_agree": true,
+        "outcome": "abstained",
+        "cap_hit": null,
+        "calls": 52,
+        "tokens": 1230178,
+        "tokens_per_call": 23657,
+        "test_runs": 1,
+        "model_versions": [
+          "gemini-3.5-flash-lite"
+        ],
+        "pre_resolved": false,
+        "calls_by_role": {
+          "explainer": 12,
+          "testgen": 3,
+          "codegen": 22,
+          "debugger": 15,
+          "docwriter": 0
+        },
+        "cached_calls_by_role": {},
+        "edit_calls_by_role": {
+          "testgen": 1,
+          "codegen": 8,
+          "debugger": 1
+        },
+        "gate_runs": 4,
+        "gates_passed": 0,
+        "gate_reasons": [
+          "the reproduction test still fails (exit 1)"
+        ],
+        "debug_rounds": 3,
+        "repro_test": true,
+        "abstain_reason": "the gate failed after 3 Debugger round(s): the reproduction test still fails (exit 1)"
+      },
+      "b1": {
+        "completed": true,
+        "resolved": false,
+        "graders_agree": true,
+        "outcome": "no_decision",
+        "cap_hit": "calls",
+        "calls": 60,
+        "tokens": 2149335,
+        "tokens_per_call": 35822,
+        "test_runs": 2,
+        "model_versions": [
+          "gemini-3.5-flash-lite"
+        ]
+      }
+    },
+    {
+      "task_id": "cs-si__eodag-2176",
+      "p": {
+        "completed": true,
+        "resolved": false,
+        "graders_agree": true,
+        "outcome": "abstained",
+        "cap_hit": null,
+        "calls": 55,
+        "tokens": 684211,
+        "tokens_per_call": 12440,
+        "test_runs": 2,
+        "model_versions": [
+          "gemini-3.5-flash-lite"
+        ],
+        "pre_resolved": false,
+        "calls_by_role": {
+          "explainer": 11,
+          "testgen": 7,
+          "codegen": 22,
+          "debugger": 15,
+          "docwriter": 0
+        },
+        "cached_calls_by_role": {},
+        "edit_calls_by_role": {
+          "testgen": 1,
+          "codegen": 2,
+          "debugger": 1
+        },
+        "gate_runs": 4,
+        "gates_passed": 0,
+        "gate_reasons": [
+          "the reproduction test still fails (exit 2); 4 related test(s) that passed before now fail"
+        ],
+        "debug_rounds": 3,
+        "repro_test": true,
+        "abstain_reason": "the gate failed after 3 Debugger round(s): the reproduction test still fails (exit 2); 4 related test(s) that passed before now fail"
+      },
+      "b1": {
+        "completed": false,
+        "resolved": false
+      }
+    }
+  ]
+}
