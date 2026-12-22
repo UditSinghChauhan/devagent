@@ -1,0 +1,50 @@
+{
+    "astronomy-commons__lsdb-1349": {
+        "patch_is_None": false,
+        "patch_exists": true,
+        "patch_successfully_applied": true,
+        "resolved": true,
+        "tests_status": {
+            "FAIL_TO_PASS": {
+                "success": [
+                    "tests/lsdb/io/test_to_hats.py::test_save_catalog_with_npix_suffix"
+                ],
+                "failure": []
+            },
+            "PASS_TO_PASS": {
+                "success": [
+                    "tests/lsdb/io/test_to_hats.py::test_save_catalog",
+                    "tests/lsdb/io/test_to_hats.py::test_save_catalog_default_columns",
+                    "tests/lsdb/io/test_to_hats.py::test_save_catalog_default_nested_columns",
+                    "tests/lsdb/io/test_to_hats.py::test_save_catalog_empty_default_columns",
+                    "tests/lsdb/io/test_to_hats.py::test_save_catalog_invalid_default_columns",
+                    "tests/lsdb/io/test_to_hats.py::test_save_catalog_invalid_default_nested_columns",
+                    "tests/lsdb/io/test_to_hats.py::test_save_crossmatch_catalog",
+                    "tests/lsdb/io/test_to_hats.py::test_save_catalog_point_map",
+                    "tests/lsdb/io/test_to_hats.py::test_save_catalog_overwrite",
+                    "tests/lsdb/io/test_to_hats.py::test_save_catalog_when_catalog_is_empty",
+                    "tests/lsdb/io/test_to_hats.py::test_save_empty_catalog_no_error",
+                    "tests/lsdb/io/test_to_hats.py::test_save_catalog_with_some_empty_partitions",
+                    "tests/lsdb/io/test_to_hats.py::test_resume_catalog_collection_write",
+                    "tests/lsdb/io/test_to_hats.py::test_resume_errors_with_different_catalog",
+                    "tests/lsdb/io/test_to_hats.py::test_resume_errors_with_different_hists_and_done",
+                    "tests/lsdb/io/test_to_hats.py::test_resume_errors_with_invalid_parquet",
+                    "tests/lsdb/io/test_to_hats.py::test_resume_catalog_write_all_files_written",
+                    "tests/lsdb/io/test_to_hats.py::test_resume_catalog_write_with_parquet_metadata_files_written",
+                    "tests/lsdb/io/test_to_hats.py::test_resume_catalog_write_with_all_metadata_files_written",
+                    "tests/lsdb/io/test_to_hats.py::test_resume_catalog_write_with_corrupted_metadata_files_written",
+                    "tests/lsdb/io/test_to_hats.py::test_resume_and_overwrite_catalog_write"
+                ],
+                "failure": []
+            },
+            "FAIL_TO_FAIL": {
+                "success": [],
+                "failure": []
+            },
+            "PASS_TO_FAIL": {
+                "success": [],
+                "failure": []
+            }
+        }
+    }
+}
