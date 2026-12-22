@@ -45,6 +45,7 @@ from devagent.swe.dataset_copy import (  # noqa: E402
 )
 from devagent.swe.grading import OfficialGrader, grade_ours  # noqa: E402
 from devagent.swe.patch import PATCH_RULE_VERSION  # noqa: E402
+from devagent.swe.preflight import DNS_WAIT_S, dns_problems  # noqa: E402
 from devagent.swe.sandbox import pull_image, remove_image  # noqa: E402
 from devagent.swe.tasks import tasks_from_splits  # noqa: E402
 
@@ -73,11 +74,14 @@ def select(pool: str, pools_file: Path, validation_file: Path) -> list[str]:
 
 
 def infrastructure_down() -> Optional[str]:
-    """Why validation cannot run right now, or ``None``."""
-    try:
-        socket.getaddrinfo(DNS_HOST, 443)
-    except OSError as exc:
-        return f"DNS cannot resolve {DNS_HOST}: {exc}"
+    """Why validation cannot run right now, or ``None``.
+
+    A failed lookup is retried for up to five minutes first
+    (:func:`devagent.swe.preflight.dns_problems`).
+    """
+    dns = dns_problems((DNS_HOST,), resolve=socket.getaddrinfo, wait_s=DNS_WAIT_S)
+    if dns:
+        return dns[0]
     try:
         done = subprocess.run(
             ["docker", "info", "--format", "{{.ServerVersion}}"],

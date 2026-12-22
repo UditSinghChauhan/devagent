@@ -538,6 +538,7 @@ def test_validation_stops_when_dns_or_docker_is_down(monkeypatch, failure):
     class Done:
         returncode = 1
 
+    monkeypatch.setattr(script, "DNS_WAIT_S", 0)  # the retry itself: test_swe_preflight
     if failure == "dns":
         monkeypatch.setattr(script.socket, "getaddrinfo", no_dns)
     else:
