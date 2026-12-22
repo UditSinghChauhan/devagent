@@ -1,13 +1,17 @@
 {
   "title": "Development probe: not the evaluation",
+  "probe": "W3 P v2 model-selection probe",
+  "registered": "2026-12-19, date amended to 2026-12-22",
   "condition": "P",
   "model": "gemini-3.5-flash-lite",
   "tasks": 8,
   "completed": 8,
   "resolved": 0,
   "not_completed": [],
-  "decision": "NO-GO",
-  "rule": ">= 2 of 8 resolved (official grader) proceeds",
+  "decision": "does not select `gemini-3.5-flash-lite`",
+  "rule": ">= 2 of 8 resolved (official grader) selects this model (3.5 first, then 3.1)",
+  "paired_model": "gemini-3.5-flash-lite",
+  "paired_source": "experiments/w3/probe_records.jsonl",
   "paired_resolved": 0,
   "superseded_attempts": [
     {

@@ -133,3 +133,38 @@ def test_the_rendered_summary_is_headed_as_a_development_probe(tmp_path):
     assert "no source file (6)" in text and "debugger 1" in text
     summary = json.loads((tmp_path / "p_probe_summary.json").read_text())
     assert summary["not_completed"] == ["t6", "t7"]
+    assert "W3 P probe: P on `gemini-3.5-flash-lite`" in text and "2026-12-18" in text
+    assert "B1 on `gemini-3.5-flash-lite`, same tasks (`b1.jsonl`): 0 of 8." in text
+
+
+def _selection_summary(
+    resolved, model="gemini-3.1-flash-lite", paired_model="gemini-3.1-flash-lite"
+):
+    records = [p_record(t, resolved=n < resolved) for n, t in enumerate(TASKS)]
+    paired = [{**b1_record(t), "model": {"model_versions": [paired_model]}} for t in TASKS]
+    header = {"tasks": TASKS, "model": model, "campaign_id": "w3-p-select-31"}
+    return script.summarise(header, records, paired, runner_invocations, "experiments/w2/dev.jsonl")
+
+
+@pytest.mark.parametrize(
+    ("resolved", "decision"),
+    [(1, "does not select `gemini-3.1-flash-lite`"), (2, "selects `gemini-3.1-flash-lite`")],
+)
+def test_the_selection_probe_states_its_own_rule_and_registration(resolved, decision):
+    summary = _selection_summary(resolved)
+
+    assert summary["decision"] == decision
+    assert summary["rule"] == (
+        ">= 2 of 8 resolved (official grader) selects this model (3.5 first, then 3.1)"
+    )
+    text = script.render(summary)
+    assert "W3 P v2 model-selection probe: P on `gemini-3.1-flash-lite`" in text
+    assert "2026-12-19, date amended to 2026-12-22" in text and "2026-12-18" not in text
+
+
+def test_the_paired_column_names_the_paired_records_own_model_and_file():
+    text = script.render(_selection_summary(0))
+
+    assert "B1 on `gemini-3.1-flash-lite`, same tasks (`experiments/w2/dev.jsonl`)" in text
+    assert "| B1 on `gemini-3.1-flash-lite`: resolved, outcome, calls |" in text
+    assert "B1 3.5" not in text

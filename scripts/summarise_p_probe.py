@@ -8,9 +8,16 @@ attempt on it from ``--paired`` (by default the W3 T1 probe: B1 on
 ``gemini-3.5-flash-lite``). Writes ``<records stem>_summary.md`` and ``.json``
 beside the records. No model call, no container.
 
-Decision rule (DECISIONS.md, 2026-12-18 pre-registration): **P resolved** means
-the final P attempt, a gated patch the official grader resolves; >= 2 of 8 is
-GO, 0-1 NO-GO. A pre-registered task with no scored attempt counts as not
+The heading and rule come from the campaign ID (:data:`PROBES`):
+
+* the P probe (DECISIONS.md, 2026-12-18 pre-registration): >= 2 of 8 is GO,
+  0-1 NO-GO;
+* the P v2 model-selection probe (2026-12-19 pre-registration, amended to
+  2026-12-22): >= 2 of 8 selects the model (3.5 first, then 3.1), and 0-1
+  does not.
+
+Either way **P resolved** means the final P attempt, a gated patch the official
+grader resolves. A pre-registered task with no scored attempt counts as not
 resolved and is listed as not completed. P-pre is reported, never counted.
 """
 
@@ -32,6 +39,45 @@ PAIRED = ROOT / "experiments" / "w3" / "probe_records.jsonl"
 GO_THRESHOLD = 2
 TITLE = "Development probe: not the evaluation"
 ROLES = ("explainer", "testgen", "codegen", "debugger", "docwriter")
+
+#: Campaign-ID prefix -> how the summary is headed and what the rule decides.
+#: The first entry whose prefix matches wins; "" is the 2026-12-18 P probe.
+PROBES: tuple[tuple[str, dict[str, str]], ...] = (
+    (
+        "w3-p-select",
+        {
+            "name": "W3 P v2 model-selection probe",
+            "registered": "2026-12-19, date amended to 2026-12-22",
+            "rule": ">= {go} of {n} resolved (official grader) selects this model "
+            "(3.5 first, then 3.1)",
+            "yes": "selects `{model}`",
+            "no": "does not select `{model}`",
+        },
+    ),
+    (
+        "",
+        {
+            "name": "W3 P probe",
+            "registered": "2026-12-18",
+            "rule": ">= {go} of {n} resolved (official grader) proceeds",
+            "yes": "GO",
+            "no": "NO-GO",
+        },
+    ),
+)
+
+
+def probe_for(campaign_id: str) -> dict[str, str]:
+    return next(spec for prefix, spec in PROBES if campaign_id.startswith(prefix))
+
+
+def _paired_model(paired: list[dict[str, Any]]) -> str:
+    """The model the paired B1 records ran on, from their own records."""
+    for record in paired:
+        versions = (record.get("model") or {}).get("model_versions") or []
+        if versions:
+            return versions[0]
+    return "unknown model"
 
 
 def _module(name: str):
@@ -91,7 +137,9 @@ def summarise(
     records: list[dict[str, Any]],
     paired: list[dict[str, Any]],
     runner_invocations,
+    paired_source: str = "",
 ) -> dict[str, Any]:
+    probe = probe_for(header.get("campaign_id", ""))
     p, b1 = _b1._scored(records, "P"), _b1._scored(paired, "B1")
     rows = [
         {
@@ -105,14 +153,20 @@ def summarise(
     superseded = [r for r in records if r.get("superseded")]
     return {
         "title": TITLE,
+        "probe": probe["name"],
+        "registered": probe["registered"],
         "condition": "P",
         "model": header["model"],
         "tasks": len(rows),
         "completed": sum(r["p"]["completed"] for r in rows),
         "resolved": resolved,
         "not_completed": [r["task_id"] for r in rows if not r["p"]["completed"]],
-        "decision": "GO" if resolved >= GO_THRESHOLD else "NO-GO",
-        "rule": f">= {GO_THRESHOLD} of {len(rows)} resolved (official grader) proceeds",
+        "decision": probe["yes" if resolved >= GO_THRESHOLD else "no"].format(
+            model=header["model"]
+        ),
+        "rule": probe["rule"].format(go=GO_THRESHOLD, n=len(rows)),
+        "paired_model": _paired_model(paired),
+        "paired_source": paired_source,
         "paired_resolved": sum(r["b1"]["resolved"] for r in rows),
         "superseded_attempts": [
             {
@@ -135,18 +189,20 @@ def render(summary: dict[str, Any]) -> str:
     lines = [
         f"# {summary['title']}",
         "",
-        f"W3 P probe: P on `{summary['model']}`, the 8 W2 development tasks, one Pacific day "
-        "(pre-registered in `docs/DECISIONS.md`, 2026-12-18). Development tasks only; nothing "
-        "here is pooled with the evaluation.",
+        f"{summary['probe']}: P on `{summary['model']}`, the 8 W2 development tasks, one "
+        f"Pacific day (pre-registered in `docs/DECISIONS.md`, {summary['registered']}). "
+        "Development tasks only; nothing here is pooled with the evaluation.",
         "",
         f"**Resolved: {summary['resolved']} of {summary['tasks']}** (official grader; "
         f"{summary['completed']} completed). Rule: {summary['rule']}. "
-        f"**Decision: {summary['decision']}.** B1 on the same model and tasks (W3 T1 probe): "
-        f"{summary['paired_resolved']} of {summary['tasks']}.",
+        f"**Decision: {summary['decision']}.** B1 on `{summary['paired_model']}`, same tasks"
+        + (f" (`{summary['paired_source']}`)" if summary["paired_source"] else "")
+        + f": {summary['paired_resolved']} of {summary['tasks']}.",
         "",
         "| Task | P resolved | P-pre resolved | Outcome | Calls (Explainer / Test Generator / "
         "Code Generator / Debugger / Documentation Writer) | Of which from the cache | Gate runs "
-        "(passed) | Debugger rounds | B1 3.5: resolved, outcome, calls |",
+        f"(passed) | Debugger rounds | B1 on `{summary['paired_model']}`: resolved, outcome, "
+        "calls |",
         "|---|---|---|---|---|---|---|---|---|",
     ]
     for row in summary["rows"]:
@@ -201,6 +257,13 @@ def render(summary: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _relative(path: Path) -> str:
+    try:
+        return path.resolve().relative_to(ROOT).as_posix()
+    except ValueError:
+        return path.name
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--records", default=str(RECORDS))
@@ -215,6 +278,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         _b1._load(records_path),
         _b1._load(Path(args.paired)),
         _b1._audit().runner_invocations,
+        paired_source=_relative(Path(args.paired)),
     )
     out = records_path.with_name(f"{records_path.stem.removesuffix('_records')}_summary")
     out.with_suffix(".json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")

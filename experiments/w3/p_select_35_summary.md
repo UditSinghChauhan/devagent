@@ -1,10 +1,10 @@
 # Development probe: not the evaluation
 
-W3 P probe: P on `gemini-3.5-flash-lite`, the 8 W2 development tasks, one Pacific day (pre-registered in `docs/DECISIONS.md`, 2026-12-18). Development tasks only; nothing here is pooled with the evaluation.
+W3 P v2 model-selection probe: P on `gemini-3.5-flash-lite`, the 8 W2 development tasks, one Pacific day (pre-registered in `docs/DECISIONS.md`, 2026-12-19, date amended to 2026-12-22). Development tasks only; nothing here is pooled with the evaluation.
 
-**Resolved: 0 of 8** (official grader; 8 completed). Rule: >= 2 of 8 resolved (official grader) proceeds. **Decision: NO-GO.** B1 on the same model and tasks (W3 T1 probe): 0 of 8.
+**Resolved: 0 of 8** (official grader; 8 completed). Rule: >= 2 of 8 resolved (official grader) selects this model (3.5 first, then 3.1). **Decision: does not select `gemini-3.5-flash-lite`.** B1 on `gemini-3.5-flash-lite`, same tasks (`experiments/w3/probe_records.jsonl`): 0 of 8.
 
-| Task | P resolved | P-pre resolved | Outcome | Calls (Explainer / Test Generator / Code Generator / Debugger / Documentation Writer) | Of which from the cache | Gate runs (passed) | Debugger rounds | B1 3.5: resolved, outcome, calls |
+| Task | P resolved | P-pre resolved | Outcome | Calls (Explainer / Test Generator / Code Generator / Debugger / Documentation Writer) | Of which from the cache | Gate runs (passed) | Debugger rounds | B1 on `gemini-3.5-flash-lite`: resolved, outcome, calls |
 |---|---|---|---|---|---|---|---|---|
 | `astronomy-commons__lsdb-1349` | no | no | abstained | 54 (9 / 8 / 22 / 15 / 0) | explainer 8 | 4 (0) | 3 | no, no_decision, 60 |
 | `macbre__sql-metadata-625_interface` | no | no | submitted | 43 (12 / 8 / 22 / 0 / 1) |  | 1 (1) | 0 | no, no_decision, 60 |
