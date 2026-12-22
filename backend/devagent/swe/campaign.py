@@ -419,6 +419,10 @@ B0_TOOLS_VERSION = "mini-swe-agent-bash"
 #: from the replayed record too, so W2 and probe records still compare whole.
 ADDED_AFTER_W2 = ("tools_version",)
 
+#: Call fields only an attempt with a thinking level carries, so records from
+#: before it (and their replays) are unchanged.
+THINKING_CALL_FIELDS = {"thinking_level", "thinking_level_applied", "thought_tokens"}
+
 
 def tools_version_of(condition: str, state: State) -> str:
     if condition == "B0":
@@ -494,6 +498,7 @@ def build_record(
             "id": state.model_name,
             "model_versions": sorted({c.reported_model for c in calls if c.reported_model}),
             "temperature": state.temperature,
+            **({"thinking_level": state.thinking_level} if state.thinking_level else {}),
         },
         "prompts": _prompt_fingerprints(condition, state),
         "interface_shown": False,
@@ -509,8 +514,18 @@ def build_record(
             "calls": len(calls),
             "input_tokens": sum(c.input_tokens or 0 for c in calls),
             "output_tokens": sum(c.output_tokens or 0 for c in calls),
+            **(
+                {"thought_tokens": sum(c.thought_tokens or 0 for c in calls)}
+                if state.thinking_level
+                else {}
+            ),
         },
-        "calls": [c.model_dump(mode="json") for c in calls],
+        "calls": [
+            c.model_dump(
+                mode="json", exclude=None if state.thinking_level else THINKING_CALL_FIELDS
+            )
+            for c in calls
+        ],
         "tool_calls": _tool_log(condition, state),
         "no_tool_turns": getattr(state, "no_tool_turns", None),
         "format_errors": getattr(state, "format_errors", None),
@@ -1011,6 +1026,8 @@ def replay_record(
             caps=Caps(**original["caps"]),
             # The rule the record was extracted under, so its patch replays unchanged.
             patch_rule=original["patch_rule"],
+            # None for a record from before the thinking setting: none was sent.
+            thinking_level=original["model"].get("thinking_level"),
             **extra,
         )
     finally:

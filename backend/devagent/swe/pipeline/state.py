@@ -18,7 +18,7 @@ from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, Field, model_validator
 
-from devagent.schemas import ConversationTurn
+from devagent.schemas import ConversationTurn, ThinkingLevel
 from devagent.swe.baseline import TEMPERATURE_SETTING, Caps, ModelCall, ProviderEvent
 from devagent.swe.patch import PATCH_RULE_VERSION
 from devagent.swe.tools import TOOLS_VERSION, ToolCallRecord
@@ -161,6 +161,7 @@ class PState(BaseModel):
     patch_rule: str = PATCH_RULE_VERSION
     tools_version: str = TOOLS_VERSION
     temperature: str = TEMPERATURE_SETTING
+    thinking_level: Optional[ThinkingLevel] = None
     status: Status = "running"
     cap_hit: Optional[Literal["calls", "tokens", "wall_time"]] = None
     infrastructure_reason: Optional[str] = None

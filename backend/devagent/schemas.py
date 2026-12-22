@@ -1229,6 +1229,10 @@ class ConversationTurn(_LLMBase):
         return self
 
 
+#: The levels both Gemini Flash-Lite models support (DECISIONS, 2026-12-23).
+ThinkingLevel = Literal["minimal", "low", "medium", "high"]
+
+
 class LLMRequest(_LLMBase):
     """A provider-agnostic model call.
 
@@ -1249,6 +1253,9 @@ class LLMRequest(_LLMBase):
     prompt: str = Field(description="User-turn content.")
     system: str = Field(default="", description="System prompt; empty means none.")
     temperature: Optional[float] = Field(default=None, ge=0.0, le=2.0)
+    thinking_level: Optional[ThinkingLevel] = Field(
+        default=None, description="Thinking depth to ask for; None sends no setting."
+    )
     max_tokens: PositiveInt = 4096
     stop_sequences: list[str] = Field(default_factory=list)
     tools: list[ToolSpec] = Field(default_factory=list)
@@ -1340,6 +1347,7 @@ class LLMCallRecord(_LLMBase):
             "from claiming a temperature the model never used."
         ),
     )
+    thinking_level: Optional[ThinkingLevel] = None
     max_tokens: Optional[PositiveInt] = None
     stop_reason: Optional[str] = None
     cache_key: Optional[str] = None

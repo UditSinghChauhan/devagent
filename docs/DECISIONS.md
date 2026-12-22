@@ -3931,3 +3931,63 @@ choice.
   If 3.1 is chosen, the evaluation model's cutoff is not later than 3.5's.
 - **Cache audit:** no scored W2 or W3 attempt received a cached response
   from outside its own re-run chain (`experiments/w3/cache_origin_audit.md`).
+
+## 2026-12-23 — One thinking level for B0, B1 and P
+
+**Status:** Level chosen as the owner directed (the highest supported, unless
+there is a reason against it). No call has been made with it.
+**Milestone:** v1 W3 — plan revision 5
+
+### Decision
+
+Every call of a new B0, B1 or P attempt asks for thinking level **`high`**
+(`devagent.swe.baseline.THINKING_LEVEL`), on both models.
+
+- The Gemini adapter sends it as
+  `generationConfig.thinkingConfig.thinkingLevel: "HIGH"`. The field and its
+  values come from the API's discovery document (revision 20261222).
+- Each call record has `thinking_level`, `thinking_level_applied` (it was in
+  the payload) and `thought_tokens` (as the provider reported, or null). The
+  attempt record has the level and the thought-token total.
+- The level is part of the response-cache key when it is set.
+
+### Documented levels
+
+From the Gemini API thinking page, read on 2026-12-23:
+
+| Model | Default | Supported |
+|---|---|---|
+| `gemini-3.1-flash-lite` | `minimal` | `minimal`, `low`, `medium`, `high` |
+| `gemini-3.5-flash-lite` | `minimal` | `minimal`, `low`, `medium`, `high` |
+
+- `minimal` is described as "near-off", not as off.
+- The output-token limit covers thought tokens as well as the answer. Both
+  models' maximum is 65,536; ours is 16,000.
+
+### Thought tokens so far (no model calls; from the response cache)
+
+No thinking level was ever sent before this, so every call used `minimal`.
+
+| Model | Date (UTC) | Calls | Calls with thought tokens | Thought tokens |
+|---|---|---|---|---|
+| 3.1 | 2026-12-12 | 397 | 0 | 0 |
+| 3.1 | 2026-12-13 | 423 | 0 | 0 |
+| 3.1 | 2026-12-18 | 74 | 0 | 0 |
+| 3.1 | 2026-12-22 | 386 | 0 | 0 |
+| 3.5 | 2026-12-17 | 413 | 7 | 3,889 (largest call 2,775) |
+| 3.5 | 2026-12-18 | 276 | 0 | 0 |
+| 3.5 | 2026-12-22 | 442 | 0 | 0 |
+
+For the calls with 0, the provider sent no thought count, and its total
+equals input plus output.
+
+### Consequences
+
+- **Earlier results are not comparable with later ones.** Every W2 and W3
+  result was at `minimal`.
+- **Earlier records are unchanged.** They have no level and replay without
+  one, and a request without a level keeps its old cache key. 32 recorded
+  attempts (W2's 16, the B1 probe's 7, the P v2 smoke's 1 and P v2's 8 on
+  3.1) replay identically with 0 provider calls.
+- **Slower calls.** The 1,800 s active-time cap and the 120 s call timeout
+  matter more at `high`. Plan revision 5 covers both, and the output cap.

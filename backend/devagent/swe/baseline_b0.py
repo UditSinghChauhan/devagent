@@ -61,9 +61,16 @@ from pydantic import BaseModel, Field  # noqa: E402
 
 from devagent.llm.errors import InfrastructureError, LLMError, QuotaExhausted  # noqa: E402
 from devagent.llm.gateway import LLMGateway  # noqa: E402
-from devagent.schemas import ConversationTurn, LLMResponse, ToolResult, ToolSpec  # noqa: E402
+from devagent.schemas import (  # noqa: E402
+    ConversationTurn,
+    LLMResponse,
+    ThinkingLevel,
+    ToolResult,
+    ToolSpec,
+)
 from devagent.swe.baseline import (  # noqa: E402
     TEMPERATURE_SETTING,
+    THINKING_LEVEL,
     Caps,
     ModelCall,
     ProviderEvent,
@@ -133,6 +140,7 @@ class B0State(BaseModel):
     #: The T2 rule version the attempt's patch is extracted under.
     patch_rule: str = PATCH_RULE_VERSION
     temperature: str = TEMPERATURE_SETTING
+    thinking_level: Optional[ThinkingLevel] = None
     status: Status = "running"
     cap_hit: Optional[Literal["calls", "tokens", "wall_time"]] = None
     #: As B1's: ``server_quota``, ``provider`` or ``harness``.
@@ -257,6 +265,7 @@ class GatewayModel:
             prompt,
             system=system,
             temperature=None,
+            thinking_level=self.state.thinking_level,
             tools=[_BASH],
             history=history,
             model_name=self.config.model_name,
@@ -269,7 +278,7 @@ class GatewayModel:
             waited = limiter_waited(self.gateway, self.config.model_name) - waited_before
             self.state.limiter_wait_s += waited
             self.on_wait(waited)
-        record = call_record(len(self.state.calls), response, request.temperature, waited)
+        record = call_record(len(self.state.calls), response, request, waited)
         self.state.calls.append(record)
         finish_reason = _finish_reason(response)
         shim = [
@@ -453,12 +462,13 @@ def run_b0(
     checkpoint: Callable[[B0State], None] = lambda state: None,
     root: str = WORKDIR,
     patch_rule: str = PATCH_RULE_VERSION,
+    thinking_level: Optional[ThinkingLevel] = THINKING_LEVEL,
 ) -> B0State:
     """Run (or resume) one B0 attempt in ``sandbox``, a freshly started container.
 
     ``task`` is the public half only: mini-swe-agent sees ``problem_statement``,
-    as its SWE-bench runner gives it. ``patch_rule`` applies to a new attempt;
-    a resumed one keeps its own.
+    as its SWE-bench runner gives it. ``patch_rule`` and ``thinking_level``
+    apply to a new attempt; a resumed one keeps its own.
     """
     if type(task) is not SweTaskPublic:
         raise TypeError(f"run_b0 takes SweTaskPublic only, not {type(task).__name__}")
@@ -474,6 +484,7 @@ def run_b0(
             config_fingerprint=fingerprint,
             caps=caps or Caps(),
             patch_rule=patch_rule,
+            thinking_level=thinking_level,
         )
         state.preexisting = sorted(untracked_files(sandbox, root=root))
         resume_messages = None

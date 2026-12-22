@@ -257,7 +257,10 @@ def test_a_campaign_runs_both_conditions_grades_them_and_prunes(world):
             "id": MODEL,
             "model_versions": ["gemini-3.1-x"],
             "temperature": "provider default",
+            "thinking_level": "high",
         }
+        assert all(c["thinking_level"] == "high" for c in record["calls"])
+        assert record["usage"]["thought_tokens"] == 0
         assert record["grading"]["official"]["resolved"] is True
         assert record["patch"]["sha256"].startswith("sha256:")
         assert record["superseded"] is False
@@ -861,3 +864,57 @@ def test_records_from_the_campaign_are_json(world):
     world.campaign(ScriptedModel()).run()
     for line in (world.tmp / "records.jsonl").read_text().splitlines():
         json.loads(line)
+
+
+# ---- the thinking level (DECISIONS, 2026-12-23)
+
+
+def test_every_condition_defaults_to_the_same_thinking_level():
+    import inspect
+
+    from devagent.swe.baseline import THINKING_LEVEL
+    from devagent.swe.campaign import RUNNERS
+
+    assert set(RUNNERS) == {"B0", "B1", "P"}
+    for run in RUNNERS.values():
+        assert inspect.signature(run).parameters["thinking_level"].default == THINKING_LEVEL
+
+
+def test_a_call_records_its_level_and_its_thought_tokens():
+    from fakes import make_response
+
+    from devagent.schemas import LLMRequest
+    from devagent.swe.baseline import call_record
+
+    request = LLMRequest(
+        request_id="r", run_id="r", provider="gemini", model_name="m", model_snapshot="m",
+        prompt="p", thinking_level="high",
+    )  # fmt: skip
+    response = make_response(request)
+    response.metadata.update(thinking_level_applied=True, provider_thought_tokens=321)
+
+    call = call_record(0, response, request, 0.0)
+
+    assert (call.thinking_level, call.thinking_level_applied) == ("high", True)
+    assert call.thought_tokens == 321
+
+
+@BOTH
+def test_a_record_from_before_the_thinking_level_replays_without_one(world, first):
+    seed = seed_with_first(world.task.instance_id, first)
+    runners = world.runners
+    world.runners = {
+        name: (lambda *a, _run=run, **kw: _run(*a, **{"thinking_level": None, **kw}))
+        for name, run in runners.items()
+    }
+    world.campaign(
+        ScriptedModel(**script_for(first, steps_of(first))), seed=seed, conditions=[first]
+    ).run()
+    world.runners = runners
+
+    [record] = world.records()
+    assert "thinking_level" not in record["model"] and "thought_tokens" not in record["usage"]
+    assert not {"thinking_level", "thinking_level_applied", "thought_tokens"} & set(
+        record["calls"][0]
+    )
+    assert normalise(replay(world, record)) == normalise(record)

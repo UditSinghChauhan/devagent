@@ -184,6 +184,8 @@ class GeminiProvider:
             generation_config["temperature"] = request.temperature
         if request.stop_sequences:
             generation_config["stopSequences"] = list(request.stop_sequences)
+        if request.thinking_level is not None:
+            generation_config["thinkingConfig"] = {"thinkingLevel": request.thinking_level.upper()}
 
         contents: list[dict[str, Any]] = [{"role": "user", "parts": [{"text": request.prompt}]}]
         contents.extend(self._turn_content(turn) for turn in request.history)
@@ -282,6 +284,7 @@ class GeminiProvider:
                 # whenever the value actually reached the wire, regardless of
                 # the advisory -- the advisory is guidance, not a mutation.
                 "temperature_applied": "temperature" in payload["generationConfig"],
+                "thinking_level_applied": "thinkingConfig" in payload["generationConfig"],
                 "temperature_requested": request.temperature,
                 **({"provider_advisory": advisory} if advisory else {}),
                 "provider_response_id": body.get("responseId"),
@@ -372,6 +375,7 @@ class GeminiProvider:
             reported_model=_as_str(body.get("modelVersion")),
             metadata={
                 "temperature_applied": request.temperature is not None,
+                "thinking_level_applied": request.thinking_level is not None,
                 "temperature_requested": request.temperature,
                 **({"provider_advisory": advisory} if advisory else {}),
                 "provider_response_id": body.get("responseId"),

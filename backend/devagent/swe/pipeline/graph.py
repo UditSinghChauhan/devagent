@@ -57,10 +57,11 @@ from typing import Any, Callable, Optional, TypedDict
 
 from devagent.llm.errors import InfrastructureError, LLMError, QuotaExhausted
 from devagent.llm.gateway import LLMGateway
-from devagent.schemas import ConversationTurn, LLMResponse, ToolResult
+from devagent.schemas import ConversationTurn, LLMResponse, ThinkingLevel, ToolResult
 from devagent.swe.baseline import (
     SWE_B1_NO_TOOL_V2,
     SWE_B1_TRUNCATED_V1,
+    THINKING_LEVEL,
     Caps,
     ProviderEvent,
     active_clock,
@@ -172,6 +173,7 @@ def new_p_state(
     patch_rule: str = PATCH_RULE_VERSION,
     tools_version: str = TOOLS_VERSION,
     version: str = P_GRAPH_VERSION,
+    thinking_level: Optional[ThinkingLevel] = THINKING_LEVEL,
 ) -> PState:
     if version not in P_GRAPH_VERSIONS:
         raise ValueError(f"unknown P version {version!r}; known: {P_GRAPH_VERSIONS}")
@@ -192,6 +194,7 @@ def new_p_state(
         budgets=budgets or P_BUDGETS[version],
         patch_rule=patch_rule,
         tools_version=tools_version,
+        thinking_level=thinking_level,
     )
 
 
@@ -213,6 +216,7 @@ def run_p(
     thread_id: Optional[str] = None,
     pytest: str = PYTEST,
     version: str = P_GRAPH_VERSION,
+    thinking_level: Optional[ThinkingLevel] = THINKING_LEVEL,
 ) -> PState:
     """Run (or resume) one P attempt in ``sandbox``, a freshly started container.
 
@@ -228,7 +232,7 @@ def run_p(
     if state is None:
         state = new_p_state(
             task, model_name=model_name, caps=caps, budgets=budgets, patch_rule=patch_rule,
-            tools_version=tools_version, version=version,
+            tools_version=tools_version, version=version, thinking_level=thinking_level,
         )  # fmt: skip
         state.preexisting = sorted(untracked_files(sandbox, root=root))
     else:
@@ -427,6 +431,7 @@ def _call(ctx: _Ctx, s: PState, role: str, prompt, specs, history) -> Optional[L
         prompt.user,
         system=prompt.system,
         temperature=None,
+        thinking_level=s.thinking_level,
         tools=specs,
         history=history,
         model_name=ctx.model_name,
@@ -450,7 +455,7 @@ def _call(ctx: _Ctx, s: PState, role: str, prompt, specs, history) -> Optional[L
         s.error = f"{error.error_type}: {error.message}"[:500]
         return None
     waited = limiter_waited(ctx.gateway, ctx.model_name) - waited_before
-    s.calls.append(call_record(len(s.calls), response, request.temperature, waited))
+    s.calls.append(call_record(len(s.calls), response, request, waited))
     s.call_roles.append(role)
     return response
 

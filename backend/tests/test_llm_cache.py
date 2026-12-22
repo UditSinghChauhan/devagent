@@ -95,6 +95,26 @@ class TestKeySensitivity:
 
         assert required <= set(CACHE_KEY_FIELDS)
 
+    def test_a_thinking_level_changes_the_key_and_none_keeps_the_old_one(self):
+        # The golden key was computed before the field existed: stored entries stay valid.
+        plain = LLMRequest(
+            request_id="r",
+            run_id="r",
+            provider="gemini",
+            model_name="m",
+            model_snapshot="m",
+            prompt="p",
+            max_tokens=16000,
+        )
+        assert compute_cache_key(plain) == (
+            "2a2883bf01c45926b0506b270b3e570b5b7fdea55ca748ab3820e25ddaa4d0ce"
+        )
+        keys = {
+            compute_cache_key(plain.model_copy(update={"thinking_level": level}))
+            for level in (None, "minimal", "low", "medium", "high")
+        }
+        assert len(keys) == 5
+
     def test_none_temperature_differs_from_zero(self):
         assert compute_cache_key(request(temperature=None)) != compute_cache_key(
             request(temperature=0.0)

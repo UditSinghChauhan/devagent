@@ -44,7 +44,7 @@ from devagent.llm.errors import (
     ServerQuotaExhausted,
 )
 from devagent.llm.gateway import LLMGateway
-from devagent.schemas import ConversationTurn, LLMResponse, ToolResult
+from devagent.schemas import ConversationTurn, LLMRequest, LLMResponse, ThinkingLevel, ToolResult
 from devagent.swe.patch import (
     PATCH_RULE_VERSION,
     PatchExtraction,
@@ -70,6 +70,7 @@ __all__ = [
     "SWE_B1_NO_TOOL_V2",
     "SWE_B1_TRUNCATED_V1",
     "TEMPERATURE_SETTING",
+    "THINKING_LEVEL",
     "active_clock",
     "call_record",
     "infrastructure_reason",
@@ -131,6 +132,11 @@ SWE_B1_TRUNCATED_V1 = PromptTemplate(
 #: Neither condition sends a temperature; the provider's default applies.
 TEMPERATURE_SETTING = "provider default"
 
+#: The one thinking level B0, B1 and P send on every call of a new attempt: the
+#: highest both Flash-Lite models support (DECISIONS, 2026-12-23). An attempt
+#: from before it has no level and keeps sending none, on resume and on replay.
+THINKING_LEVEL: ThinkingLevel = "high"
+
 
 def limiter_waited(gateway: LLMGateway, model_name: str) -> float:
     """Seconds the gateway's rate limiter has waited for ``model_name`` so far."""
@@ -183,6 +189,11 @@ class ModelCall(BaseModel):
     stop_reason: Optional[str] = None
     temperature: Optional[float] = None
     temperature_applied: Optional[bool] = None
+    #: The level asked for, whether it reached the wire, and the thought tokens
+    #: the provider reported (not part of ``output_tokens``; None: not reported).
+    thinking_level: Optional[ThinkingLevel] = None
+    thinking_level_applied: Optional[bool] = None
+    thought_tokens: Optional[int] = None
     tool_calls: list[str] = Field(default_factory=list)
 
 
@@ -209,6 +220,7 @@ class AttemptState(BaseModel):
     #: The tools version; a state saved before W3 T4 has none and used v1.
     tools_version: str = "v1"
     temperature: str = TEMPERATURE_SETTING
+    thinking_level: Optional[ThinkingLevel] = None
     status: Status = "running"
     cap_hit: Optional[Cap] = None
     #: Set for ``infrastructure``: ``server_quota`` (the provider's daily quota),
@@ -258,8 +270,10 @@ def new_state(
     caps: Optional[Caps] = None,
     patch_rule: str = PATCH_RULE_VERSION,
     tools_version: str = TOOLS_VERSION,
+    thinking_level: Optional[ThinkingLevel] = THINKING_LEVEL,
 ) -> AttemptState:
     return AttemptState(
+        thinking_level=thinking_level,
         patch_rule=patch_rule,
         tools_version=tools_version,
         instance_id=task.instance_id,
@@ -278,8 +292,9 @@ def new_state(
 
 
 def call_record(
-    index: int, response: LLMResponse, temperature: Optional[float], limiter_wait_s: float
+    index: int, response: LLMResponse, request: LLMRequest, limiter_wait_s: float
 ) -> ModelCall:
+    thinking_applied = response.metadata.get("thinking_level_applied")
     applied = response.metadata.get("temperature_applied")
     provider_latency = response.metadata.get("provider_latency_ms")
     return ModelCall(
@@ -296,8 +311,11 @@ def call_record(
         cached=response.cached,
         attempts=response.attempts,
         stop_reason=response.stop_reason,
-        temperature=temperature,
+        temperature=request.temperature,
         temperature_applied=applied if isinstance(applied, bool) else None,
+        thinking_level=request.thinking_level,
+        thinking_level_applied=thinking_applied if isinstance(thinking_applied, bool) else None,
+        thought_tokens=response.metadata.get("provider_thought_tokens"),
         tool_calls=[c.name for c in response.tool_calls],
     )
 
@@ -332,13 +350,14 @@ def run_b1(
     clock: Callable[[], float] = active_clock,
     patch_rule: str = PATCH_RULE_VERSION,
     tools_version: str = TOOLS_VERSION,
+    thinking_level: Optional[ThinkingLevel] = THINKING_LEVEL,
 ) -> AttemptState:
     """Run (or resume) one B1 attempt in ``sandbox``, a freshly started container.
 
     ``state`` is the last checkpoint of a paused or interrupted attempt; omit
     it to start a new one. A finished state is returned unchanged.
-    ``patch_rule`` and ``tools_version`` apply to a new attempt; a resumed one
-    keeps its own.
+    ``patch_rule``, ``tools_version`` and ``thinking_level`` apply to a new
+    attempt; a resumed one keeps its own.
 
     The gateway must have no fallback provider: a fallback would silently
     change the model under test.
@@ -349,7 +368,7 @@ def run_b1(
     if state is None:
         state = new_state(
             task, prompt, model_name=model_name, caps=caps, patch_rule=patch_rule,
-            tools_version=tools_version,
+            tools_version=tools_version, thinking_level=thinking_level,
         )  # fmt: skip
         state.preexisting = sorted(untracked_files(sandbox, root=root))
     else:
@@ -432,6 +451,7 @@ def _loop(
             prompt.user,
             system=prompt.system,
             temperature=None,
+            thinking_level=state.thinking_level,
             tools=specs,
             history=state.history,
             model_name=model_name,
@@ -455,7 +475,7 @@ def _loop(
             return _stop(state, "error", error, checkpoint)
         waited = limiter_waited(gateway, model_name) - waited_before
 
-        state.calls.append(call_record(len(state.calls), response, request.temperature, waited))
+        state.calls.append(call_record(len(state.calls), response, request, waited))
         if response.parts is None:
             active(started, waited)
             state.status = "error"

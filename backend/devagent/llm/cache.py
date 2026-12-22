@@ -69,6 +69,10 @@ CACHE_KEY_FIELDS: tuple[str, ...] = (
 #: signatures included, so a conversation that diverged anywhere misses.
 CONVERSATION_KEY_FIELDS: tuple[str, ...] = ("tools", "history")
 
+#: Output-affecting settings added to the key only when set, for the same
+#: reason: a request without one keeps the key it always had.
+OPTIONAL_KEY_FIELDS: tuple[str, ...] = ("thinking_level",)
+
 
 def cache_key_payload(request: LLMRequest) -> dict[str, Any]:
     """The exact dictionary the cache key is derived from.
@@ -89,6 +93,10 @@ def cache_key_payload(request: LLMRequest) -> dict[str, Any]:
         items = getattr(request, field)
         if items:
             payload[field] = [item.model_dump(mode="json") for item in items]
+    for field in OPTIONAL_KEY_FIELDS:
+        value = getattr(request, field)
+        if value is not None:
+            payload[field] = value
     return payload
 
 
