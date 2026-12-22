@@ -3991,3 +3991,59 @@ equals input plus output.
   3.1) replay identically with 0 provider calls.
 - **Slower calls.** The 1,800 s active-time cap and the 120 s call timeout
   matter more at `high`. Plan revision 5 covers both, and the output cap.
+
+## 2026-12-23 — Gate analysis: P v2's selection probe
+
+**Status:** Finding (no model calls)
+**Milestone:** v1 W3 — P v2 selection probe, 2026-12-22
+
+P v2 ran on 8 development tasks on each model: 16 final attempts, none
+resolved.
+
+### The 8 submitted patches
+
+All 8 passed the gate, and all 8 failed both graders.
+
+| Model | Task | Reproduction test | Related test files |
+|---|---|---|---|
+| 3.5 | `macbre__sql-metadata-625_interface` | none | 0 |
+| 3.5 | `pyinfra-dev__pyinfra-1679_interface` | yes, valid | 1 |
+| 3.1 | `macbre__sql-metadata-625_interface` | none | 0 |
+| 3.1 | `ultraplot__ultraplot-696` | none | 0 |
+| 3.1 | `schemathesis__schemathesis-3778` | none | 3 |
+| 3.1 | `itsdnns__docsight-437` | none | 4 |
+| 3.1 | `celestoai__smolvm-172` | yes, **invalid** | 5 |
+| 3.1 | `cs-si__eodag-2176` | none | 2 |
+
+- **2 of 8 had a reproduction test.**
+  - pyinfra's fails on base and passes with the gold patch. It checks only
+    part of what the hidden tests check.
+  - smolvm's fails on base, and also fails with the gold patch.
+- **6 of 8 had none.** The Test Generator ran out of calls in all 6.
+- **3 of those 6 had no related tests either,** so the gate ran no test at
+  all and still passed: sql-metadata on both models, and ultraplot on 3.1.
+  The ultraplot patch adds only a `repro.py` and changes no source file.
+
+### The correct patch the gate rejected
+
+On `astronomy-commons__lsdb-1349` with 3.1, both graders resolve the patch
+from before the gate (P-pre). The gate rejected it, three Debugger rounds
+didn't change that, and P abstained.
+
+- **The reproduction test was wrong.** Re-run on 2026-12-23, it fails on
+  base, with P-pre and with the gold patch.
+- It looks for `<output>/Norder=0/Dir=0/Npix=11`. Both patches write
+  `<output>/small_sky/dataset/Norder=0/Dir=0/Npix=11`.
+- The issue's own layout shows the `dataset/` folder that the test leaves
+  out, so a reader with only the issue and the test could have caught it.
+
+### Across all 16 attempts
+
+- 7 had an accepted reproduction test: 5 on 3.5 and 2 on 3.1.
+- In the other 9, the Test Generator ran out of its 8 calls.
+
+### Conclusion
+
+The gate let through patches that nothing had tested, and it blocked the only
+correct one because of a wrong test. In this probe, passing the gate said
+nothing about correctness. Plan revision 5 proposes P v3 in response.
