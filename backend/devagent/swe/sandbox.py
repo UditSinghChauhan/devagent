@@ -9,14 +9,11 @@ The conventions mirror the official SWE-rebench harness
 against it task by task:
 
 * the repository lives at ``/testbed``;
-* tests and patches run in the image's own environment. The official eval
-  script sources ``/opt/miniconda3/bin/activate``, which does not exist in the
-  SWE-rebench images (they use ``/opt/conda``), so its activation silently
-  fails and the image's ``ENV`` decides: ``CONDA_DEFAULT_ENV=testbed`` with
-  ``envs/testbed/bin`` on ``PATH``, but *after* ``/opt/conda/bin``. Grading
-  does the same, so verdicts stay comparable. :meth:`DockerSandbox.exec`
-  activates ``testbed`` properly by default (for agents, where a bare
-  ``python`` must be the repo's interpreter) and fails fast if it cannot;
+* the tests run with conda's ``testbed`` activated, as the official
+  ``eval.sh`` does (it sources ``/opt/conda/etc/profile.d/conda.sh``). Some
+  images have no ``testbed`` on their own ``PATH``, so their tests cannot run
+  without it (DECISIONS, 2026-12-23). :meth:`DockerSandbox.exec` activates it
+  by default and fails fast if it cannot;
 * a candidate patch is applied with ``git apply --verbose``, then
   ``git apply --verbose --reject``, then ``patch --batch --fuzz=5 -p1 -i``;
 * before the test patch is applied, the files it modifies are reset to the
@@ -609,15 +606,16 @@ class DockerSandbox:
             f"echo '{END_MARKER}'",
         ]
         # `;` not `&&`: failing tests exit non-zero and the end marker must print.
-        # The image's own environment, as the official harness effectively uses.
         result = self.exec(
             "; ".join(steps),
             timeout=timeout,
             max_output_bytes=max_output_bytes,
             keep="tail",
-            activate=False,
         )
         section, markers = _test_section(result.stdout)
+        if result.exit_code == ACTIVATION_FAILED_EXIT and not markers:
+            # No test ran: an error, never a "not resolved" verdict.
+            raise SandboxError(f"environment activation failed: {result.stderr.strip()[-300:]}")
         parsed = LOG_PARSERS[plan.log_parser](section)
         return TestRunResult(
             statuses={t: parsed.get(t, "MISSING") for t in test_ids},

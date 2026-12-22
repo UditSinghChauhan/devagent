@@ -14,7 +14,13 @@ from pathlib import Path
 
 import pytest
 
-from devagent.swe.sandbox import LABEL, DockerSandbox, cleanup_containers, run_process
+from devagent.swe.sandbox import (
+    LABEL,
+    DockerSandbox,
+    TestPlan,
+    cleanup_containers,
+    run_process,
+)
 
 pytestmark = pytest.mark.docker
 
@@ -58,10 +64,15 @@ def test_without_activation_the_image_env_puts_base_python_first(box):
     assert box.exec("which python", activate=False).stdout.strip() == "/opt/conda/bin/python"
 
 
-def test_the_tests_run_in_the_image_env(box):
-    assert (
-        box.exec("which pytest", activate=False).stdout.strip().endswith("envs/testbed/bin/pytest")
-    )
+def test_the_graders_test_command_runs_in_testbed(box):
+    # On some images (yt-project__unyt-560) pytest is found only once activated.
+    plan = TestPlan(
+        base_commit="HEAD", test_files=(), test_command="which python pytest",
+        log_parser="parse_log_pytest",
+    )  # fmt: skip
+    log = box.run_tests(plan, []).log
+    assert "/opt/conda/envs/testbed/bin/python" in log
+    assert "/opt/conda/envs/testbed/bin/pytest" in log
 
 
 def test_the_container_has_no_network(box):

@@ -14,6 +14,7 @@ import pytest
 from devagent.swe import sandbox as sb
 from devagent.swe.sandbox import (
     ACTIVATE,
+    ACTIVATION_FAILED_EXIT,
     END_MARKER,
     GIT_APPLY_CMDS,
     START_MARKER,
@@ -330,14 +331,24 @@ class TestRunTests:
         runner = FakeRunner(("docker run", ok("c")))
         started(runner).run_tests(TestPlan.from_task(task), [])
         script = runner.argvs("docker exec")[0][-1]
-        assert script.startswith(f"echo '{START_MARKER}'; pytest")
+        assert f"\necho '{START_MARKER}'; pytest" in script
         assert script.endswith(f"; echo '{END_MARKER}'")
 
-    def test_tests_run_in_the_images_own_environment(self, task):
-        # As the official harness effectively does: its activation is a no-op.
+    def test_tests_run_with_testbed_activated(self, task):
+        # As the official eval.sh does (DECISIONS, 2026-12-23). Some images have
+        # no testbed on their own PATH, so pytest is not found without it.
         runner = FakeRunner(("docker run", ok("c")))
         started(runner).run_tests(TestPlan.from_task(task), [])
-        assert "activate" not in runner.argvs("docker exec")[0][-1]
+        script = runner.argvs("docker exec")[0][-1]
+        assert script.startswith(ACTIVATE)
+        assert script.index(ACTIVATE) < script.index(START_MARKER)
+
+    def test_a_failed_activation_is_an_error_not_a_verdict(self, task):
+        runner = FakeRunner(
+            ("docker run", ok("c")), ("docker exec", ok("", code=ACTIVATION_FAILED_EXIT))
+        )
+        with pytest.raises(SandboxError, match="activation"):
+            started(runner).run_tests(TestPlan.from_task(task), ["a::b"])
 
     def test_install_is_off_by_default_and_runs_when_asked(self, task):
         runner = FakeRunner(("docker run", ok("c")))

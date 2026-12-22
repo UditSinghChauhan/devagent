@@ -4047,3 +4047,44 @@ didn't change that, and P abstained.
 The gate let through patches that nothing had tested, and it blocked the only
 correct one because of a wrong test. In this probe, passing the gate said
 nothing about correctness. Plan revision 5 proposes P v3 in response.
+
+## 2026-12-23 — Our grader activates `testbed`; how the control tasks are chosen
+
+**Status:** Approved (owner, 23 Dec 2026)
+**Milestone:** v1 W3 — plan revision 5
+
+This supersedes the "Environment" row and the 2026-12-12 correction of the W1
+sandbox entry, which said that the official grader's activation silently fails
+on SWE-rebench images.
+
+### The fault
+
+- The pinned fork's `eval.sh` sources `/opt/conda/etc/profile.d/conda.sh` and
+  runs `conda activate testbed`, and that works.
+- Our grader ran the tests without activating anything. Where an image has no
+  `testbed` on its own `PATH`, `pytest` isn't found. Our grader then failed
+  the gold patch, while the official grader resolved it, and the task was
+  marked invalid.
+- P's gate and the agents' `run` tool already used the activated environment.
+
+### The fix
+
+- `DockerSandbox.run_tests` activates `testbed`.
+- If activation fails, it raises `SandboxError`. Before, that would have
+  looked like a "not resolved" verdict.
+- Four tests failed before the fix and pass after it. One of them runs on the
+  real `yt-project__unyt-560` image.
+- The official grader stays the authority.
+
+### The rule for the control tasks (recorded before the re-check)
+
+- The re-check starts again at position 1 of the revision-5 development draw
+  (seed 0, manifest `sha256:b287f28f9f5bd665e91dbec537ec1ded3976e7bdc3508005727e0fbfb2c31303`)
+  and goes in draw order.
+- **The control set is the first 8 tasks that are valid under the fixed
+  grader.** Tasks that the old grader wrongly rejected are included.
+- **Valid** is unchanged. In three runs, the gold patch is resolved by both
+  graders. The empty patch is resolved by neither.
+- A pull that fails because the registry can't be reached is retried, and
+  then stops the re-check. It never makes a task invalid.
+- Verdicts from before the fix don't count, for or against a task.
