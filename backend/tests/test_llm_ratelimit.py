@@ -457,8 +457,9 @@ class TestRepositoryConfig:
     #: pre-registration) and P (2026-12-18 pre-registration).
     PROBE_DATE = date(2026, 12, 17)
     P_PROBE_DATE = date(2026, 12, 18)
-    #: The P model-selection probe (2026-12-19 pre-registration): both models.
-    P_SELECT_DATE = date(2026, 12, 19)
+    #: The P model-selection probe (2026-12-19 pre-registration, moved to
+    #: 2026-12-22 because the 2026-12-19 run made no model call): both models.
+    P_SELECT_DATE = date(2026, 12, 22)
     PROBE_ALLOWANCE = 480
 
     def test_the_evaluation_model_allowance_is_480_on_each_probe_date_and_0_on_every_other(self):
@@ -490,10 +491,10 @@ class TestRepositoryConfig:
 
     def test_the_selection_allowances_stop_at_480_and_lapse_at_the_next_pacific_midnight(self):
         for model, limit in (
-            (EVAL_MODEL, "budget:w3-p-select-3.5-2026-12-19"),
+            (EVAL_MODEL, "budget:w3-p-select-3.5-2026-12-22"),
             (DEV_MODEL, "requests_per_day"),
         ):
-            clock = FakeClock(pacific(2026, 12, 19, 0, 0, 30))
+            clock = FakeClock(pacific(2026, 12, 22, 0, 0, 30))
             rl = RateLimiter(self.CONFIG, clock=clock)
             for _ in range(self.PROBE_ALLOWANCE):
                 rl.acquire(model, 1)
@@ -501,7 +502,7 @@ class TestRepositoryConfig:
             with pytest.raises(QuotaExhausted) as raised:
                 rl.acquire(model, 1)
             assert (raised.value.limit, raised.value.allowed) == (limit, self.PROBE_ALLOWANCE)
-            clock.advance((pacific(2026, 12, 20, 0, 0, 1) - clock.now()).total_seconds())
+            clock.advance((pacific(2026, 12, 23, 0, 0, 1) - clock.now()).total_seconds())
             assert rl.remaining_today(model) == (0 if model == EVAL_MODEL else 450)
 
     def test_the_probe_allowance_stops_at_480_and_lapses_at_the_next_pacific_midnight(self):
@@ -530,16 +531,19 @@ class TestRepositoryConfig:
         assert raised.value.allowed == self.PROBE_ALLOWANCE
         assert raised.value.limit == "budget:w3-p-probe-2026-12-18"
 
-        # The next Pacific day is the selection probe's own date, with its own 480.
+        # The next Pacific day was the selection probe's first date; it moved to
+        # 2026-12-22, so 2026-12-19 is back at 0.
         clock.advance((pacific(2026, 12, 19, 0, 0, 1) - clock.now()).total_seconds())
-        assert rl.remaining_today(EVAL_MODEL) == self.PROBE_ALLOWANCE
+        assert rl.remaining_today(EVAL_MODEL) == 0
 
     @pytest.mark.parametrize(
         ("moment", "budget"),
         [
             (pacific(2026, 12, 12, 9, 0, 0), "w2-to-w4-no-evaluation-model"),
             (pacific(2026, 12, 16, 23, 59, 59), "w2-to-w4-no-evaluation-model"),
-            (pacific(2026, 12, 20, 0, 0, 0), "w3-after-probe-no-evaluation-model"),
+            (pacific(2026, 12, 19, 0, 0, 0), "w3-p-select-postponed-no-evaluation-model"),
+            (pacific(2026, 12, 21, 23, 59, 59), "w3-p-select-postponed-no-evaluation-model"),
+            (pacific(2026, 12, 23, 0, 0, 0), "w3-after-probe-no-evaluation-model"),
             (pacific(2026, 12, 25, 23, 59, 0), "w3-after-probe-no-evaluation-model"),
         ],
     )

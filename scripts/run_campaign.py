@@ -101,7 +101,7 @@ PROBE_CONDITIONS = ["B1"]
 P_PROBE_SELECTION = "w3-p-probe"
 P_PROBE_CONDITIONS = ["P"]
 #: W3 P model-selection probe (DECISIONS.md, 2026-12-19 pre-registration): P v2 on
-#: both models, on the same 8 tasks in the same order; the 2026-12-19 allowances apply.
+#: both models, on the same 8 tasks in the same order; the 2026-12-22 allowances apply.
 P_SELECT_SELECTION = "w3-p-select"
 #: Every selection allowed to send requests to the evaluation model, with its conditions.
 EVAL_MODEL_SELECTIONS = {

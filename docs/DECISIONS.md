@@ -3729,7 +3729,38 @@ not get 480 on one date. Every other date keeps the model's
 drafted with the config change and push before any request, with 3.1
 running even if 3.5 passes"). Registered and pushed before any request of
 this probe.
+**Amended 2026-12-22:** the probe date moves to **2026-12-22 (Pacific)**.
 **Milestone:** v1 W3 — Stage 2
+
+### Amendment (2026-12-22): the date moves to 2026-12-22
+
+**Status:** Accepted (owner, 22 Dec 2026: "the 2026-12-19 run made no model
+call (preflight DNS failure), so the date moves to 2026-12-22 (Pacific)").
+Committed and pushed before any request of this probe.
+
+- **What happened on 2026-12-19.** The scheduled run started late, at
+  14:57 IST rather than 13:30 IST; the host was most likely asleep until
+  then. The 3.5 campaign's preflight then could not resolve
+  `generativelanguage.googleapis.com` or `registry-1.docker.io`, and it exited
+  before any request. The 3.1 campaign never started. The ledger has no
+  request on 2026-12-19 for either model. No record of this probe exists.
+- **What changes:** only the date and the date-scoped allowances.
+  - 3.5 may make at most 480 requests on 2026-12-22 (Pacific) only, in the
+    budget `w3-p-select-3.5-2026-12-22`.
+  - 3.1 may make at most 480 requests on 2026-12-22 (Pacific) only, in the
+    daily override `w3-p-select-3.1-2026-12-22`.
+  - 3.5 stays at 0 on 2026-12-19 to 2026-12-21
+    (`w3-p-select-postponed-no-evaluation-model`) and from 2026-12-23
+    (`w3-after-probe-no-evaluation-model`, which now starts then).
+  - 3.1 is back at 450 on 2026-12-19.
+- **The run is attended.** It starts after this amendment is pushed, on the
+  clean tree. If the 3.5 campaign has not started by 23:00 IST on
+  2026-12-22, the probe stops and goes back to the owner. T3 is not running
+  and stays stopped until both campaigns end.
+- **Nothing else changes:** condition, code, prompts, tools, budgets, caps,
+  cache keying, tasks, order, grading, stop rules and the model-selection
+  rule stay as registered below. Where the text below says 2026-12-19 for
+  this probe's date, read 2026-12-22.
 
 ### Purpose
 
@@ -3758,8 +3789,9 @@ evaluation result.
 
 ### Probe date
 
-**2026-12-19 (Pacific)**, which starts at 13:30 IST. Every probe request for
-both models is sent on that date, and none on any other date.
+**2026-12-22 (Pacific)**, which starts at 13:30 IST on 2026-12-22 and ends at
+13:30 IST on 2026-12-23 (amended; registered as 2026-12-19). Every probe
+request for both models is sent on that date, and none on any other date.
 
 ### What runs
 
@@ -3829,16 +3861,17 @@ the owner. A runner halt stops the probe until the owner decides.
 4. The 3.1 campaign (`experiments/w3/p_select_31_records.jsonl`).
 5. Its outputs and summary are committed, and T3 resumes.
 
-### Allowances (2026-12-19 only)
+### Allowances (2026-12-22 only; amended from 2026-12-19)
 
-- **`gemini-3.5-flash-lite`:** at most **480 requests** on 2026-12-19
-  (Pacific), in the budget `w3-p-select-3.5-2026-12-19`.
+- **`gemini-3.5-flash-lite`:** at most **480 requests** on 2026-12-22
+  (Pacific), in the budget `w3-p-select-3.5-2026-12-22`.
   - The zero budget `w3-after-probe-no-evaluation-model` now starts on
-    2026-12-20.
+    2026-12-23, and `w3-p-select-postponed-no-evaluation-model` (max 0)
+    covers 2026-12-19 to 2026-12-21.
   - 3.5 stays at 0 on every other date from 2026-12-12 to 2027-12-31, except
     the two earlier probe dates.
-- **`gemini-3.1-flash-lite`:** at most **480 requests** on 2026-12-19
-  (Pacific), in the daily override `w3-p-select-3.1-2026-12-19`.
+- **`gemini-3.1-flash-lite`:** at most **480 requests** on 2026-12-22
+  (Pacific), in the daily override `w3-p-select-3.1-2026-12-22`.
   - For that date only, this overrides the working agreement's 450 a day.
   - The measured free-tier limit is 500.
   - Every other date keeps 450.
