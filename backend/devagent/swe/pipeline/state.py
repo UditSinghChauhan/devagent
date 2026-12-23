@@ -234,7 +234,9 @@ class PState(BaseModel):
     gate_runs: list[GateResult] = Field(default_factory=list)
     debug_rounds: int = 0
 
-    #: P-pre: the Code Generator's first patch declared done (graded separately).
+    #: P-pre: the Code Generator's first patch declared done (graded separately), or,
+    #: with ``declared`` false, its diff when it ran out of calls. p-v3 also keeps the
+    #: diff when it abstained (``codegen_abstained``) or a cap ended the attempt first.
     pre_patch: Optional[str] = None
     pre_patch_info: Optional[dict[str, Any]] = None
     patch: Optional[str] = None

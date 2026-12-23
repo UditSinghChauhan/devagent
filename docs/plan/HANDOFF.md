@@ -22,7 +22,8 @@ For the next session on DevAgent v1. Read this first, then
 - **P v3** is built, tested and frozen except for faults (section 5). It hasn't made
   a model call yet.
 - **Next model run:** P v3's one development check, on 24 Dec (Pacific). It is
-  approved and pre-registered (DECISIONS, 2026-12-24).
+  pre-registered (DECISIONS, 2026-12-24, with an amendment about P-pre).
+  **Don't start it until Udit confirms that the amendment (Stage A) is reviewed.**
 
 ## 2. What is running
 
@@ -85,6 +86,8 @@ day.
 
 ### Start
 
+Only after Udit has confirmed the Stage A review.
+
 1. Pause the validation (section 2), unless it has finished.
 2. Check that the tree is clean and pushed. Both commands must print nothing:
 
@@ -137,12 +140,44 @@ The status file's `state` says what to do:
      --out experiments/w3/p_v3_check_summary.md
    ```
 
-2. Commit and push the records, the campaign header, the official reports, the
+2. List the files the Test Generator left besides its test (read-only, from the saved
+   steps):
+
+   ```bash
+   .venv/bin/python - w3-p-v3-check <<'EOF'
+   import sqlite3, sys
+   from pathlib import Path
+   sys.path.insert(0, "backend")
+   from langgraph.checkpoint.sqlite import SqliteSaver
+   from devagent.swe.patch import changed_paths
+
+   for db in sorted(Path(".cache/devagent/campaigns", sys.argv[1], "pipeline").glob("*.sqlite")):
+       saver = SqliteSaver(sqlite3.connect(f"file:{db}?mode=ro", uri=True, check_same_thread=False))
+       saver.is_setup = True  # read-only: create no tables
+       steps = [c.checkpoint["channel_values"].get("p")
+                for c in saver.list({"configurable": {"thread_id": db.stem}})]
+       after = [p for p in steps if p and any(r["role"] == "testgen" for r in p["finished_roles"])]
+       if not after:
+           print(db.stem, "the Test Generator did not finish")
+           continue
+       p = after[-1]  # newest first: the step where it finished
+       test = p["repro"]["path"] if p["repro"] else None
+       left = [f for f in changed_paths(p["snapshot"]) if f != test]
+       print(db.stem, "test:", test, "| other files:", left or "none")
+   EOF
+   ```
+
+   Where a test was handed over and other files are listed, check its validity label by
+   hand: `check_repro_tests.py` copies only the test. Files that git ignores aren't
+   listed; look for them in the attempt's `run` commands. Put the list and the result
+   of each hand check in the report.
+3. Commit and push the records, the campaign header, the official reports, the
    validity file and the summary.
-3. Resume the validation (section 2).
-4. Report each attempt's result, P-pre result, test validity against the gold patch,
+4. Resume the validation (section 2).
+5. Report each attempt's result, P-pre result, test validity against the gold patch,
    calls, time, thought tokens and cap hits. Then give the updated main-run
-   projection. The summary has all of it.
+   projection. The summary has all of it, and lists P attempts that ended on a cap
+   apart from submissions.
 
 **The rule:** if P submits on 0 of 5 tasks, or ever submits without a valid test, stop
 and report. Otherwise go on to the freeze steps, whatever the resolved count. The
@@ -155,17 +190,20 @@ summary prints the outcome.
 2. **Look at every invalid candidate by hand.** The report gives the reasons. If the
    PC slept while a task ran, its failure may not be real. Report it and propose a
    re-run. So far there is one, the second in draw order: two of its required tests
-   need a network, which our containers don't have. That counts as a network
-   rejection, like the two in the development pool.
+   need a network, which our containers don't have. Udit accepted it as a network
+   rejection.
 3. **P v1 smoke run:** explain why it stopped replaying, and which commit caused it.
    It already diverged at fc11f52. DECISIONS, 2026-12-18, "Cache keying", has the
    first note.
 4. **Update the main-run projection** from the check.
 5. **Pre-registration of the evaluation:** `docs/plan/PREREGISTRATION.md` (Week 3
    brief, T9) isn't written yet.
-6. **Check what is left of the brief's T6 to T8:** test validity for all conditions,
-   the tampering detector and the dry run. The check covers only P's tests, and
-   B0 isn't in it. Ask Udit whether these are still wanted before the freeze.
+6. **The brief's T6 to T8** (decided by Udit, 23 Dec):
+   - **T6 capture and T7 (tampering detector), "Stage B":** only after Stage A is
+     approved, in a separate worktree on `feat/w3-metrics`. Not merged into
+     `feat/w3-harness` while the check runs.
+   - **T8:** cut to one development task with B0, B1 and P, after the check and after
+     Stage B is merged. It needs its own approval.
 7. **The freeze itself:** commit the evaluation half of the manifest
    (`.cache/devagent/r5/r5_pools_draft.json`, hash `sha256:b287f28f…c31303`), and move
    the evaluation-ID test (`backend/tests/test_swe_candidates.py`) to the new list.
@@ -225,7 +263,7 @@ Don't delete `.cache`.
 .venv/bin/ruff check .
 ```
 
-On 23 Dec, all 2,245 non-Docker tests passed. Of the 21 Docker tests (`-m docker`),
+On 23 Dec, all 2,258 non-Docker tests passed. Of the 21 Docker tests (`-m docker`),
 12 passed and 9 were skipped, because their images aren't on disk and those tests
 never download.
 

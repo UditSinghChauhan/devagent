@@ -192,8 +192,9 @@ def base_record(task, condition, status, resolved, cap=None):
 
 
 def p_record(task, *, status="submitted", resolved=False, pre=False, outcome="kept",
-             repro=TEST, revised=None, gate_passed=True):  # fmt: skip
-    r = base_record(task, "P", status, resolved)
+             repro=TEST, revised=None, gate_passed=True, pre_text="diff", codegen_abstained=False,
+             cap=None, roles=("testgen", "codegen")):  # fmt: skip
+    r = base_record(task, "P", status, resolved, cap)
     final = revised if outcome == "revised" else repro
     r["grading"]["pre"] = {"same_as_final": False, "official": {"resolved": pre}}
 
@@ -207,7 +208,13 @@ def p_record(task, *, status="submitted", resolved=False, pre=False, outcome="ke
         },
         "repro": None if final is None else {"path": "tests/test_x.py", "content": final},
         "gate_runs": [{"passed": gate_passed, "repro_exit_code": 0 if gate_passed else 1}],
-        "role_usage": {"codegen": {"calls": 40}},
+        "role_usage": {role: {"calls": 20} for role in roles},
+        "roles": [{"role": role} for role in roles],
+        "pre_patch": {
+            "text": pre_text,
+            "info": {"declared": not codegen_abstained and cap is None,
+                     **({"codegen_abstained": True} if codegen_abstained else {})},
+        },
     }  # fmt: skip
     return r
 
@@ -284,6 +291,40 @@ def test_a_p_test_that_was_never_checked_is_an_error():
     records = full([p_record(f"t{i}") for i in range(5)])
     with pytest.raises(ValueError, match="no validity result"):
         summary.summarise(HEADER, records, {"attempts": {}}, b0_requests=[28])
+
+
+def test_only_a_real_patch_the_code_generator_stood_by_counts_as_wrong_and_held_back():
+    records = full([
+        abstained("t0"),  # a wrong patch, held back: the only one that counts
+        abstained("t1", pre_text=""),
+        abstained("t2", codegen_abstained=True),
+        abstained("t3", pre_text="", codegen_abstained=True),
+        # A cap before the Code Generator: the diff is the Test Generator's.
+        p_record("t4", status="budget_exhausted", cap="wall_time", outcome=None, repro=None,
+                 roles=("testgen",)),
+    ])  # fmt: skip
+    s = summary.summarise(HEADER, records, checked(records), b0_requests=[28])
+
+    p = s["conditions"]["P"]
+    assert p["pre_wrong_held_back"] == 1
+    assert (p["pre_empty"], p["codegen_abstained"]) == (2, 2)
+    assert s["decision"].startswith("stop and report: P submitted on 0 of 5")  # unchanged
+    text = summary.render(s)
+    assert "wrong and held back: 1" in text
+    assert "P-pre empty: 2" in text and "Code Generator abstained: 2" in text
+
+
+def test_p_attempts_that_ended_on_a_cap_are_listed_apart():
+    capped = p_record("t1", status="budget_exhausted", cap="wall_time", pre=True, resolved=True)
+    records = full([p_record("t0"), capped, *[abstained(f"t{i}") for i in range(2, 5)]])
+    text = summary.render(summary.summarise(HEADER, records, checked(records), b0_requests=[28]))
+
+    section = text.split("## P attempts that ended on a cap")[1].split("##")[0]
+    assert "`t1`: wall_time, in codegen" in section and "`t0`" not in section
+
+    records = full([p_record(f"t{i}") for i in range(5)])
+    text = summary.render(summary.summarise(HEADER, records, checked(records), b0_requests=[28]))
+    assert "None." in text.split("## P attempts that ended on a cap")[1].split("##")[0]
 
 
 def test_the_table_and_projection():

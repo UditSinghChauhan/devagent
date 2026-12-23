@@ -230,6 +230,96 @@ def test_the_review_happens_once_even_when_the_debugger_runs(make_settings, publ
     assert state.call_roles.count("test_review") == 1 and state.status == "submitted"
 
 
+# ---- P-pre on every scored ending
+
+GIVE_UP = step(("abstain", {"reason": "cannot tell what is wanted"}))
+
+
+class Clock:
+    """A clock that only :meth:`then_jump` moves."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+
+    def __call__(self) -> float:
+        return self.now
+
+    def then_jump(self, respond, seconds: float = 4_000):
+        def slow(request):
+            self.now += seconds
+            return respond(request)
+
+        return slow
+
+
+def test_an_abstaining_code_generators_edits_are_kept_as_p_pre(make_settings, public_task, repo):
+    state, _, _ = run_v3(public_task, repo, [*UP_TO_TEST, KEEP, FIX, GIVE_UP], make_settings)
+
+    assert state.status == "abstained" and state.abstain_reason == "cannot tell what is wanted"
+    assert "+    return 2" in state.pre_patch and "test_repro" not in state.pre_patch
+    assert state.pre_patch_info["declared"] is False
+    assert state.pre_patch_info["codegen_abstained"] is True
+    assert state.patch is None and state.gate_runs == []
+
+
+def test_an_abstaining_code_generator_without_edits_has_an_empty_p_pre(
+    make_settings, public_task, repo
+):
+    state, _, _ = run_v3(public_task, repo, [*UP_TO_TEST, KEEP, GIVE_UP], make_settings)
+
+    assert state.status == "abstained" and state.patch is None
+    assert state.pre_patch == "" and state.pre_patch_info["files"] == []
+    assert state.pre_patch_info["declared"] is False
+    assert state.pre_patch_info["codegen_abstained"] is True
+
+
+def test_a_time_cap_during_the_code_generator_keeps_its_diff_as_p_pre(
+    make_settings, public_task, repo
+):
+    clock = Clock()
+    script = [*UP_TO_TEST, KEEP, clock.then_jump(FIX)]
+    state, _, _ = run_v3(public_task, repo, script, make_settings, clock=clock)
+
+    assert (state.status, state.cap_hit) == ("budget_exhausted", "wall_time")
+    assert state.finished_roles[-1].role == "codegen"
+    assert "+    return 2" in state.pre_patch and state.pre_patch == state.patch
+    assert state.pre_patch_info == {**state.patch_info, "declared": False}
+
+
+def test_a_cap_before_the_code_generator_still_records_p_pre(make_settings, public_task, repo):
+    clock = Clock()
+    script = [LOCALISE, HANDOFF_SPANS, clock.then_jump(CREATE_REPRO)]
+    state, _, _ = run_v3(public_task, repo, script, make_settings, clock=clock)
+
+    assert state.cap_hit == "wall_time" and "codegen" not in state.call_roles
+    assert state.pre_patch == state.patch == "" and state.pre_patch_info["declared"] is False
+
+
+def test_a_cap_in_the_debugger_leaves_the_declared_p_pre_alone(make_settings, public_task, repo):
+    clock = Clock()
+    fix_three = step(("edit", {"path": "pkg/mod.py", "old": "return 3", "new": "return 2"}))
+    script = [*UP_TO_TEST, KEEP, WRONG, DONE, clock.then_jump(fix_three)]
+    state, _, _ = run_v3(public_task, repo, script, make_settings, clock=clock)
+
+    assert state.cap_hit == "wall_time" and "+    return 2" in state.patch
+    assert "+    return 3" in state.pre_patch and state.pre_patch_info["declared"] is True
+
+
+@pytest.mark.parametrize("version", ["p-v1", "p-v2"])
+@pytest.mark.parametrize("ending", ["abstain", "cap"])
+def test_earlier_versions_still_record_no_p_pre_on_these_endings(
+    make_settings, public_task, repo, version, ending
+):
+    clock = Clock()
+    last = [FIX, GIVE_UP] if ending == "abstain" else [clock.then_jump(FIX)]
+    state, _, _ = attempt(
+        public_task, repo, [*UP_TO_TEST, *last], make_settings, version=version, clock=clock
+    )
+
+    assert state.status == ("abstained" if ending == "abstain" else "budget_exhausted")
+    assert state.pre_patch is None and state.pre_patch_info is None
+
+
 # ---- what makes a test valid
 
 FIXTURE_ERROR = (

@@ -58,6 +58,9 @@ p-v3 (plan revision 5, section 6) keeps those and changes the reproduction test:
    reviewer that runs out of calls leaves the test as it was.
 4. **The review is recorded** (:class:`~.state.TestReview`).
 5. **Budgets** ``P_BUDGETS["p-v3"]``.
+6. **P-pre on every scored ending.** If the Code Generator abstains, or a cap ends
+   the attempt before P-pre is set, the current source diff is kept as P-pre,
+   not declared done. p-v1 and p-v2 leave it unset there.
 
 A test that the review rejects, or whose revision is not valid, is also taken out
 of the working tree, so the Code Generator does not work towards it.
@@ -163,6 +166,8 @@ _MUTATING = frozenset({"edit", "create", "run"})
 _NEXT = {"explainer": "testgen", "testgen": "codegen", "codegen": "verify", "debugger": "verify"}
 #: The versions that submit only with a valid, reviewed reproduction test.
 _TEST_REQUIRED = frozenset({"p-v3"})
+#: The versions that record P-pre however a scored attempt ends.
+_PRE_ALWAYS = frozenset({"p-v3"})
 
 
 class _GraphState(TypedDict):
@@ -565,6 +570,10 @@ def _turn(ctx: _Ctx, s: PState, run: RoleRun) -> None:
 def _terminal(ctx: _Ctx, s: PState, run: RoleRun, outcome: RoleOutcome) -> None:
     role = run.role
     if outcome.terminal == "abstain":
+        if s.graph_version in _PRE_ALWAYS:  # only the Code Generator can abstain
+            _set_pre_patch(s, _source_patch(ctx), declared=False)
+            assert s.pre_patch_info is not None
+            s.pre_patch_info["codegen_abstained"] = True
         run.status = "abstained"
         s.status = "abstained"
         s.abstain_reason = outcome.abstain_reason
@@ -833,7 +842,10 @@ def _set_patch(s: PState, patch: PatchExtraction) -> None:
 def _cap(ctx: _Ctx, s: PState, cap) -> None:
     """End at a cap, as B1 does: the current diff is extracted and graded."""
     s.cap_hit = cap
-    _set_patch(s, _source_patch(ctx))
+    patch = _source_patch(ctx)
+    _set_patch(s, patch)
+    if s.graph_version in _PRE_ALWAYS:
+        _set_pre_patch(s, patch, declared=False)
     if s.current is not None:
         s.current.status = "out_of_calls"
         s.finished_roles.append(s.current)

@@ -234,6 +234,32 @@ def test_a_p_v3_attempt_without_a_valid_test_abstains_with_p_pre_graded_and_repl
     assert normalise(replay(v3_world, record)) == normalise(record)
 
 
+ABSTAIN = [("abstain", {"reason": "cannot tell"})]
+
+
+def test_a_p_v3_code_generator_that_abstains_has_its_edits_graded_as_p_pre(v3_world):
+    steps = [*P_STEPS[:4], KEEP, P_STEPS[4], ABSTAIN]
+    v3_world.campaign(PModel(steps), conditions=["P"]).run()
+
+    (record,) = v3_world.records()
+    assert record["outcome"] == "abstained" and record["patch"]["text"] is None
+    pre = record["pipeline"]["pre_patch"]
+    assert "+    return 2" in pre["text"] and pre["info"]["codegen_abstained"] is True
+    assert record["grading"]["pre"]["same_as_final"] is False
+    assert "official" in record["grading"]["pre"]
+    assert normalise(replay(v3_world, record)) == normalise(record)
+
+
+def test_an_abstaining_p_v2_record_has_no_p_pre_and_replays_under_the_p_v3_default(pworld):
+    pworld.campaign(PModel([*P_STEPS[:5], ABSTAIN]), conditions=["P"]).run()
+    (record,) = pworld.records()
+    assert record["pipeline"]["pre_patch"] == {"text": None, "sha256": None, "info": None}
+    assert "pre" not in record["grading"]
+
+    pworld.runners = {"P": partial(run_p, root=str(pworld.root), pytest=PYTEST)}
+    assert normalise(replay(pworld, record)) == normalise(record)
+
+
 def test_a_p_v2_record_replays_under_the_p_v3_default(pworld):
     pworld.campaign(PModel(P_STEPS), conditions=["P"]).run()
     (record,) = pworld.records()

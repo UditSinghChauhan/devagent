@@ -4476,3 +4476,38 @@ right tests it rejected. The gold patch never reaches a prompt or a tool.
 - Validation of the evaluation candidates is paused while the check runs, unless it
   has finished. `validate_candidates.py` now stops between tasks when a pause file
   exists, so no task is cut off halfway.
+
+### Amendment, 2026-12-23: P-pre on every scored attempt
+
+**Status:** Requested by the owner. Made before the check: **no P v3 request had been
+made** when it was committed.
+
+**Why.** The pre-registration reports P-pre for every P attempt, and lists a missing
+P-pre as a fault. Two endings left it unset:
+
+- the Code Generator called `abstain`;
+- a cap ended the attempt before the Code Generator had finished.
+
+The summary also counted every unresolved P-pre as "wrong and held back", even an
+empty one, which would have overstated what the gate stops.
+
+**What changed**
+
+| Where | Change |
+|---|---|
+| `graph.py`, p-v3 only | When the Code Generator abstains, its current source diff is saved as P-pre with `declared: false` and `codegen_abstained: true` |
+| `graph.py`, p-v3 only | When a cap ends the attempt before P-pre is set, the diff extracted at the cap is also saved as P-pre, with `declared: false` |
+| `summarise_p_v3_check.py` | "Wrong and held back" counts only non-empty P-pre patches from a Code Generator that ran and didn't abstain. A cap can end the attempt before the Code Generator starts; the diff is then not its patch |
+| `summarise_p_v3_check.py` | "P-pre empty" and "Code Generator abstained" are counted separately. An attempt can be in both |
+| `summarise_p_v3_check.py` | P attempts that ended on a cap have their own list, apart from submissions |
+
+**Added to the report.** Every P attempt where the Test Generator left files other than
+its test is listed, and its validity label is checked by hand. `check_repro_tests.py`
+copies only the test, so a test that needs another of those files could be labelled
+wrongly.
+
+**What stays the same:** the prompts, budgets, tasks, caps, conditions, quota and the
+rule. A saved P-pre makes no model call and never changes the final patch. p-v1 and
+p-v2 still leave P-pre unset on these endings, and their 23 stored P attempts that can
+be replayed (the P v1 smoke run can't, as already noted) replay identically with 0
+provider calls.

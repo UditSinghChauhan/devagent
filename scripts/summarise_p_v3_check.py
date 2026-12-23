@@ -85,9 +85,14 @@ def attempt_row(record: Mapping[str, Any], validity: Mapping[str, Any]) -> dict[
     }
     if record["condition"] == "P":
         pipeline = record["pipeline"]
+        pre = pipeline["pre_patch"]
         result = test_result(record, validity)
         row.update(
             pre_resolved=pre_resolved(record),
+            pre_empty=pre["text"] is not None and not pre["text"].strip(),
+            codegen_ran="codegen" in pipeline["role_usage"],
+            codegen_abstained=bool((pre["info"] or {}).get("codegen_abstained")),
+            last_role=pipeline["roles"][-1]["role"] if pipeline["roles"] else None,
             test=result,
             versions=[
                 {k: v[k] for k in ("version", "final", "result")}
@@ -98,6 +103,21 @@ def attempt_row(record: Mapping[str, Any], validity: Mapping[str, Any]) -> dict[
             submitted_without_valid_test=submitted_without_valid_test(record, result),
         )
     return row
+
+
+def wrong_and_held_back(row: Mapping[str, Any]) -> bool:
+    """A wrong patch the Code Generator made and stood by, which P did not submit.
+
+    Left out: an empty P-pre, one from a Code Generator that abstained, and a diff
+    from a cap that ended the attempt before the Code Generator ran.
+    """
+    return (
+        row["ending"] != "submitted"
+        and row["pre_resolved"] is False
+        and not row["pre_empty"]
+        and row["codegen_ran"]
+        and not row["codegen_abstained"]
+    )
 
 
 def condition_totals(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
@@ -124,7 +144,9 @@ def condition_totals(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
         out.update(
             pre_resolved=sum(bool(r["pre_resolved"]) for r in done),
             pre_correct_not_submitted=sum(r["pre_resolved"] is True for r in held),
-            pre_wrong_held_back=sum(r["pre_resolved"] is False for r in held),
+            pre_wrong_held_back=sum(wrong_and_held_back(r) for r in held),
+            pre_empty=sum(r["pre_empty"] for r in done),
+            codegen_abstained=sum(r["codegen_abstained"] for r in done),
             submitted_with_a_wrong_test=sum(r["test"] == "wrong" for r in submitted),
         )
     return out
@@ -239,11 +261,26 @@ def render(s: Mapping[str, Any]) -> str:
             lines += [
                 f"- P-pre resolved: {t['pre_resolved']}; correct but not submitted: "
                 f"{t['pre_correct_not_submitted']}; wrong and held back: {t['pre_wrong_held_back']}",
+                f"- P-pre empty: {t['pre_empty']}; Code Generator abstained: "
+                f"{t['codegen_abstained']} (an attempt can be in both; neither counts as wrong and "
+                "held back)",
                 f"- Submitted with a test that fails with the gold patch: "
                 f"{t['submitted_with_a_wrong_test']}",
             ]
         lines.append("")
-    lines += ["## P in detail", ""]
+    capped = [
+        r
+        for r in s["rows"]
+        if r["scored"] and r["condition"] == "P" and r["ending"] == "budget_exhausted"
+    ]
+    lines += ["## P attempts that ended on a cap", "", "These are not submissions.", ""]
+    lines += [
+        f"- `{r['task']}`: {r['cap_hit']}, in {r['last_role']}; {r['calls']} calls, "
+        f"{r['active_s'] / 60:.1f} active min; P-pre "
+        + ("empty" if r["pre_empty"] else f"resolved: {_yes(r['pre_resolved'])}")
+        for r in capped
+    ] or ["None."]
+    lines += ["", "## P in detail", ""]
     for r in s["rows"]:
         if r["scored"] and r["condition"] == "P":
             versions = ", ".join(
