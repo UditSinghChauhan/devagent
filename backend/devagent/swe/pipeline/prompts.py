@@ -26,7 +26,13 @@ result.
 
 The Documentation Writer has no tools and does not touch the code: its prompt
 asks for the summary text only, which is recorded and never graded. It is the
-same in both versions.
+same in every version.
+
+**p-v3** (plan revision 5, section 6) keeps p-v2's prompts, except that the Test
+Generator is told which failures count and how to test a name that does not
+exist yet, and adds the Test Reviewer. Its prompt has the PR description, its
+one task and the test: it has no tools to read the repository with, so B1's
+workflow does not apply to it.
 """
 
 from __future__ import annotations
@@ -178,6 +184,44 @@ TESTGEN_V2 = _v2(
 CODEGEN_V2 = _v2(CODEGEN_V1, _DISPLAY, "`view_symbol`, `edit`, `create` and `done`")
 DEBUGGER_V2 = _v2(DEBUGGER_V1, _DISPLAY, "`view_symbol`, `edit`, `create` and `done`")
 
+_TESTGEN_V3_RULE = (
+    "\nThe test must fail on the current code for the right reason: a failed check, not an "
+    "import, syntax, collection or fixture error, and not a timeout. The same goes for every "
+    "test in the file. If the issue asks for a name that does not exist yet, import the module "
+    "and use the name inside the test, so that the test fails with an AttributeError or a "
+    "TypeError. Without a valid test, no fix can be submitted.\n"
+)
+_END = "</instructions>\n"
+TESTGEN_V3 = PromptTemplate(
+    prompt_id="swe_p.testgen",
+    version="v3",
+    description="P's Test Generator: p-v2's prompt and which failures count (p-v3).",
+    text=TESTGEN_V2.text[: -len(_END)] + _TESTGEN_V3_RULE + _END,
+)
+
+TEST_REVIEW_V3 = PromptTemplate(
+    prompt_id="swe_p.test_review",
+    version="v3",
+    description="P's Test Reviewer: the issue and the test, nothing else (p-v3).",
+    text=(
+        _PR + "<instructions>\n# Task Instructions\n\n"
+        "Another engineer wrote the pytest test below to reproduce the issue in the PR "
+        "description. It fails on the current code. It will be used to check a fix that has not "
+        "been written yet: the fix is accepted only if this test passes.\n\n"
+        "Decide whether a correct fix of the issue would make this test pass, and whether the "
+        "test checks what the issue asks for. Look for expectations the issue does not state: "
+        "exact messages, names, files or values, or a particular way to implement the fix.\n\n"
+        "Call `review` once with your verdict:\n"
+        "- `keep`: the test is right as it is.\n"
+        "- `revise`: the test needs a change. Give the complete new content of the test file. It "
+        "must still fail on the current code because of the issue, and not with an import, "
+        "syntax, collection or fixture error.\n"
+        "- `reject`: the test does not check the issue and you cannot correct it.\n\n"
+        "You have no other tools: judge from the PR description and the test. Each turn shows "
+        "how many model calls you have left for your step.\n" + _END
+    ),
+)
+
 ROLE_PROMPTS_BY_VERSION: dict[str, dict[str, PromptTemplate]] = {
     "p-v1": {
         "explainer": EXPLAINER_V1,
@@ -189,6 +233,14 @@ ROLE_PROMPTS_BY_VERSION: dict[str, dict[str, PromptTemplate]] = {
     "p-v2": {
         "explainer": EXPLAINER_V2,
         "testgen": TESTGEN_V2,
+        "codegen": CODEGEN_V2,
+        "debugger": DEBUGGER_V2,
+        "docwriter": DOCWRITER_V1,
+    },
+    "p-v3": {
+        "explainer": EXPLAINER_V2,
+        "testgen": TESTGEN_V3,
+        "test_review": TEST_REVIEW_V3,
         "codegen": CODEGEN_V2,
         "debugger": DEBUGGER_V2,
         "docwriter": DOCWRITER_V1,

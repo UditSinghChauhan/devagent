@@ -44,6 +44,23 @@ unchanged) differs in four components:
 3. **Narrowing.** At a third of the role's calls or fewer, its tools narrow
    (:func:`~.roles.narrowed_tools`).
 4. **Budgets** :data:`~.state.P_BUDGETS` ``["p-v2"]``.
+
+p-v3 (plan revision 5, section 6) keeps those and changes the reproduction test:
+
+1. **No valid test, no submission.** P abstains with :data:`~.state.NO_VALID_TEST`.
+   The Code Generator still runs, so P-pre is recorded and graded; the gate, the
+   Debugger and the Documentation Writer do not.
+2. **Validity.** The test must fail on base for the right reason
+   (:func:`~.gate.base_failure_valid`).
+3. **One review** (Test Generator → Test Reviewer → Code Generator), before any
+   patch exists, from a fresh context that sees the issue and the test only. A
+   revised test must be valid on base again, or there is no valid test. A
+   reviewer that runs out of calls leaves the test as it was.
+4. **The review is recorded** (:class:`~.state.TestReview`).
+5. **Budgets** ``P_BUDGETS["p-v3"]``.
+
+A test that the review rejects, or whose revision is not valid, is also taken out
+of the working tree, so the Code Generator does not work towards it.
 """
 
 from __future__ import annotations
@@ -96,14 +113,18 @@ from devagent.swe.pipeline.roles import (
     HANDOFF_MAX_LINES,
     HANDOFF_MAX_SPANS,
     HANDOFF_SPAN_MAX_LINES,
+    ReviewArgs,
     RoleOutcome,
     RoleTools,
+    check_base_failure,
     is_narrowed,
     narrowed_tools,
     render_handoff_spans,
     render_repro,
+    render_test_for_review,
 )
 from devagent.swe.pipeline.state import (
+    NO_VALID_TEST,
     P_BUDGETS,
     P_CONDITION,
     P_GRAPH_VERSION,
@@ -111,14 +132,18 @@ from devagent.swe.pipeline.state import (
     GateResult,
     HandoffSpanItem,
     PState,
+    ReproTest,
     RoleBudgets,
     RoleRun,
     SpanHandoff,
+    TestReview,
+    TestVersion,
 )
 from devagent.swe.prompting import INTERFACE_RULE, INTERFACE_SHOWN, SWE_TASK_V2
 from devagent.swe.sandbox import WORKDIR
 from devagent.swe.tasks import SweTaskPublic
 from devagent.swe.tools import TOOLS_VERSION, ToolBox, _ToolError
+from devagent.utils.hashing import content_hash
 
 __all__ = ["P_GRAPH_VERSION", "RECURSION_LIMIT", "load_checkpoint", "new_p_state", "run_p"]
 
@@ -136,6 +161,8 @@ CHARS_PER_TOKEN = 4
 _VIEWED = re.compile(r"^(?P<path>[^\s:]+): lines (?P<start>\d+)-(?P<a>\d+)(?: and \d+-(?P<b>\d+))?")
 _MUTATING = frozenset({"edit", "create", "run"})
 _NEXT = {"explainer": "testgen", "testgen": "codegen", "codegen": "verify", "debugger": "verify"}
+#: The versions that submit only with a valid, reviewed reproduction test.
+_TEST_REQUIRED = frozenset({"p-v3"})
 
 
 class _GraphState(TypedDict):
@@ -315,6 +342,7 @@ def _compile(ctx: _Ctx, checkpoint, holder, checkpoint_db: Optional[Path]):
     steps: dict[str, Callable[[_Ctx, PState], None]] = {
         "explainer": _role_step,
         "testgen": _role_step,
+        "test_review": _role_step,
         "codegen": _role_step,
         "debugger": _role_step,
         "verify": _verify,
@@ -404,11 +432,14 @@ def _start_role(ctx: _Ctx, s: PState, role: str) -> None:
 
 
 def _handoffs(ctx: _Ctx, s: PState, role: str) -> str:
+    if role == "test_review":
+        assert s.repro is not None
+        return render_test_for_review(s.repro)
     parts = []
     if role != "explainer" and s.spans is not None:
         parts.append(render_handoff_spans(s.spans))
     if role in ("codegen", "debugger"):
-        parts.append(render_repro(s.repro))
+        parts.append(render_repro(s.repro, required=s.graph_version in _TEST_REQUIRED))
     if role == "debugger":
         change = _source_patch(ctx).patch
         parts.append(f"<change>\n{tail(change, 20_000)}</change>\n")
@@ -483,8 +514,9 @@ def _turn(ctx: _Ctx, s: PState, run: RoleRun) -> None:
         # The opening prompt is the same every turn: it shows the whole budget.
         handoffs += _calls_note(run.role, run.budget, run.budget) + "\n"
     tools = RoleTools(
-        run.role, ctx.toolbox, ctx.task.problem_statement, ctx.clock, ctx.pytest, narrowed=narrowed
-    )
+        run.role, ctx.toolbox, ctx.task.problem_statement, ctx.clock, ctx.pytest,
+        narrowed=narrowed, strict_test=s.graph_version in _TEST_REQUIRED,
+    )  # fmt: skip
     prompt = build_role_prompt(run.role, ctx.task, handoffs, version=s.graph_version)
     response = _call(ctx, s, run.role, prompt, tools.specs(), run.history)
     if response is None:
@@ -543,9 +575,12 @@ def _terminal(ctx: _Ctx, s: PState, run: RoleRun, outcome: RoleOutcome) -> None:
         s.spans = outcome.spans
     elif role == "testgen":
         s.repro = outcome.repro
+    elif role == "test_review":
+        assert outcome.review is not None
+        _apply_review(ctx, s, run, outcome.review)
     elif role == "codegen":
         _set_pre_patch(s, _source_patch(ctx), declared=True)
-    _finish_role(ctx, s, _NEXT[role])
+    _finish_role(ctx, s, _next_stage(s, role))
 
 
 def _out_of_calls(ctx: _Ctx, s: PState, run: RoleRun) -> None:
@@ -554,9 +589,97 @@ def _out_of_calls(ctx: _Ctx, s: PState, run: RoleRun) -> None:
         s.spans = (
             _forced_spans(ctx, s) if s.graph_version == "p-v1" else _explored_spans(ctx, s, run)
         )
+    elif run.role == "test_review":
+        assert s.repro is not None
+        s.test_review = TestReview(
+            outcome="out_of_calls", path=s.repro.path, original=_test_version(s.repro),
+            calls=run.calls,
+        )  # fmt: skip
     elif run.role == "codegen":
         _set_pre_patch(s, _source_patch(ctx), declared=False)
-    _finish_role(ctx, s, _NEXT[run.role])
+    _finish_role(ctx, s, _next_stage(s, run.role))
+
+
+def _next_stage(s: PState, role: str) -> str:
+    """The stage after ``role``; under p-v3 it also ends an attempt without a valid test."""
+    if s.graph_version in _TEST_REQUIRED:
+        if role == "testgen" and s.repro is not None:
+            return "test_review"
+        if role == "test_review":
+            return "codegen"
+        if role == "codegen" and s.repro is None:
+            s.status = "abstained"
+            s.abstain_reason = NO_VALID_TEST
+            return "done"
+    return _NEXT[role]
+
+
+def _test_version(repro: ReproTest) -> TestVersion:
+    return TestVersion(
+        content=repro.content, sha256=content_hash(repro.content),
+        base_exit_code=repro.base_exit_code, base_output=repro.base_output,
+    )  # fmt: skip
+
+
+def _apply_review(ctx: _Ctx, s: PState, run: RoleRun, review: ReviewArgs) -> None:
+    """Keep, replace or drop the reproduction test, and record the review."""
+    repro = s.repro
+    assert repro is not None
+    record: dict[str, Any] = {
+        "verdict": review.verdict, "reason": review.reason, "path": repro.path,
+        "original": _test_version(repro), "calls": run.calls,
+    }  # fmt: skip
+    if review.verdict == "keep":
+        s.test_review = TestReview(outcome="kept", **record)
+        return
+    if review.verdict == "reject":
+        s.test_review = TestReview(outcome="rejected", **record)
+        _drop_test(ctx, s)
+        return
+    _write_test(ctx, repro.path, review.revised_test)
+    accepted, why, result, output = check_base_failure(
+        ctx.toolbox, repro.path, ctx.pytest, strict=True
+    )
+    revised = ReproTest(
+        path=repro.path, content=review.revised_test, command=repro.command,
+        base_exit_code=result.exit_code, base_output=output,
+    )  # fmt: skip
+    s.test_review = TestReview(
+        outcome="revised" if accepted else "revision_invalid", problem=why or None,
+        revised=_test_version(revised), **record,
+    )  # fmt: skip
+    if accepted:
+        s.repro = revised
+    else:
+        _drop_test(ctx, s)
+
+
+def _write_test(ctx: _Ctx, path: str, content: str) -> None:
+    written = ctx.toolbox.sandbox.exec(
+        f'cd {shlex.quote(ctx.toolbox.root)}\nmkdir -p "$(dirname {shlex.quote(path)})"\n'
+        f"cat > {shlex.quote(path)}",
+        timeout=60,
+        activate=False,
+        stdin=content.encode("utf-8"),
+    )
+    if not written.ok:
+        raise PatchExtractionError(f"could not write the reproduction test: {written.stderr}")
+
+
+def _drop_test(ctx: _Ctx, s: PState) -> None:
+    """No valid test: forget it, and put its file back as it is in the base commit."""
+    assert s.repro is not None
+    path, base = shlex.quote(s.repro.path), shlex.quote(ctx.toolbox.base_commit)
+    dropped = ctx.toolbox.sandbox.exec(
+        f"cd {shlex.quote(ctx.toolbox.root)}\n"
+        f"if git cat-file -e {base}:{path} 2>/dev/null; then git checkout {base} -- {path}; "
+        f"else rm -f -- {path}; fi",
+        timeout=60,
+        activate=False,
+    )
+    if not dropped.ok:
+        raise PatchExtractionError(f"could not remove the rejected test: {dropped.stderr}")
+    s.repro = None
 
 
 def _viewed(run: RoleRun) -> list[tuple[str, int, int]]:
@@ -656,7 +779,7 @@ def _forced_spans(ctx: _Ctx, s: PState) -> SpanHandoff:
 def _finish_role(ctx: _Ctx, s: PState, next_stage: str) -> None:
     run = s.current
     assert run is not None
-    if run.role in ("explainer", "testgen"):
+    if run.role in ("explainer", "testgen", "test_review"):
         # Only the Code Generator and the Debugger change source files.
         run.reverted = _revert_source(ctx)
     s.finished_roles.append(run)

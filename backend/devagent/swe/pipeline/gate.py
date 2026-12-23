@@ -23,15 +23,23 @@ source patch (re-applied at once), cached per test file for the attempt.
 
 Before the gate runs, the reproduction test is restored to the content handed
 over and changed related test files are restored to the base commit, so the
-check cannot be passed by editing the tests. Without a reproduction test (the
-Test Generator ran out of calls) the gate is condition 2 alone, on a
-non-empty source patch, and the result says so.
+check cannot be passed by editing the tests. Under p-v1 and p-v2, without a
+reproduction test (the Test Generator ran out of calls) the gate is condition 2
+alone, on a non-empty source patch, and the result says so. p-v3 never runs the
+gate without one: P abstains instead.
+
+**Valid tests** (p-v3, :func:`base_failure_valid`; plan revision 5, section 6):
+the test must fail on the base commit for the right reason. pytest exits 1, and
+every test in the file that does not pass is a real failure: not an import or
+syntax error, a collection error, a fixture error or a timeout. The reasons come
+from pytest's JUnit report, not from its (shortened) terminal output.
 """
 
 from __future__ import annotations
 
 import re
 import shlex
+import xml.etree.ElementTree as ElementTree
 from typing import Any, Optional
 
 from devagent.swe.patch import PatchExtractionError, is_test_path
@@ -41,11 +49,13 @@ __all__ = [
     "PYTEST",
     "RELATED_MAX_FILES",
     "RELATED_TIMEOUT_S",
+    "base_failure_valid",
     "REPRO_TIMEOUT_S",
     "regressions",
     "related_test_files",
     "repro_failure_accepted",
     "run_pytest",
+    "split_report",
 ]
 
 PYTEST = "python -m pytest"
@@ -58,6 +68,12 @@ _PASSING = ("PASSED", "XFAIL")
 #: the test file itself is not broken.
 _BROKEN_TEST = re.compile(r"SyntaxError|IndentationError|file or directory not found|ERROR: usage")
 _STRIP_PREFIXES = ("src/", "lib/")
+#: Separates pytest's output from its JUnit report in one command's stdout.
+_REPORT_MARK = "=====devagent-junit-report====="
+#: A failure whose exception is one of these says the test is broken, not the code.
+_BROKEN_FAILURE = re.compile(
+    r"^\s*(?:[\w.]+\.)?(ImportError|ModuleNotFoundError|SyntaxError|IndentationError|TabError)\b"
+)
 
 
 def tail(text: str, limit: int = OUTPUT_KEEP_CHARS) -> str:
@@ -80,6 +96,7 @@ def run_pytest(
     pytest: str = PYTEST,
     timeout: float,
     fresh: tuple[str, ...] = (),
+    report: bool = False,
 ) -> ExecResult:
     """Run pytest on ``paths``, never on stale bytecode.
 
@@ -88,6 +105,9 @@ def run_pytest(
     within the second after an earlier run would be tested as the old code.
     So the bytecode of ``fresh`` (the files the caller changed or reverted)
     and of every file git reports as changed or new is removed first.
+
+    With ``report``, pytest's JUnit report follows its output
+    (:func:`split_report`); the exit code stays pytest's.
     """
     quoted = " ".join(shlex.quote(p) for p in paths)
     purged = " ".join(shlex.quote(p) for p in fresh)
@@ -97,7 +117,13 @@ def run_pytest(
         + (f"purge {purged}\n" if purged else "")
         + "{ git diff --name-only HEAD; git ls-files --others --exclude-standard; } "
         '2>/dev/null | while IFS= read -r f; do purge "$f"; done\n'
-        + f"{pytest} -q -rA -p no:cacheprovider {quoted}",
+        + (
+            f'junit=$(mktemp)\n{pytest} -q -rA -p no:cacheprovider --junitxml="$junit" {quoted}\n'
+            f"code=$?\nprintf '\\n%s\\n' '{_REPORT_MARK}'\ncat \"$junit\"\n"
+            'rm -f "$junit"\nexit $code'
+            if report
+            else f"{pytest} -q -rA -p no:cacheprovider {quoted}"
+        ),
         timeout=timeout,
         max_output_bytes=5_000_000,
         keep="tail",
@@ -117,6 +143,66 @@ def repro_failure_accepted(result: ExecResult) -> tuple[bool, str]:
     if result.exit_code == 5:
         return False, "pytest collected no tests from the file"
     return False, f"pytest could not run the test (exit {result.exit_code})"
+
+
+def split_report(result: ExecResult) -> tuple[str, str]:
+    """``(pytest's output, its JUnit report)`` of a ``run_pytest(..., report=True)`` result."""
+    output, _, report = result.stdout.partition(f"\n{_REPORT_MARK}\n")
+    return output + result.stderr, report
+
+
+def base_failure_valid(result: ExecResult) -> tuple[bool, str]:
+    """p-v3: whether the test fails on the base commit for the right reason.
+
+    ``result`` is from ``run_pytest(..., report=True)``.
+    """
+    if result.timed_out:
+        return False, "the test timed out"
+    if result.exit_code == 0:
+        return False, "the test passes on the current code, so it does not reproduce the issue"
+    if result.exit_code == 5:
+        return False, "pytest collected no tests from the file"
+    output, report = split_report(result)
+    if result.exit_code == 2:
+        broken = re.search(
+            r"\b(ImportError|ModuleNotFoundError|SyntaxError|IndentationError|TabError)\b", output
+        )
+        why = f" ({broken[1]})" if broken else ""
+        return False, (
+            f"pytest could not collect the test file{why}: a test that cannot be imported does "
+            "not show the issue"
+        )
+    if result.exit_code != 1:
+        return False, f"pytest could not run the test (exit {result.exit_code})"
+    try:
+        cases = list(ElementTree.fromstring(report.strip()).iter("testcase"))
+    except ElementTree.ParseError:
+        return False, "pytest left no readable report of the run"
+    failed = 0
+    for case in cases:
+        name = case.get("name") or "?"
+        error = case.find("error")
+        if error is not None:
+            return False, (
+                f"{name} did not run: {(error.get('message') or 'an error outside the test')[:300]} "
+                "(a setup, teardown or collection error, not a failing check)"
+            )
+        failure = case.find("failure")
+        if failure is None:
+            continue
+        message = (failure.get("message") or "").strip()
+        if message.startswith('File "'):  # a SyntaxError: its place first, its name last
+            message = message.splitlines()[-1]
+        broken = _BROKEN_FAILURE.match(message)
+        if broken:
+            return False, (
+                f"{name} fails with {broken[1]}, which says the test is broken, not that the "
+                "issue is there"
+            )
+        failed += 1
+    if not failed:
+        return False, "no collected test failed"
+    return True, ""
 
 
 def _module_names(path: str) -> list[str]:

@@ -4,6 +4,7 @@
 |---|---|---|
 | Code Explainer | view, view_symbol, search, run | localise, handoff(spans, summary) |
 | Test Generator | view, view_symbol, search, run, edit*, create* | handoff(path) |
+| Test Reviewer (p-v3) | none | review(verdict, reason, revised_test) |
 | Code Generator | view, view_symbol, search, run, edit, create | done, abstain |
 | Debugger | view, view_symbol, search, run, edit, create | done |
 
@@ -16,6 +17,10 @@ fewer are left, its tools narrow to ``view_symbol``, ``edit`` and ``create``
 (those the role has) plus its finishing tool: ``handoff`` for the Explainer and
 the Test Generator, ``done`` for the Code Generator and the Debugger (so the
 Code Generator cannot ``abstain`` then). See :func:`narrowed_tools`.
+
+**p-v3 test review** (plan revision 5, section 6). The reviewer sees the issue and
+the test only, and has one tool, ``review``. Under p-v3 a test is handed over only
+if it is valid (:func:`~.gate.base_failure_valid`).
 """
 
 from __future__ import annotations
@@ -26,7 +31,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
 
-from pydantic import Field, ValidationError
+from pydantic import Field, ValidationError, model_validator
 
 from devagent.schemas import ToolSpec
 from devagent.swe.localise import Span, localise, render_spans
@@ -34,11 +39,14 @@ from devagent.swe.patch import is_test_path
 from devagent.swe.pipeline.gate import (
     PYTEST,
     REPRO_TIMEOUT_S,
+    base_failure_valid,
     repro_failure_accepted,
     run_pytest,
+    split_report,
     tail,
 )
 from devagent.swe.pipeline.state import HandoffSpanItem, ReproTest, SpanHandoff
+from devagent.swe.sandbox import ExecResult
 from devagent.swe.tools import (
     OUTPUT_LIMIT_CHARS,
     ToolBox,
@@ -56,8 +64,10 @@ __all__ = [
     "HANDOFF_SPAN_MAX_LINES",
     "NARROWED_TOOLS",
     "ROLE_TOOLS",
+    "ReviewArgs",
     "RoleOutcome",
     "RoleTools",
+    "check_base_failure",
     "is_narrowed",
     "narrowed_tools",
     "parse_span_lines",
@@ -68,6 +78,7 @@ _READ = ("view", "view_symbol", "search", "run")
 ROLE_TOOLS: dict[str, tuple[str, ...]] = {
     "explainer": _READ + ("localise", "handoff"),
     "testgen": _READ + ("edit", "create", "handoff"),
+    "test_review": ("review",),
     "codegen": _READ + ("edit", "create", "done", "abstain"),
     "debugger": _READ + ("edit", "create", "done"),
     "docwriter": (),
@@ -76,7 +87,10 @@ ROLE_TOOLS: dict[str, tuple[str, ...]] = {
 #: p-v2: the tools left when a third of the role's calls or fewer remain, plus
 #: the role's finishing tool (:data:`_FINISH`).
 NARROWED_TOOLS = ("view_symbol", "edit", "create")
-_FINISH = {"explainer": "handoff", "testgen": "handoff", "codegen": "done", "debugger": "done"}
+_FINISH = {
+    "explainer": "handoff", "testgen": "handoff", "test_review": "review", "codegen": "done",
+    "debugger": "done",
+}  # fmt: skip
 
 
 def is_narrowed(left: int, budget: int) -> bool:
@@ -116,6 +130,23 @@ class TestHandoffArgs(_Args):
     path: str = Field(description="The reproduction test file, relative to the repository root.")
 
 
+class ReviewArgs(_Args):
+    verdict: str = Field(
+        pattern="^(keep|revise|reject)$",
+        description="`keep`, `revise` (give the full new test in `revised_test`) or `reject`.",
+    )
+    reason: str = Field(min_length=1, description="Why, in one or two sentences.")
+    revised_test: str = Field(
+        default="", description="Only with `revise`: the complete new content of the test file."
+    )
+
+    @model_validator(mode="after")
+    def _revision_has_a_test(self) -> "ReviewArgs":
+        if self.verdict == "revise" and not self.revised_test.strip():
+            raise ValueError("`revise` needs the full new test in `revised_test`")
+        return self
+
+
 class DoneArgs(_Args):
     pass
 
@@ -140,6 +171,9 @@ _OWN: dict[str, dict[str, tuple[type[_Args], str]]] = {
             "fail on the current code.",
         ),
     },
+    "test_review": {
+        "review": (ReviewArgs, "Finish your step: give your verdict on the test."),
+    },
     "codegen": {
         "done": (DoneArgs, "Finish: your changes are collected and checked."),
         "abstain": (AbstainArgs, "Finish without submitting a fix, and say why."),
@@ -152,10 +186,11 @@ _OWN: dict[str, dict[str, tuple[type[_Args], str]]] = {
 class RoleOutcome:
     response: dict[str, Any]
     record: ToolCallRecord
-    #: "handoff", "done" or "abstain" when the call ends the role's step.
+    #: "handoff", "review", "done" or "abstain" when the call ends the role's step.
     terminal: Optional[str] = None
     spans: Optional[SpanHandoff] = None
     repro: Optional[ReproTest] = None
+    review: Optional[ReviewArgs] = None
     abstain_reason: Optional[str] = None
     localised: Optional[list[dict[str, Any]]] = None
 
@@ -213,7 +248,18 @@ def render_handoff_spans(handoff: SpanHandoff) -> str:
     return "\n".join(parts) + "\n"
 
 
-def render_repro(repro: Optional[ReproTest]) -> str:
+def render_test_for_review(repro: ReproTest) -> str:
+    """The test alone: no output, no summary, nothing another role found."""
+    return f'<test path="{repro.path}">\n{repro.content}\n</test>\n'
+
+
+def render_repro(repro: Optional[ReproTest], *, required: bool = False) -> str:
+    """The test for the Code Generator and the Debugger; ``required`` is p-v3's rule."""
+    if repro is None and required:
+        return (
+            '<handoff from="Test Generator">\nNo valid reproduction test was handed over.\n'
+            "</handoff>\n"
+        )
     if repro is None:
         return (
             '<handoff from="Test Generator">\nNo reproduction test was handed over; the check '
@@ -224,6 +270,24 @@ def render_repro(repro: Optional[ReproTest]) -> str:
         f"`{repro.command}`; it fails on the original code)\n{repro.content}\n"
         f"Its output on the original code:\n{repro.base_output}\n</handoff>\n"
     )
+
+
+def check_base_failure(
+    toolbox: ToolBox, path: str, pytest: str, *, strict: bool
+) -> tuple[bool, str, ExecResult, str]:
+    """Run the test at ``path`` on the current (base) source: ``(accepted, why, result, output)``.
+
+    ``strict`` applies p-v3's validity rule; otherwise p-v1's and p-v2's.
+    """
+    result = run_pytest(
+        toolbox.sandbox, [path], root=toolbox.root, pytest=pytest, timeout=REPRO_TIMEOUT_S,
+        report=strict,
+    )  # fmt: skip
+    if strict:
+        accepted, why = base_failure_valid(result)
+        return accepted, why, result, tail(split_report(result)[0])
+    accepted, why = repro_failure_accepted(result)
+    return accepted, why, result, tail(result.stdout + result.stderr)
 
 
 @dataclass
@@ -237,6 +301,8 @@ class RoleTools:
     pytest: str = PYTEST
     #: p-v2: this turn offers :func:`narrowed_tools` only.
     narrowed: bool = False
+    #: p-v3: the reproduction test must be valid (:func:`~.gate.base_failure_valid`).
+    strict_test: bool = False
     _specs: list[ToolSpec] = field(default_factory=list, init=False)
 
     @property
@@ -311,6 +377,10 @@ class RoleTools:
                     name, arguments, "Handed over: the test fails on the current code.", started,
                     terminal="handoff", repro=repro,
                 )  # fmt: skip
+            if isinstance(args, ReviewArgs):
+                return self._ok(
+                    name, arguments, "Review recorded.", started, terminal="review", review=args
+                )
             if isinstance(args, DoneArgs):
                 return self._ok(name, arguments, "Done.", started, terminal="done")
             if isinstance(args, AbstainArgs):
@@ -375,12 +445,9 @@ class RoleTools:
                 f"handoff refused: {path} is unchanged from the original repository; hand over "
                 "a test you wrote"
             )
-        result = run_pytest(
-            self.toolbox.sandbox, [path], root=self.toolbox.root, pytest=self.pytest,
-            timeout=REPRO_TIMEOUT_S,
-        )  # fmt: skip
-        accepted, why = repro_failure_accepted(result)
-        output = tail(result.stdout + result.stderr)
+        accepted, why, result, output = check_base_failure(
+            self.toolbox, path, self.pytest, strict=self.strict_test
+        )
         if not accepted:
             raise _ToolError(f"handoff refused: {why}.\n{output}")
         content = self.toolbox.sandbox.exec(

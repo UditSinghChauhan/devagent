@@ -71,7 +71,8 @@ def pworld(tmp_path, make_settings, base_task):  # noqa: F811
         base_task.evaluation,
         base_task.split,
     )
-    world.runners = {"P": partial(run_p, root=str(world.root), pytest=PYTEST)}
+    # p-v2 (:func:`v3_world` runs the current version).
+    world.runners = {"P": partial(run_p, root=str(world.root), pytest=PYTEST, version="p-v2")}
     return world
 
 
@@ -94,7 +95,8 @@ def test_a_p_attempt_is_recorded_graded_with_p_pre_and_replays(pworld):
         "explainer", "explainer", "testgen", "testgen", "codegen", "codegen", "docwriter",
     ]  # fmt: skip
     assert pipeline["role_usage"]["codegen"]["calls"] == 2
-    assert pipeline["budgets"] == P_BUDGETS["p-v2"].model_dump()
+    assert pipeline["budgets"] == P_BUDGETS["p-v2"].model_dump(exclude={"test_review"})
+    assert "test_review" not in pipeline
     assert record["prompts"]["task"]["graph_version"] == "p-v2"
     assert "explored" not in pipeline["spans"]  # the Explainer handed over
     assert pipeline["gate_runs"][0]["passed"] is True
@@ -190,4 +192,52 @@ def test_a_killed_p_attempt_resumes_from_its_checkpoint_and_replays(pworld):
     assert record["status"] == "submitted" and record["resumes"] == 1
     assert record["calls"][4]["cached"] is True
     assert "+    return 2" in record["patch"]["text"]
+    assert normalise(replay(pworld, record)) == normalise(record)
+
+
+KEEP = [("review", {"verdict": "keep", "reason": "it checks the issue"})]
+REJECT = [("review", {"verdict": "reject", "reason": "it checks something else"})]
+
+
+@pytest.fixture
+def v3_world(pworld):
+    pworld.runners = {"P": partial(run_p, root=str(pworld.root), pytest=PYTEST)}
+    return pworld
+
+
+def test_a_p_v3_attempt_records_its_review_and_replays(v3_world):
+    v3_world.campaign(PModel([*P_STEPS[:4], KEEP, *P_STEPS[4:]]), conditions=["P"]).run()
+
+    (record,) = v3_world.records()
+    pipeline = record["pipeline"]
+    assert record["status"] == "submitted"
+    assert record["prompts"]["task"]["graph_version"] == "p-v3"
+    assert pipeline["budgets"] == P_BUDGETS["p-v3"].model_dump()
+    review = pipeline["test_review"]
+    assert (review["verdict"], review["outcome"], review["calls"]) == ("keep", "kept", 1)
+    assert review["original"]["content"] == REPRO and review["original"]["base_output"]
+    assert pipeline["role_usage"]["test_review"]["calls"] == 1
+    assert normalise(replay(v3_world, record)) == normalise(record)
+
+
+def test_a_p_v3_attempt_without_a_valid_test_abstains_with_p_pre_graded_and_replays(v3_world):
+    v3_world.campaign(PModel([*P_STEPS[:4], REJECT, *P_STEPS[4:6]]), conditions=["P"]).run()
+
+    (record,) = v3_world.records()
+    assert record["outcome"] == "abstained"
+    assert record["abstain_reason"] == "no_valid_reproduction_test"
+    assert record["patch"]["text"] is None and record["pipeline"]["gate_runs"] == []
+    assert "+    return 2" in record["pipeline"]["pre_patch"]["text"]
+    assert record["grading"]["pre"]["same_as_final"] is False
+    assert "official" in record["grading"]["pre"]
+    assert record["pipeline"]["test_review"]["outcome"] == "rejected"
+    assert normalise(replay(v3_world, record)) == normalise(record)
+
+
+def test_a_p_v2_record_replays_under_the_p_v3_default(pworld):
+    pworld.campaign(PModel(P_STEPS), conditions=["P"]).run()
+    (record,) = pworld.records()
+    assert record["prompts"]["task"]["graph_version"] == "p-v2"
+
+    pworld.runners = {"P": partial(run_p, root=str(pworld.root), pytest=PYTEST)}
     assert normalise(replay(pworld, record)) == normalise(record)

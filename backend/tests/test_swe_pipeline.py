@@ -114,7 +114,8 @@ def attempt(task, repo, script, make_settings, root=None, **kwargs):
         root=str(root or path),
         checkpoint=kwargs.pop("checkpoint", lambda s: saved.append(s.model_copy(deep=True))),
         pytest=PYTEST,
-        **kwargs,
+        # These tests are p-v2's (test_swe_pipeline_v3.py has p-v3's).
+        **{"version": "p-v2", **kwargs},
     )
     return state, saved, provider
 
@@ -404,7 +405,9 @@ def test_p_versions_are_fingerprinted_apart(public_task):
         assert v2[role].text.startswith(v1[role].text[: -len("</instructions>\n")])
         assert "how many model calls you have left" in v2[role].text
     assert v2["docwriter"] is v1["docwriter"]
-    assert ROLE_PROMPTS is v2
+    v3 = ROLE_PROMPTS_BY_VERSION["p-v3"]
+    assert ROLE_PROMPTS is v3
+    assert v3["codegen"] is v2["codegen"] and v3["testgen"].key == "swe_p.testgen@v3"
     assert build_role_prompt("codegen", public_task, version="p-v1").key == "swe_p.codegen@v1"
     with pytest.raises(ValueError, match="unknown P version"):
         new_p_state(public_task, model_name=MODEL, version="p-v9")
@@ -571,7 +574,7 @@ def test_role_prompts_are_b1s_sections_verbatim_and_fingerprinted(public_task):
         for role in ("explainer", "testgen", "codegen", "debugger"):
             assert body in ROLE_PROMPTS[role].text, (role, section)
     prints = {t.fingerprint for t in ROLE_PROMPTS.values()}
-    assert len(prints) == 5
+    assert len(prints) == 6
     rendered = build_role_prompt("codegen", public_task)
     assert public_task.problem_statement in rendered.user
     with pytest.raises(TypeError):

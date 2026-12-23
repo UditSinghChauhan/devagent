@@ -564,8 +564,20 @@ def build_record(
 
 def _pipeline_record(state: PState) -> dict[str, Any]:
     pre = state.pre_patch
+    reviewed = state.budgets.test_review > 0  # p-v3; earlier records carry neither field
     return {
-        "budgets": state.budgets.model_dump(),
+        "budgets": state.budgets.model_dump(exclude=None if reviewed else {"test_review"}),
+        **(
+            {
+                "test_review": (
+                    state.test_review.model_dump(mode="json")
+                    if state.test_review is not None
+                    else None
+                )
+            }
+            if reviewed
+            else {}
+        ),
         "role_usage": state.role_usage(),
         "call_roles": list(state.call_roles),
         "roles": [
