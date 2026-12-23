@@ -334,6 +334,58 @@ def test_the_preflight_runs_again_before_every_attempt(world):
     assert len(world.records()) == 1  # the first attempt finished and was recorded
 
 
+SHORT_READ = "pull failed for img: short read: expected 9 bytes but got 4: unexpected EOF"
+
+
+def dropping(world, message: str, times: int):
+    """A ``pull`` that fails ``times`` times, then works."""
+    from devagent.swe.sandbox import SandboxError
+
+    tries = []
+
+    def pull(image):
+        tries.append(image)
+        if len(tries) <= times:
+            raise SandboxError(message)
+        world.pulled.append(image)
+
+    return pull, tries
+
+
+def test_a_dropped_download_is_retried_and_the_campaign_goes_on(world):
+    # 2026-12-23: a short read ended the B0 control with a traceback.
+    pull, tries = dropping(world, SHORT_READ, times=2)
+    waits: list[float] = []
+
+    result = world.campaign(ScriptedModel(), pull=pull, sleep=waits.append).run()
+
+    assert result["complete"] and len(world.records()) == 2
+    assert len(tries) == 3 and waits == [30.0, 60.0]
+
+
+def test_a_download_that_keeps_failing_pauses_the_campaign_and_the_next_run_resumes(world):
+    pull, tries = dropping(world, SHORT_READ, times=99)
+    provider = ScriptedModel()
+
+    with pytest.raises(CampaignStop) as stop:
+        world.campaign(provider, pull=pull, sleep=lambda s: None).run()
+
+    assert stop.value.reason == "image download" and "short read" in stop.value.detail
+    assert len(tries) == 4
+    assert provider.requests == [] and world.containers == 0 and world.records() == []
+
+    assert world.campaign(ScriptedModel()).run()["attempts_run"] == 2
+
+
+def test_an_image_the_registry_does_not_have_halts_at_once(world):
+    pull, tries = dropping(world, "manifest unknown: manifest unknown", times=99)
+
+    with pytest.raises(CampaignStop) as stop:
+        world.campaign(ScriptedModel(), pull=pull, sleep=lambda s: None).run()
+
+    assert stop.value.reason == "image" and len(tries) == 1 and world.records() == []
+
+
 def test_a_changed_tree_stops_the_campaign_before_the_record_and_keeps_the_attempt(world):
     # Checks: the task, attempt 1, then attempt 1's record: the tree changed meanwhile.
     checks = iter([None, None, "uncommitted changes: notes.md"])

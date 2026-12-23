@@ -4245,3 +4245,39 @@ These are the same as the 2026-12-19 pre-registration:
 - No repository file is edited during either campaign. 3.1's records are
   committed before 3.5 starts, because each campaign needs a clean tree.
 - A disagreement between the graders stops the campaign.
+
+## 2026-12-23 — Dropped image downloads
+
+**Status:** Ordered by the owner, 23 Dec 2026.
+**Milestone:** v1 W3 — campaign runner and validator
+
+**Why:** the B0 control on 3.1 ended with a traceback before its eighth task,
+because an image download was cut off ("short read … unexpected EOF"). No attempt
+had started and no request was lost. The owner approved resuming it.
+
+### Runner
+
+- A failed download is retried 3 times, after 30, 60 and 120 seconds. These are
+  the validator's waits, and the same code.
+- If it still fails, the campaign **pauses** (`image download`, status
+  `waiting`), and the same command resumes it. The download comes before any
+  model call, so nothing is lost.
+- If the registry itself answers that the image is missing or refused, the
+  campaign **halts** (`image`), because a retry can't help.
+
+### Validator
+
+- The rule from earlier today stays: only the registry's own answer makes a task
+  invalid. A download that keeps failing leaves the task unclassified (`error`).
+- **New:** unclassified tasks are run again after the others, for up to 3 passes
+  in one run (`--passes`). Earlier tries are kept in the record.
+- **New:** `--wait-hours` makes it wait for DNS or Docker to come back. By default
+  it still stops, and resumes with the same command.
+
+### Images
+
+- The validator now removes every image it pulled as soon as the task is done. It
+  no longer keeps batch A's images (the 2026-12-17 T3 rule), because the owner asked
+  for images to be pulled and pruned one task at a time.
+- An image that was already on disk before its task is kept, so the control
+  images stay.

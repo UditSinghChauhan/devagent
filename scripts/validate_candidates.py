@@ -8,13 +8,16 @@
 
 Pre-registered in docs/DECISIONS.md (2026-12-17, "T3 validation"). Results go to
 ``experiments/w3/validation_report.json`` and ``.md`` after every task; a re-run
-resumes, skipping every task already classified valid or invalid. Before each
-task the script checks that Docker answers and that DNS resolves the registry;
-if not, it stops without recording anything for that task (an outage is not a
-validation outcome).
+resumes, skipping every task already classified valid or invalid. A task left
+unclassified (an infrastructure error, such as a download that kept failing) is
+run again after the others, for up to ``--passes`` passes. Before each task the
+script checks that Docker answers and that DNS resolves the registry; if not, it
+waits up to ``--wait-hours``, then stops without recording anything for that task
+(an outage is not a validation outcome).
 
-Batch A = the first 30 valid evaluation candidates in draw order; their images
-are kept for Week 4. Every other image is pruned. No frozen manifest is written.
+Images are pulled and removed one at a time. An image that was already on disk
+before its task is kept. Batch A = the first 30 valid evaluation candidates in
+draw order. No frozen manifest is written.
 This is the only code allowed to load evaluation-pool tasks in W3, and only with
 ``--w3-validation``.
 """
@@ -26,6 +29,7 @@ import json
 import socket
 import subprocess
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional, Sequence
@@ -57,6 +61,9 @@ OFFICIAL_COMMIT = "e4907b7a90eafaa1f0a6428fd04fe31cdd8b4284"
 BATCH_A_SIZE = 30
 FINAL = ("valid", "invalid")
 DNS_HOST = "registry-1.docker.io"
+#: How often a task is tried before it stays unclassified for this run.
+PASSES = 3
+WAIT_INTERVAL_S = 60.0
 
 
 def _now() -> str:
@@ -94,6 +101,16 @@ def infrastructure_down() -> Optional[str]:
     if done.returncode != 0:
         return f"docker is not answering: exit {done.returncode}"
     return None
+
+
+def wait_for_infrastructure(limit_s: float) -> Optional[str]:
+    """Wait up to ``limit_s`` for the infrastructure; why it is still down, or ``None``."""
+    waited = 0.0
+    while (down := infrastructure_down()) and waited < limit_s:
+        print(f"waiting: {down}", flush=True)
+        time.sleep(WAIT_INTERVAL_S)
+        waited += WAIT_INTERVAL_S
+    return down
 
 
 def batches(records: list[dict[str, Any]], order: list[str]) -> tuple[list[str], list[str]]:
@@ -194,6 +211,11 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--w1-validation-file", default=str(W1_VALIDATION))
     parser.add_argument("--out", default=str(OUT))
     parser.add_argument("--gold-runs", type=int, default=3)
+    parser.add_argument("--passes", type=int, default=PASSES)
+    parser.add_argument(
+        "--wait-hours", type=float, default=0.0,
+        help="wait this long for DNS or Docker to come back before stopping (default: stop)",
+    )  # fmt: skip
     parser.add_argument("--official-python", default=str(TOOLS / "venv" / "bin" / "python"))
     parser.add_argument("--official-workdir", default=str(TOOLS / "runs"))
     parser.add_argument(
@@ -262,11 +284,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         run_prefix=run_prefix,
         dataset=copy,
     )
-    for number, task_id in enumerate(order, 1):
+    numbered = list(enumerate(order, 1))
+    for number, task_id in numbered * args.passes:
         previous = next((r for r in section["tasks"] if r["instance_id"] == task_id), None)
         if previous is not None and previous.get("status") in FINAL:
             continue
-        down = infrastructure_down()
+        down = wait_for_infrastructure(args.wait_hours * 3600)
         if down:
             print(f"stopped before {task_id}: {down}", flush=True)
             write(out, report)
@@ -283,18 +306,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             record["earlier_tries"] = [*earlier, previous]
         section["tasks"] = [r for r in section["tasks"] if r["instance_id"] != task_id]
         section["tasks"].append(record)
-        keep = args.pool == "evaluation" and task_id in batches(section["tasks"], order)[0]
+        keep = bool(record["image_info"].get("already_present"))
         if not keep:
             remove_image(record["image"])
         record["image_kept"] = keep
         print(f"    {record['status']} {record.get('reasons')}", flush=True)
         write(out, report)
-    if args.pool == "evaluation":
-        batch_a, _ = batches(section["tasks"], order)
-        for r in section["tasks"]:
-            if r.get("image_kept") and r["instance_id"] not in batch_a:
-                remove_image(r["image"])
-                r["image_kept"] = False
     write(out, report)
     print(json.dumps(section["summary"], indent=2), flush=True)
     return 0
