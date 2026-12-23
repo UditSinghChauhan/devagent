@@ -35,8 +35,8 @@ HOST_SUSPEND = "host_suspend"
 #: ends an attempt. Either direction counts. Measured on the development
 #: machine after a resume: the guest's monotonic clock ran about 3.5% slow
 #: against the host (173.9 s for 180.2 s) while its wall clock kept pace, so
-#: one interval drifts about 2.2 s a minute; 120 s needs a 55-minute step,
-#: longer than any step under the 30-minute cap.
+#: one interval drifts about 2.2 s a minute; 120 s needs a 55-minute step.
+#: The longest step is far shorter: four tries of a 300 s call, or P's gate.
 SUSPEND_JUMP_S = 120.0
 
 

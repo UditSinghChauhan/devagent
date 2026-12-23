@@ -499,6 +499,7 @@ def build_record(
             "model_versions": sorted({c.reported_model for c in calls if c.reported_model}),
             "temperature": state.temperature,
             **({"thinking_level": state.thinking_level} if state.thinking_level else {}),
+            **({"max_output_tokens": state.max_output_tokens} if state.max_output_tokens else {}),
         },
         "prompts": _prompt_fingerprints(condition, state),
         "interface_shown": False,
@@ -1028,6 +1029,8 @@ def replay_record(
             patch_rule=original["patch_rule"],
             # None for a record from before the thinking setting: none was sent.
             thinking_level=original["model"].get("thinking_level"),
+            # None likewise: the call used the configured default, 16,000.
+            max_output_tokens=original["model"].get("max_output_tokens"),
             **extra,
         )
     finally:

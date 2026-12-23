@@ -114,7 +114,7 @@ def test_the_config_is_swebench_yaml_with_only_the_three_cap_changes():
     added = set(used["agent"]) - set(shipped["agent"])
     assert changed | added == {"step_limit", "cost_limit", "wall_time_limit_seconds"}
     assert (used["agent"]["step_limit"], used["agent"]["cost_limit"]) == (60, 0)
-    assert used["agent"]["wall_time_limit_seconds"] == 1800
+    assert used["agent"]["wall_time_limit_seconds"] == 3600
     for section in ("environment", "model"):
         assert used[section] == shipped[section]
     assert used["agent"]["instance_template"] == shipped["agent"]["instance_template"]

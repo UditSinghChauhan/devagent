@@ -258,6 +258,7 @@ def test_a_campaign_runs_both_conditions_grades_them_and_prunes(world):
             "model_versions": ["gemini-3.1-x"],
             "temperature": "provider default",
             "thinking_level": "high",
+            "max_output_tokens": 65_536,
         }
         assert all(c["thinking_level"] == "high" for c in record["calls"])
         assert record["usage"]["thought_tokens"] == 0
@@ -869,15 +870,17 @@ def test_records_from_the_campaign_are_json(world):
 # ---- the thinking level (DECISIONS, 2026-12-23)
 
 
-def test_every_condition_defaults_to_the_same_thinking_level():
+def test_every_condition_defaults_to_the_same_thinking_level_and_output_cap():
     import inspect
 
-    from devagent.swe.baseline import THINKING_LEVEL
+    from devagent.swe.baseline import OUTPUT_TOKEN_CAP, THINKING_LEVEL
     from devagent.swe.campaign import RUNNERS
 
     assert set(RUNNERS) == {"B0", "B1", "P"}
     for run in RUNNERS.values():
-        assert inspect.signature(run).parameters["thinking_level"].default == THINKING_LEVEL
+        parameters = inspect.signature(run).parameters
+        assert parameters["thinking_level"].default == THINKING_LEVEL
+        assert parameters["max_output_tokens"].default == OUTPUT_TOKEN_CAP == 65_536
 
 
 def test_a_call_records_its_level_and_its_thought_tokens():
@@ -904,7 +907,11 @@ def test_a_record_from_before_the_thinking_level_replays_without_one(world, firs
     seed = seed_with_first(world.task.instance_id, first)
     runners = world.runners
     world.runners = {
-        name: (lambda *a, _run=run, **kw: _run(*a, **{"thinking_level": None, **kw}))
+        name: (
+            lambda *a, _run=run, **kw: _run(
+                *a, **{"thinking_level": None, "max_output_tokens": None, **kw}
+            )
+        )
         for name, run in runners.items()
     }
     world.campaign(
@@ -913,8 +920,47 @@ def test_a_record_from_before_the_thinking_level_replays_without_one(world, firs
     world.runners = runners
 
     [record] = world.records()
-    assert "thinking_level" not in record["model"] and "thought_tokens" not in record["usage"]
+    assert not {"thinking_level", "max_output_tokens"} & set(record["model"])
+    assert "thought_tokens" not in record["usage"]
     assert not {"thinking_level", "thinking_level_applied", "thought_tokens"} & set(
         record["calls"][0]
     )
     assert normalise(replay(world, record)) == normalise(record)
+
+
+@BOTH
+def test_a_new_attempt_sends_the_output_cap_and_an_older_one_the_configured_default(
+    world, first, monkeypatch
+):
+    from devagent.llm.gateway import LLMGateway
+
+    sent = []
+    build = LLMGateway.build_request
+
+    def spy(self, *args, **kwargs):
+        request = build(self, *args, **kwargs)
+        sent.append((request.max_tokens, self.settings.max_tokens))
+        return request
+
+    monkeypatch.setattr(LLMGateway, "build_request", spy)
+    seed = seed_with_first(world.task.instance_id, first)
+    world.campaign(
+        ScriptedModel(**script_for(first, steps_of(first))), seed=seed, conditions=[first]
+    ).run()
+    assert sent and {cap for cap, _ in sent} == {65_536}
+
+    [record] = world.records()
+    sent.clear()
+    assert normalise(replay(world, record)) == normalise(record)
+    assert {cap for cap, _ in sent} == {65_536}
+
+    # A record without the field asks for the configured default, so its keys hold.
+    sent.clear()
+    old = {
+        **record,
+        "model": {k: v for k, v in record["model"].items() if k != "max_output_tokens"},
+    }
+    # Another request, so a cache miss: B1 reaches the refusing provider, B0 diverges.
+    with pytest.raises((ReplayDivergence, AssertionError)):
+        replay(world, old)
+    assert sent[0][0] == sent[0][1] != 65_536

@@ -18,7 +18,7 @@ restored from the snapshot. :func:`load_checkpoint` reads the same state back
 from the SQLite database, so a run can also resume from LangGraph's own store.
 
 **Parity with B1.** Same model, no temperature, the same sandbox, tools (v2),
-patch rule, caps (60 calls across all roles, 30 min active time, the token
+patch rule, caps (60 calls across all roles, 60 min active time, the token
 ceiling), quota, infrastructure and error rules, and graders. Role prompts are
 B1's prompt per workflow step (:mod:`.prompts`).
 
@@ -59,6 +59,7 @@ from devagent.llm.errors import InfrastructureError, LLMError, QuotaExhausted
 from devagent.llm.gateway import LLMGateway
 from devagent.schemas import ConversationTurn, LLMResponse, ThinkingLevel, ToolResult
 from devagent.swe.baseline import (
+    OUTPUT_TOKEN_CAP,
     SWE_B1_NO_TOOL_V2,
     SWE_B1_TRUNCATED_V1,
     THINKING_LEVEL,
@@ -174,6 +175,7 @@ def new_p_state(
     tools_version: str = TOOLS_VERSION,
     version: str = P_GRAPH_VERSION,
     thinking_level: Optional[ThinkingLevel] = THINKING_LEVEL,
+    max_output_tokens: Optional[int] = OUTPUT_TOKEN_CAP,
 ) -> PState:
     if version not in P_GRAPH_VERSIONS:
         raise ValueError(f"unknown P version {version!r}; known: {P_GRAPH_VERSIONS}")
@@ -195,6 +197,7 @@ def new_p_state(
         patch_rule=patch_rule,
         tools_version=tools_version,
         thinking_level=thinking_level,
+        max_output_tokens=max_output_tokens,
     )
 
 
@@ -217,6 +220,7 @@ def run_p(
     pytest: str = PYTEST,
     version: str = P_GRAPH_VERSION,
     thinking_level: Optional[ThinkingLevel] = THINKING_LEVEL,
+    max_output_tokens: Optional[int] = OUTPUT_TOKEN_CAP,
 ) -> PState:
     """Run (or resume) one P attempt in ``sandbox``, a freshly started container.
 
@@ -233,6 +237,7 @@ def run_p(
         state = new_p_state(
             task, model_name=model_name, caps=caps, budgets=budgets, patch_rule=patch_rule,
             tools_version=tools_version, version=version, thinking_level=thinking_level,
+            max_output_tokens=max_output_tokens,
         )  # fmt: skip
         state.preexisting = sorted(untracked_files(sandbox, root=root))
     else:
@@ -432,6 +437,7 @@ def _call(ctx: _Ctx, s: PState, role: str, prompt, specs, history) -> Optional[L
         system=prompt.system,
         temperature=None,
         thinking_level=s.thinking_level,
+        max_tokens=s.max_output_tokens,
         tools=specs,
         history=history,
         model_name=ctx.model_name,

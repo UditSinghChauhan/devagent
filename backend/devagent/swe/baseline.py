@@ -7,7 +7,9 @@ tools until it calls ``submit`` or ``abstain``, or a cap is hit.
 **Caps** (plan §3.2 decision 6), checked before every model call:
 
 - 60 model calls, the study's budget;
-- 30 minutes of active wall time (time spent paused on quota is not counted);
+- 60 minutes of active wall time (time spent paused on quota is not counted;
+  30 before the thinking level, DECISIONS, 2026-12-23), so calls stay the
+  binding cap;
 - a token safety ceiling of 4M (input + output, summed over calls as the
   provider reports them). Tokens are a reported metric, not a budget: the
   ceiling is 60 calls at the largest single call seen in W2 (65,438 tokens,
@@ -70,6 +72,7 @@ __all__ = [
     "SWE_B1_NO_TOOL_V2",
     "SWE_B1_TRUNCATED_V1",
     "TEMPERATURE_SETTING",
+    "OUTPUT_TOKEN_CAP",
     "THINKING_LEVEL",
     "active_clock",
     "call_record",
@@ -137,6 +140,11 @@ TEMPERATURE_SETTING = "provider default"
 #: from before it has no level and keeps sending none, on resume and on replay.
 THINKING_LEVEL: ThinkingLevel = "high"
 
+#: The output-token cap B0, B1 and P send on every call of a new attempt: both
+#: models' documented maximum, because it covers thought tokens too. An attempt
+#: from before it has none, and keeps the configured default (16,000).
+OUTPUT_TOKEN_CAP = 65_536
+
 
 def limiter_waited(gateway: LLMGateway, model_name: str) -> float:
     """Seconds the gateway's rate limiter has waited for ``model_name`` so far."""
@@ -167,7 +175,8 @@ class Caps(BaseModel):
     calls: int = 60
     #: The token safety ceiling (W2 records carry their 1.5M cap).
     tokens: int = TOKEN_SAFETY_CEILING
-    wall_time_s: float = 1800.0
+    #: 60 minutes (owner, 23 Dec 2026); earlier records carry their 1,800 s.
+    wall_time_s: float = 3600.0
 
 
 class ModelCall(BaseModel):
@@ -221,6 +230,7 @@ class AttemptState(BaseModel):
     tools_version: str = "v1"
     temperature: str = TEMPERATURE_SETTING
     thinking_level: Optional[ThinkingLevel] = None
+    max_output_tokens: Optional[int] = None
     status: Status = "running"
     cap_hit: Optional[Cap] = None
     #: Set for ``infrastructure``: ``server_quota`` (the provider's daily quota),
@@ -271,9 +281,11 @@ def new_state(
     patch_rule: str = PATCH_RULE_VERSION,
     tools_version: str = TOOLS_VERSION,
     thinking_level: Optional[ThinkingLevel] = THINKING_LEVEL,
+    max_output_tokens: Optional[int] = OUTPUT_TOKEN_CAP,
 ) -> AttemptState:
     return AttemptState(
         thinking_level=thinking_level,
+        max_output_tokens=max_output_tokens,
         patch_rule=patch_rule,
         tools_version=tools_version,
         instance_id=task.instance_id,
@@ -328,7 +340,7 @@ def active_clock() -> float:
     """The clock B1's and P's active time is measured on: the wall clock.
 
     The same clock B0 uses (mini-swe-agent's ``time.time``), so the
-    conditions' 30-minute caps are equal. Measured in WSL2, the guest's monotonic
+    conditions' time caps are equal. Measured in WSL2, the guest's monotonic
     clock ran about 3.5% slow. A host suspend, the one case where wall-clock
     deltas would mislead, ends the attempt as infrastructure
     (:mod:`devagent.swe.suspend`). DECISIONS, 2026-12-18, "Host suspend".
@@ -351,13 +363,14 @@ def run_b1(
     patch_rule: str = PATCH_RULE_VERSION,
     tools_version: str = TOOLS_VERSION,
     thinking_level: Optional[ThinkingLevel] = THINKING_LEVEL,
+    max_output_tokens: Optional[int] = OUTPUT_TOKEN_CAP,
 ) -> AttemptState:
     """Run (or resume) one B1 attempt in ``sandbox``, a freshly started container.
 
     ``state`` is the last checkpoint of a paused or interrupted attempt; omit
     it to start a new one. A finished state is returned unchanged.
-    ``patch_rule``, ``tools_version`` and ``thinking_level`` apply to a new
-    attempt; a resumed one keeps its own.
+    ``patch_rule``, ``tools_version``, ``thinking_level`` and
+    ``max_output_tokens`` apply to a new attempt; a resumed one keeps its own.
 
     The gateway must have no fallback provider: a fallback would silently
     change the model under test.
@@ -369,6 +382,7 @@ def run_b1(
         state = new_state(
             task, prompt, model_name=model_name, caps=caps, patch_rule=patch_rule,
             tools_version=tools_version, thinking_level=thinking_level,
+            max_output_tokens=max_output_tokens,
         )  # fmt: skip
         state.preexisting = sorted(untracked_files(sandbox, root=root))
     else:
@@ -452,6 +466,7 @@ def _loop(
             system=prompt.system,
             temperature=None,
             thinking_level=state.thinking_level,
+            max_tokens=state.max_output_tokens,
             tools=specs,
             history=state.history,
             model_name=model_name,

@@ -456,10 +456,10 @@ def test_active_time_is_measured_on_the_wall_clock(make_settings, public_task, r
     from test_swe_baseline import JumpingWall
 
     monkeypatch.setattr(time, "time", JumpingWall())
-    state, _, _ = attempt(public_task, repo, HAPPY, make_settings)  # the default 1,800 s cap
+    state, _, _ = attempt(public_task, repo, HAPPY, make_settings)  # the default 3,600 s cap
 
     assert state.status == "budget_exhausted" and state.cap_hit == "wall_time"
-    assert state.elapsed_s >= 1800
+    assert state.elapsed_s >= 3600
 
 
 def test_role_budgets_must_fit_the_call_cap(public_task):

@@ -162,6 +162,7 @@ class PState(BaseModel):
     tools_version: str = TOOLS_VERSION
     temperature: str = TEMPERATURE_SETTING
     thinking_level: Optional[ThinkingLevel] = None
+    max_output_tokens: Optional[int] = None
     status: Status = "running"
     cap_hit: Optional[Literal["calls", "tokens", "wall_time"]] = None
     infrastructure_reason: Optional[str] = None

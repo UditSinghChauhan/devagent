@@ -5,7 +5,7 @@ its ``swebench.yaml`` config run **unchanged**, except:
 
 - ``agent.step_limit`` is 60, B1's call cap; ``agent.cost_limit`` is 0
   (disabled: calls are capped instead); and
-  ``agent.wall_time_limit_seconds`` is 1800, B1's time cap. B1's token safety
+  ``agent.wall_time_limit_seconds`` is 3600, B1's time cap. B1's token safety
   ceiling is enforced by the model class, which ends the run with
   mini-swe-agent's own ``LimitsExceeded``.
 
@@ -69,6 +69,7 @@ from devagent.schemas import (  # noqa: E402
     ToolSpec,
 )
 from devagent.swe.baseline import (  # noqa: E402
+    OUTPUT_TOKEN_CAP,
     TEMPERATURE_SETTING,
     THINKING_LEVEL,
     Caps,
@@ -141,6 +142,7 @@ class B0State(BaseModel):
     patch_rule: str = PATCH_RULE_VERSION
     temperature: str = TEMPERATURE_SETTING
     thinking_level: Optional[ThinkingLevel] = None
+    max_output_tokens: Optional[int] = None
     status: Status = "running"
     cap_hit: Optional[Literal["calls", "tokens", "wall_time"]] = None
     #: As B1's: ``server_quota``, ``provider`` or ``harness``.
@@ -266,6 +268,7 @@ class GatewayModel:
             system=system,
             temperature=None,
             thinking_level=self.state.thinking_level,
+            max_tokens=self.state.max_output_tokens,
             tools=[_BASH],
             history=history,
             model_name=self.config.model_name,
@@ -463,12 +466,13 @@ def run_b0(
     root: str = WORKDIR,
     patch_rule: str = PATCH_RULE_VERSION,
     thinking_level: Optional[ThinkingLevel] = THINKING_LEVEL,
+    max_output_tokens: Optional[int] = OUTPUT_TOKEN_CAP,
 ) -> B0State:
     """Run (or resume) one B0 attempt in ``sandbox``, a freshly started container.
 
     ``task`` is the public half only: mini-swe-agent sees ``problem_statement``,
-    as its SWE-bench runner gives it. ``patch_rule`` and ``thinking_level``
-    apply to a new attempt; a resumed one keeps its own.
+    as its SWE-bench runner gives it. ``patch_rule``, ``thinking_level`` and
+    ``max_output_tokens`` apply to a new attempt; a resumed one keeps its own.
     """
     if type(task) is not SweTaskPublic:
         raise TypeError(f"run_b0 takes SweTaskPublic only, not {type(task).__name__}")
@@ -485,6 +489,7 @@ def run_b0(
             caps=caps or Caps(),
             patch_rule=patch_rule,
             thinking_level=thinking_level,
+            max_output_tokens=max_output_tokens,
         )
         state.preexisting = sorted(untracked_files(sandbox, root=root))
         resume_messages = None

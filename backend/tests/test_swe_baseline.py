@@ -329,7 +329,7 @@ def test_calls_are_the_budget_and_tokens_only_a_ceiling_above_60_of_w2s_largest_
         for c in json.loads(line)["calls"]
     )
     caps = Caps()
-    assert (caps.calls, caps.wall_time_s) == (60, 1800.0)
+    assert (caps.calls, caps.wall_time_s) == (60, 3600.0)
     assert caps.tokens == TOKEN_SAFETY_CEILING == 4_000_000
     assert caps.tokens >= caps.calls * largest
 
@@ -378,7 +378,7 @@ def test_the_time_cap_binds_on_the_wall_clock(make_settings, public_task, repo, 
     monkeypatch.setattr(time, "time", JumpingWall())
     gateway = gateway_for(make_settings, [step(VIEW)] * 5)
 
-    state, _ = attempt(public_task, repo, gateway)  # the default 1,800 s cap
+    state, _ = attempt(public_task, repo, gateway)  # the default 3,600 s cap
 
     assert state.status == "budget_exhausted" and state.cap_hit == "wall_time"
     assert len(state.calls) < 5
