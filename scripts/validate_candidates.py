@@ -15,6 +15,10 @@ script checks that Docker answers and that DNS resolves the registry; if not, it
 waits up to ``--wait-hours``, then stops without recording anything for that task
 (an outage is not a validation outcome).
 
+To pause it, create ``<out stem>.pause`` beside the report: the running task is
+finished and recorded, then the script exits with code 5. Remove the file and run
+the same command to go on.
+
 Images are pulled and removed one at a time. An image that was already on disk
 before its task is kept. Batch A = the first 30 valid evaluation candidates in
 draw order. No frozen manifest is written.
@@ -64,6 +68,8 @@ DNS_HOST = "registry-1.docker.io"
 #: How often a task is tried before it stays unclassified for this run.
 PASSES = 3
 WAIT_INTERVAL_S = 60.0
+#: Exit code when the pause file stopped the run.
+PAUSED_EXIT = 5
 
 
 def _now() -> str:
@@ -289,6 +295,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         previous = next((r for r in section["tasks"] if r["instance_id"] == task_id), None)
         if previous is not None and previous.get("status") in FINAL:
             continue
+        if out.with_suffix(".pause").exists():
+            print(f"paused before {task_id}", flush=True)
+            write(out, report)
+            return PAUSED_EXIT
         down = wait_for_infrastructure(args.wait_hours * 3600)
         if down:
             print(f"stopped before {task_id}: {down}", flush=True)

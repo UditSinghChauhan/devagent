@@ -619,3 +619,25 @@ def test_validation_stops_when_dns_or_docker_is_down(monkeypatch, failure):
     reason = script.infrastructure_down()
 
     assert reason and ("DNS" in reason if failure == "dns" else "docker" in reason)
+
+
+def test_a_pause_file_stops_the_validator_between_tasks_and_removing_it_resumes(
+    fake_run, monkeypatch
+):
+    ids, state, argv, out = fake_run
+    pause = out.with_suffix(".pause")
+    real = script.validate_candidate
+
+    def validate_then_pause(task, **kwargs):
+        pause.touch()
+        return real(task, **kwargs)
+
+    monkeypatch.setattr(script, "validate_candidate", validate_then_pause)
+    assert script.main(argv) == script.PAUSED_EXIT
+    assert state["validated"] == ids[:1]  # the running task finished and was recorded
+
+    monkeypatch.setattr(script, "validate_candidate", real)
+    assert script.main(argv) == script.PAUSED_EXIT and state["validated"] == ids[:1]
+    pause.unlink()
+    assert script.main(argv) == 0
+    assert state["validated"] == ids
