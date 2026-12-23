@@ -171,7 +171,70 @@ def test_the_w3_p_select_selection_is_the_same_eight_tasks_in_w2_order_and_needs
     tasks, held = script.select(args)
 
     assert tasks == w2["tasks"] and len(tasks) == 8 and held == []
-    assert script.CLEAN_TREE_SELECTIONS == {"w3-p-select"}
+    assert "w3-p-select" in script.CLEAN_TREE_SELECTIONS
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        ["--model", "gemini-3.1-flash-lite"],  # B0 and B1 by default
+        ["--model", "gemini-3.5-flash-lite", "--conditions", "P"],
+        ["--model", "gemini-3.5-flash", "--conditions", "B0"],
+        ["--model", "gemini-3.1-flash-lite", "--conditions", "B0", "--mode", "eval",
+         "--manifest", "m.json"],
+    ],
+)  # fmt: skip
+def test_the_control_runs_only_b0_on_the_two_flash_lite_models_in_dev_mode(
+    no_loading, tmp_path, capsys, extra
+):
+    records = tmp_path / "r.jsonl"
+    code = script.main(
+        ["--name", "t", "--records", str(records), "--select", "w3-b0-control", *extra]
+    )
+
+    err = capsys.readouterr().err
+    assert code == 2 and "w3-b0-control runs only B0" in err
+    assert not records.exists()
+
+
+def test_the_control_selection_is_the_first_eight_valid_tasks_of_the_revision_5_draw():
+    args = script.argparse.Namespace(
+        select="w3-b0-control", tasks=None, seed=0, pools_file=str(script.POOLS)
+    )
+
+    tasks, held = script.select(args)
+
+    pool = json.loads(script.R5_DEVELOPMENT.read_text())
+    validation = json.loads(script.CONTROL_VALIDATION.read_text())
+    valid = {t["instance_id"] for t in validation["tasks"] if t["status"] == "valid"}
+    drawn = [e["instance_id"] for e in pool["development"] if e["instance_id"] in valid]
+    assert tasks == drawn[:8] and len(tasks) == 8 and held == []
+    assert validation["manifest_hash"] == pool["manifest_hash"]
+    assert "evaluation" not in pool  # the evaluation half waits for the freeze
+    assert "w3-b0-control" in script.CLEAN_TREE_SELECTIONS
+
+
+def test_the_control_selection_refuses_a_task_outside_the_revision_5_pool(tmp_path, monkeypatch):
+    path = tmp_path / "v.json"
+    path.write_text(json.dumps({"control_set": ["dev__task-1"]}))
+    monkeypatch.setattr(script, "CONTROL_VALIDATION", path)
+    args = script.argparse.Namespace(
+        select="w3-b0-control", tasks=None, seed=0, pools_file=str(script.POOLS)
+    )
+
+    with pytest.raises(script.ModeError, match="not in the development pool"):
+        script.select(args)
+
+
+def test_campaign_calls_time_out_after_300_s(monkeypatch, make_settings):
+    seen = {}
+    monkeypatch.setattr(script, "GeminiProvider", lambda **kw: seen.update(kw) or object())
+    monkeypatch.setattr(script, "LLMGateway", lambda *a, **kw: None)
+
+    script.gateway(make_settings(), replay=False)
+
+    assert seen["timeout_seconds"] == script.CALL_TIMEOUT_S == 300.0
+    assert {"caps", "thinking_level", "max_output_tokens", "call_timeout_s"} <= set(script.FIXED)
 
 
 def test_a_campaigns_own_outputs_are_its_records_header_reports_and_replay():

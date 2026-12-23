@@ -4,6 +4,7 @@
   "_w3": "W3 T1 probe (DECISIONS.md, 2026-12-17 pre-registration): gemini-3.5-flash-lite may make at most 480 requests on 2026-12-17 (Pacific) only ('w3-probe-2026-12-17'), and 0 on every other date: the W1 and W2 budgets end on 2026-12-16 (no 3.5 request after 2026-12-11), and 'w3-after-probe-no-evaluation-model' (max 0) covers 2026-12-18 to 2027-12-31 until W4 replaces it in its own reviewed change.",
   "_w3_p_probe": "W3 P probe (DECISIONS.md, 2026-12-18 pre-registration): gemini-3.5-flash-lite may make at most 480 requests on 2026-12-18 (Pacific) only ('w3-p-probe-2026-12-18'); 'w3-after-probe-no-evaluation-model' (max 0) now starts on 2026-12-19, so every other date stays at 0.",
   "_w3_p_select": "W3 P model-selection probe (DECISIONS.md, 2026-12-19 pre-registration, amended 2026-12-22: the 2026-12-19 run made no model call): on 2026-12-22 (Pacific) only, gemini-3.5-flash-lite may make at most 480 requests ('w3-p-select-3.5-2026-12-22') and gemini-3.1-flash-lite at most 480 (daily override 'w3-p-select-3.1-2026-12-22', which overrides the working agreement's 450 for that date only). 3.5 stays at 0 on 2026-12-19 to 2026-12-21 ('w3-p-select-postponed-no-evaluation-model') and from 2026-12-23 ('w3-after-probe-no-evaluation-model'); every other 3.1 date keeps 450.",
+  "_w3_b0_control": "W3 B0 control (DECISIONS.md, 2026-12-23 pre-registration): on 2026-12-23 (Pacific) only, gemini-3.1-flash-lite may make at most 480 requests (daily override 'w3-b0-control-3.1-2026-12-23') and gemini-3.5-flash-lite at most 480 ('w3-b0-control-3.5-2026-12-23'); 'w3-after-probe-no-evaluation-model' (max 0) now starts on 2026-12-24.",
   "default": {
     "requests_per_minute": 15,
     "tokens_per_minute": 250000,
@@ -52,9 +53,15 @@
           "end": "2026-12-22"
         },
         {
+          "name": "w3-b0-control-3.5-2026-12-23",
+          "max_requests": 480,
+          "start": "2026-12-23",
+          "end": "2026-12-23"
+        },
+        {
           "name": "w3-after-probe-no-evaluation-model",
           "max_requests": 0,
-          "start": "2026-12-23",
+          "start": "2026-12-24",
           "end": "2027-12-31"
         }
       ]
@@ -67,6 +74,11 @@
         {
           "name": "w3-p-select-3.1-2026-12-22",
           "date": "2026-12-22",
+          "requests_per_day": 480
+        },
+        {
+          "name": "w3-b0-control-3.1-2026-12-23",
+          "date": "2026-12-23",
           "requests_per_day": 480
         }
       ]
