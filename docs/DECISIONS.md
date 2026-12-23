@@ -4103,3 +4103,145 @@ on SWE-rebench images.
   change (fc11f52). It was already listed as no longer replaying (2026-12-18,
   "Cache keying").
 - Superseded attempts (infrastructure endings) are not replayed, as before.
+
+## 2026-12-23 — Revision 5 approved: settings for every new attempt
+
+**Status:** Approved by the owner, 23 Dec 2026
+**Milestone:** v1 W3 — plan revision 5 (`docs/plan/PLAN_REVISION_5.md`)
+
+- **The same for B0, B1 and P:** thinking `high`, an output cap of 65,536
+  tokens, a 300 s timeout per call, and 60 minutes of active time (was 30).
+  The 60-call cap doesn't change, and is meant to stay the binding one.
+- **Recorded:** the thinking level and output cap on every record, the timeout
+  in the campaign's header, and the cap each attempt hit. A resumed campaign
+  can't change any of them.
+- **Old records keep their own settings.** The output cap is part of the cache
+  key, so a record without the field replays with the old default, 16,000.
+- **Failed pulls (amends the 2026-12-18 pull rule):** only a registry's own
+  answer that the image is missing or refused makes a task invalid. Any other
+  failed pull is an infrastructure error, retried and then run again on resume,
+  even if the network check passes afterwards. No earlier verdict changes.
+- **P v3** is approved as a design, and built only if the control passes.
+- **To do before the freeze:** explain why the P v1 smoke run stopped replaying,
+  and which commit caused it.
+
+## 2026-12-23 — Pre-registration: B0 control on new development tasks
+
+**Status:** Approved by the owner, 23 Dec 2026. Committed and pushed before any
+request.
+**Milestone:** v1 W3 — plan revision 5, its gate
+
+### Purpose
+
+- Every harness resolved 0 of the 8 current development tasks:
+  - B0 on 3.1 (W2; it has never run on 3.5);
+  - B1 on both models;
+  - P v1 on 3.5;
+  - P v2 on both models.
+- Before revision 5 runs anything else, B0 (mini-swe-agent, the reference
+  harness) runs on 8 new development tasks under the revision-5 settings.
+  This separates "the harness is broken" from "the tasks or the model are
+  too hard".
+- 3.5 is in the control only as a harness check. It is never the evaluation
+  model and is never pooled.
+
+It is a development control, not the evaluation.
+
+### Date
+
+**2026-12-23 (Pacific)**, which runs from 13:30 IST on 2026-12-23 to 13:30 IST
+on 2026-12-24. Every request for both models is sent on that date. The only
+exception is finishing unscored tasks (below).
+
+### What runs
+
+| Item | Value |
+|---|---|
+| Condition | **B0 only** (mini-swe-agent through DevAgent's gateway, our sandbox, no network) |
+| Models | `gemini-3.1-flash-lite` first and to its end, then `gemini-3.5-flash-lite`. Never both at once |
+| Thinking | `high` on every call, for both models; output cap 65,536 tokens; per-call timeout 300 s (revision 5, section 3) |
+| Temperature | provider default (not sent) |
+| Tasks | the first 8 **valid** tasks in the development draw order of the revision-5 manifest (seed 0, hash `sha256:b287f28f…c31303`), in that order. They are listed below |
+| Caps | 60 model calls, **3,600 s** of active time (raised from 1,800 s for every harness, so that 60 calls stays the binding limit), 4,000,000-token safety ceiling |
+| Patch rule | `w2-v3` |
+| Grading | ours and the official SWE-rebench grader (`e4907b7a`); a disagreement stops the campaign (W2 rule) |
+| Response cache | `campaign-occurrence-v1` |
+| Tree | clean and committed (DECISIONS, "Clean-tree campaigns") |
+| Campaigns | `w3-b0-control-31`, then `w3-b0-control-35`, `--mode dev`, seed 0 |
+
+### Validation before the control (done, no model calls)
+
+The rule was recorded in DECISIONS (2026-12-23, commit 7f14c78) before the
+re-check started: the first 8 development tasks in draw order that are valid
+under the fixed grader. They are positions 1, 2, 3, 4, 5, 6, 7, 8.
+
+Each cell shows how many runs resolved. Valid means 3/3 for gold and 0/1 for
+empty, under both graders.
+
+| Position | Task | Gold, ours | Gold, official | Empty, ours | Empty, official | Under the old grader |
+|---|---|---|---|---|---|---|
+| 1 | `pab1it0__prometheus-mcp-server-76` | 3/3 | 3/3 | 0/1 | 0/1 | valid |
+| 2 | `yt-project__unyt-560` | 3/3 | 3/3 | 0/1 | 0/1 | wrongly rejected |
+| 3 | `All-Hands-AI__OpenHands-11914` | 3/3 | 3/3 | 0/1 | 0/1 | wrongly rejected |
+| 4 | `astropy__astroquery-3199` | 3/3 | 3/3 | 0/1 | 0/1 | valid |
+| 5 | `BerriAI__litellm-16275` | 3/3 | 3/3 | 0/1 | 0/1 | wrongly rejected |
+| 6 | `GenericMappingTools__pygmt-4104` | 3/3 | 3/3 | 0/1 | 0/1 | wrongly rejected |
+| 7 | `delgan__loguru-1451` | 3/3 | 3/3 | 0/1 | 0/1 | valid |
+| 8 | `PennLINC__CuBIDS-438` | 3/3 | 3/3 | 0/1 | 0/1 | wrongly rejected |
+
+- Position 2's first try had a connection error inside the official
+  grader. It isn't a verdict, so all of its runs were done again.
+- The full record is `experiments/w3/r5_control_validation.json`. The
+  development pool is `experiments/w3/r5_development_pool.json`.
+- Skipping an invalid task is allowed here, unlike for the evaluation list,
+  because these are development tasks. None had to be skipped.
+
+### Allowances (2026-12-23 only)
+
+- `gemini-3.1-flash-lite`: at most **480 requests** (daily override
+  `w3-b0-control-3.1-2026-12-23`). Every other date keeps 450.
+- `gemini-3.5-flash-lite`: at most **480 requests** (budget
+  `w3-b0-control-3.5-2026-12-23`). The zero budget
+  `w3-after-probe-no-evaluation-model` then starts on 2026-12-24.
+
+### Tasks that quota or infrastructure stops
+
+This differs from the earlier probes, which counted them as not resolved.
+
+- A task that doesn't start or finish because of quota or infrastructure
+  **isn't scored**. That covers fewer than 60 requests remaining before its
+  attempt, an attempt that pauses on the allowance, and an infrastructure
+  ending that can't be re-run within the allowance.
+- **If the unscored tasks could change the decision,** the rule isn't applied
+  yet. They are finished on the next Pacific day, under a new dated allowance
+  that is committed and pushed before its first request.
+- **They could change it** if the model has resolved fewer than 2, but would
+  reach 2 if every unscored task were resolved. For 3.5, this matters only
+  if 3.1 is settled at 0–1.
+- A paused attempt resumes from its checkpoint. A scored attempt is never run
+  again.
+- Reaching the call or time cap is a normal ending, and is scored.
+
+### Decision rule
+
+**Resolved** means the official grader resolves the attempt's patch. As in W2,
+that includes a patch from an attempt that ended on a cap. The report shows
+submitted attempts, and how many attempts hit the call cap and the time cap.
+
+1. **3.1 resolves ≥ 2 of 8:** revision 5 proceeds.
+2. **Both models resolve 0–1 of 8:** treated as a suspected harness fault.
+   Stop; the harness is investigated before any further run.
+3. **Only 3.5 resolves ≥ 2 of 8 (3.1 resolves 0–1):** stop and report. The
+   harness is then considered sound, and the owner chooses between the
+   models.
+
+The 3.5 campaign runs in every case, so both results are on record.
+`scripts/summarise_control.py` applies this rule and is committed before the run.
+
+### Stop rules
+
+These are the same as the 2026-12-19 pre-registration:
+- A runner halt stops the control until the owner decides.
+- No repository file is edited during either campaign. 3.1's records are
+  committed before 3.5 starts, because each campaign needs a clean tree.
+- A disagreement between the graders stops the campaign.

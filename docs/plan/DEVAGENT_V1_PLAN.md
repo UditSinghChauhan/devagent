@@ -3,6 +3,8 @@
 **Owner:** Udit Singh (solo) · **Revision 4:** 17 Dec 2026 (harness-engineering framing, harness metrics, validation moved into Week 3) · **Target:** v1 public about 8–10 Jan 2027
 **Status:** Week 1 complete (GO; see `W1_REPORT.md`). Week 2 complete (PR #4 merged; see `W2_REPORT.md`). Week 3 brief: `WEEK3_BRIEF.md`.
 
+**Revision 5 (23 Dec 2026):** see `PLAN_REVISION_5.md`, which applies wherever it differs from this file: evaluation model `gemini-3.1-flash-lite`; a new task pool; thinking `high`; 60 minutes of active time instead of 30; a B0 control before anything else runs; P v3 if the control passes.
+
 **Revision 4 changes:** positioning as a harness-engineering study (§0); new pre-registered metrics: reproduction-test validity, tampering rate, tokens per call and per attempt (§6); 60 model calls is the only binding cap (§3.2 decision 6, unchanged since the W2 review); schedule: Week 3 is 18–24 Dec, validation of the 50 candidates moves into Week 3, freeze and Week 4 start about 25 Dec, Week 5 alongside Week 4 (§5, §6); cut for v1: completing all 7 roles, the memory experiment, OpenTelemetry export; after v1, a small MCP server exposing `verify_patch` (§1).
 
 **Revision 3 changes:** 50 evaluation + 14 development tasks (§6); the interface rule (§6); validate-before-freeze with no replacements (§6); B0 parity: our sandbox with no network, uniform caps, model calls through DevAgent's gateway (§3.2, §6); task-by-task scheduling (§3.2); measured per-call cost (§4).
