@@ -476,7 +476,7 @@ def fake_run(tmp_path, monkeypatch):
     ids = [t.instance_id for t in tasks_from_splits(rows)]
     pools = tmp_path / "pools.json"
     pools.write_text(json.dumps({"evaluation": [{"instance_id": i} for i in ids]}))
-    state = {"statuses": {}, "removed": [], "validated": [], "down": None}
+    state = {"statuses": {}, "removed": [], "validated": [], "down": None, "present": set()}
     monkeypatch.setattr(script, "open_dataset_copy", lambda path: FakeCopy())
     monkeypatch.setattr(script, "read_dataset_copy", lambda copy: rows)
     monkeypatch.setattr(script, "OfficialGrader", lambda **kwargs: None)
@@ -486,10 +486,13 @@ def fake_run(tmp_path, monkeypatch):
     def validate(task, **kwargs):
         state["validated"].append(task.instance_id)
         status = state["statuses"].get(task.instance_id, "valid")
+        if isinstance(status, list):  # one status per try
+            status = status.pop(0)
         return {
             "instance_id": task.instance_id, "image": task.public.docker_image,
             "status": status, "reasons": [] if status == "valid" else ["x"],
-            "image_info": {"size_bytes": 1}, "runs": [],
+            "image_info": {"size_bytes": 1, "already_present": task.instance_id in state["present"]},
+            "runs": [],
             "patch_rule": {"dropped": [], "pytest_config": [], "gold_files": []},
         }  # fmt: skip
 
@@ -499,17 +502,18 @@ def fake_run(tmp_path, monkeypatch):
     return ids, state, argv, tmp_path / "v.json"
 
 
-def test_main_keeps_valid_images_resumes_and_retries_only_unclassified_tasks(fake_run):
+def test_main_prunes_every_image_it_pulled_and_retries_only_unclassified_tasks(fake_run):
     ids, state, argv, out = fake_run
     state["statuses"] = {ids[0]: "invalid", ids[-1]: "error"}
+    state["present"] = {ids[1]}  # on disk before the task: someone else's image
 
-    assert script.main(argv) == 0
+    assert script.main([*argv, "--passes", "1"]) == 0
 
     report = json.loads(out.read_text())
     assert report["batch_a"] == ids[1:-1]
     kept = {r["instance_id"]: r["image_kept"] for r in report["pools"]["evaluation"]["tasks"]}
-    assert kept == {i: i in ids[1:-1] for i in ids}
-    assert len(state["removed"]) == 2  # the invalid and the errored task's images
+    assert kept == {i: i == ids[1] for i in ids}
+    assert len(state["removed"]) == len(ids) - 1
 
     state["validated"].clear()
     state["statuses"] = {}
@@ -521,7 +525,7 @@ def test_main_keeps_valid_images_resumes_and_retries_only_unclassified_tasks(fak
 def test_a_retried_task_keeps_its_earlier_unclassified_try(fake_run):
     ids, state, argv, out = fake_run
     state["statuses"] = {ids[0]: "error"}
-    assert script.main(argv) == 0
+    assert script.main([*argv, "--passes", "1"]) == 0
     state["statuses"] = {}
 
     assert script.main(argv) == 0
@@ -530,6 +534,43 @@ def test_a_retried_task_keeps_its_earlier_unclassified_try(fake_run):
     record = next(r for r in first if r["instance_id"] == ids[0])
     assert record["status"] == "valid"
     assert [t["status"] for t in record["earlier_tries"]] == ["error"]
+
+
+def test_an_unclassified_task_is_run_again_after_the_others(fake_run):
+    # A download that kept failing leaves "error": never a verdict, and tried again.
+    ids, state, argv, out = fake_run
+    state["statuses"] = {ids[0]: ["error", "error", "valid"]}
+
+    assert script.main(argv) == 0
+
+    assert state["validated"] == [*ids, ids[0], ids[0]]
+    tasks = json.loads(out.read_text())["pools"]["evaluation"]["tasks"]
+    record = next(r for r in tasks if r["instance_id"] == ids[0])
+    assert record["status"] == "valid"
+    assert [t["status"] for t in record["earlier_tries"]] == ["error", "error"]
+
+
+def test_a_task_that_never_classifies_stays_an_error_after_the_last_pass(fake_run):
+    ids, state, argv, out = fake_run
+    state["statuses"] = {ids[0]: "error"}
+
+    assert script.main(argv) == 0
+
+    assert state["validated"].count(ids[0]) == script.PASSES
+    summary = json.loads(out.read_text())["pools"]["evaluation"]["summary"]
+    assert list(summary["error"]) == [ids[0]] and summary["invalid"] == {}
+
+
+def test_main_waits_for_the_infrastructure_when_asked(fake_run, monkeypatch):
+    ids, state, argv, _ = fake_run
+    answers = iter(["DNS cannot resolve registry-1.docker.io"] * 2)
+    monkeypatch.setattr(script, "infrastructure_down", lambda: next(answers, None))
+    waits: list[float] = []
+    monkeypatch.setattr(script.time, "sleep", waits.append)
+
+    assert script.main([*argv, "--wait-hours", "1"]) == 0
+
+    assert waits == [script.WAIT_INTERVAL_S] * 2 and state["validated"] == ids
 
 
 def test_amend_from_log_rewrites_the_report_and_validates_nothing(fake_run, tmp_path):

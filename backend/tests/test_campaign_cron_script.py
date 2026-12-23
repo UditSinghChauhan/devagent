@@ -111,5 +111,6 @@ def test_the_status_file_is_rewritten_after_every_appended_record(tmp_path):
 
 def test_only_quota_outage_and_container_stops_are_resumable_without_review():
     assert runner.RESUMABLE_STOPS == {
-        "daily call floor", "ledger quota", "server quota", "preflight", "sandbox"
+        "daily call floor", "ledger quota", "server quota", "preflight", "sandbox",
+        "image download",
     }  # fmt: skip

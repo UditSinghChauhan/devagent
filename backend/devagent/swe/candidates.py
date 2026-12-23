@@ -31,7 +31,7 @@ import posixpath
 import re
 import time
 from pathlib import Path
-from typing import Any, Callable, Optional, Sequence
+from typing import Any, Callable, Optional, Sequence, TypeVar
 
 from devagent.swe.patch import changed_paths, is_artifact_path, is_test_path
 from devagent.swe.sandbox import ImageInfo, SandboxError
@@ -184,14 +184,17 @@ def is_image_error(message: str) -> bool:
     return bool(_IMAGE_ANSWER.search(message)) and not _TRANSPORT.search(message.strip())
 
 
+_Pulled = TypeVar("_Pulled")
+
+
 def pull_with_retries(
-    pull: Callable[[str], ImageInfo],
+    pull: Callable[[str], _Pulled],
     image: str,
     *,
     retries: int = PULL_RETRIES,
     backoff_s: Sequence[float] = PULL_BACKOFF_S,
     sleep: Callable[[float], None] = time.sleep,
-) -> tuple[Optional[ImageInfo], list[dict[str, Any]]]:
+) -> tuple[Optional[_Pulled], list[dict[str, Any]]]:
     """``(info, failures)``: ``info`` is ``None`` if every try failed.
 
     A registry's answer about the image is final at once; anything else is retried.

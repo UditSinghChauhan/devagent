@@ -46,6 +46,7 @@ import json
 import os
 import subprocess
 import tempfile
+import time
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -57,6 +58,7 @@ from devagent.llm.errors import ProviderError
 from devagent.llm.gateway import LLMGateway
 from devagent.swe.baseline import AttemptState, Caps, run_b1
 from devagent.swe.baseline_b0 import B0State, run_b0
+from devagent.swe.candidates import pull_with_retries
 from devagent.swe.grading import Grader, GradingDisagreement, grade_attempt
 from devagent.swe.harness_metrics import harness_metrics
 from devagent.swe.manifest import draw_order, pools_from_manifest
@@ -694,6 +696,24 @@ class Campaign:
     #: a clean tree stops (``dirty tree``, a halt) rather than write a record
     #: from a changed one. The attempt's checkpoint is kept.
     tree_check: Callable[[], Optional[str]] = lambda: None
+    #: Waits between the tries of a dropped image download.
+    sleep: Callable[[float], None] = time.sleep
+
+    def _pull(self, image: str) -> None:
+        """Pull the task's image, retrying a dropped download. No call has been made yet.
+
+        A download that keeps failing pauses the campaign (``image download``: the
+        same command resumes it). Only the registry's own answer that the image is
+        missing or refused halts it (``image``).
+        """
+        pulled, failures = pull_with_retries(
+            lambda name: (self.pull(name), True), image, sleep=self.sleep
+        )
+        for failure in failures:
+            self.log(f"    download failed: {failure['error'][-200:]}")
+        if pulled is None:
+            last = failures[-1]
+            raise CampaignStop("image" if last["image_error"] else "image download", last["error"])
 
     def _check_preflight(self) -> None:
         problem = self.preflight()
@@ -748,7 +768,7 @@ class Campaign:
             image = task.public.docker_image
             self._check_preflight()
             self.log(f"[{number}/{len(self.task_ids)}] {task_id}: {', '.join(pending)}")
-            self.pull(image)
+            self._pull(image)
             for condition in pending:
                 self._run_condition(task, condition, order, counts)
                 done.add((task_id, condition))

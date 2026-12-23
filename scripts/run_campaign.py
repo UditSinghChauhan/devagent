@@ -151,7 +151,14 @@ FIXED = (
 #: other stop (an error, a grader disagreement, grading failure, repeated
 #: infrastructure endings) halts the campaign until the owner has looked.
 RESUMABLE_STOPS = frozenset(
-    {"daily call floor", "ledger quota", "server quota", "preflight", "sandbox"}
+    {
+        "daily call floor",
+        "ledger quota",
+        "server quota",
+        "preflight",
+        "sandbox",
+        "image download",
+    }  # fmt: skip
 )
 #: Exit code when the preflight finds DNS or Docker down before anything runs.
 PREFLIGHT_EXIT = 4
