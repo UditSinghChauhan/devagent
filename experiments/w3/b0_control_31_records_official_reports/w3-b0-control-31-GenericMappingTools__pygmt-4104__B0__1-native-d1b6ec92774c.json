@@ -1,0 +1,35 @@
+{
+    "GenericMappingTools__pygmt-4104": {
+        "patch_is_None": false,
+        "patch_exists": true,
+        "patch_successfully_applied": true,
+        "resolved": true,
+        "tests_status": {
+            "FAIL_TO_PASS": {
+                "success": [
+                    "pygmt/tests/test_show_versions.py::test_show_versions"
+                ],
+                "failure": []
+            },
+            "PASS_TO_PASS": {
+                "success": [
+                    "pygmt/tests/test_show_versions.py::test_show_versions_ghostscript_warnings[9.52-6.4.0]",
+                    "pygmt/tests/test_show_versions.py::test_show_versions_ghostscript_warnings[10.01-6.4.0]",
+                    "pygmt/tests/test_show_versions.py::test_show_versions_ghostscript_warnings[10.02-6.4.0]",
+                    "pygmt/tests/test_show_versions.py::test_show_versions_ghostscript_warnings[None-6.5.0]",
+                    "pygmt/tests/test_show_versions.py::test_show_versions_ghostscript_unsupported_os",
+                    "pygmt/tests/test_show_versions.py::test_show_versions_ghostscript_not_found"
+                ],
+                "failure": []
+            },
+            "FAIL_TO_FAIL": {
+                "success": [],
+                "failure": []
+            },
+            "PASS_TO_FAIL": {
+                "success": [],
+                "failure": []
+            }
+        }
+    }
+}
