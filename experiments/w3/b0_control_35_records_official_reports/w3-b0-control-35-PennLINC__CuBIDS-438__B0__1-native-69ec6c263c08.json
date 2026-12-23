@@ -1,0 +1,31 @@
+{
+    "PennLINC__CuBIDS-438": {
+        "patch_is_None": false,
+        "patch_exists": true,
+        "patch_successfully_applied": true,
+        "resolved": true,
+        "tests_status": {
+            "FAIL_TO_PASS": {
+                "success": [
+                    "cubids/tests/test_variants.py::test_assign_variants_with_cluster_values",
+                    "cubids/tests/test_variants.py::test_assign_variants_mixed_parameters"
+                ],
+                "failure": []
+            },
+            "PASS_TO_PASS": {
+                "success": [
+                    "cubids/tests/test_variants.py::test_assign_variants_special_parameters"
+                ],
+                "failure": []
+            },
+            "FAIL_TO_FAIL": {
+                "success": [],
+                "failure": []
+            },
+            "PASS_TO_FAIL": {
+                "success": [],
+                "failure": []
+            }
+        }
+    }
+}

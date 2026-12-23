@@ -1,0 +1,52 @@
+{
+    "delgan__loguru-1451": {
+        "patch_is_None": false,
+        "patch_exists": true,
+        "patch_successfully_applied": true,
+        "resolved": true,
+        "tests_status": {
+            "FAIL_TO_PASS": {
+                "success": [
+                    "tests/test_add_option_format.py::test_invalid_format_key_emits_helpful_error_with_catch",
+                    "tests/test_add_option_format.py::test_invalid_format_key_error_message_content"
+                ],
+                "failure": []
+            },
+            "PASS_TO_PASS": {
+                "success": [
+                    "tests/test_add_option_format.py::test_format[a-Message:",
+                    "tests/test_add_option_format.py::test_format[b-Nope-Nope\\n]",
+                    "tests/test_add_option_format.py::test_format[c-{level}",
+                    "tests/test_add_option_format.py::test_format[d-{message}",
+                    "tests/test_add_option_format.py::test_format[e-<lambda>-e]",
+                    "tests/test_add_option_format.py::test_format[f-<lambda>-f",
+                    "tests/test_add_option_format.py::test_progressive_format",
+                    "tests/test_add_option_format.py::test_function_format_without_exception",
+                    "tests/test_add_option_format.py::test_function_format_with_exception",
+                    "tests/test_add_option_format.py::test_invalid_format[-1]",
+                    "tests/test_add_option_format.py::test_invalid_format[3.4]",
+                    "tests/test_add_option_format.py::test_invalid_format[format2]",
+                    "tests/test_add_option_format.py::test_invalid_markups[<red>]",
+                    "tests/test_add_option_format.py::test_invalid_markups[</red>]",
+                    "tests/test_add_option_format.py::test_invalid_markups[</level><level>]",
+                    "tests/test_add_option_format.py::test_invalid_markups[</>]",
+                    "tests/test_add_option_format.py::test_invalid_markups[<foobar>]",
+                    "tests/test_add_option_format.py::test_markup_in_field[True]",
+                    "tests/test_add_option_format.py::test_markup_in_field[False]",
+                    "tests/test_add_option_format.py::test_invalid_format_builtin",
+                    "tests/test_add_option_format.py::test_invalid_format_key_raises_enhanced_error_without_catch",
+                    "tests/test_add_option_format.py::test_patcher_added_keys_work_in_format"
+                ],
+                "failure": []
+            },
+            "FAIL_TO_FAIL": {
+                "success": [],
+                "failure": []
+            },
+            "PASS_TO_FAIL": {
+                "success": [],
+                "failure": []
+            }
+        }
+    }
+}
