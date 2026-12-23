@@ -4088,3 +4088,18 @@ on SWE-rebench images.
 - A pull that fails because the registry can't be reached is retried, and
   then stops the re-check. It never makes a task invalid.
 - Verdicts from before the fix don't count, for or against a task.
+
+## 2026-12-23 — Thinking level: a proposal, not approved for any run
+
+**Status:** Clarification of "One thinking level for B0, B1 and P" above
+(owner, 23 Dec 2026)
+**Milestone:** v1 W3 — plan revision 5
+
+- `high` is the level proposed for both models. The owner has not approved it
+  for any run. Having it as the default in the code is not an approval.
+- **Replay check, completed.** Every W2 and W3 record file was replayed: 48 of
+  49 attempts are identical, with 0 provider calls. The other, the P v1 smoke
+  run, diverges at the same command on the code from before the thinking
+  change (fc11f52). It was already listed as no longer replaying (2026-12-18,
+  "Cache keying").
+- Superseded attempts (infrastructure endings) are not replayed, as before.
