@@ -265,8 +265,10 @@ def test_a_clean_tree_selection_refuses_a_dirty_tree_before_loading_anything(
 def test_a_p_campaign_header_carries_ps_prompt_fingerprints_and_others_do_not():
     assert "P" not in script.prompts(["B0", "B1"])
     p = script.prompts(["P"])["P"]
-    assert set(p["roles"]) == {"explainer", "testgen", "codegen", "debugger", "docwriter", "system"}
-    assert p["budgets"]["codegen"] == 22 and p["graph_version"] == "p-v2"
+    assert set(p["roles"]) == {
+        "explainer", "testgen", "test_review", "codegen", "debugger", "docwriter", "system",
+    }  # fmt: skip
+    assert p["budgets"]["codegen"] == 20 and p["graph_version"] == "p-v3"
 
 
 def test_eval_mode_needs_a_manifest(no_loading, tmp_path):

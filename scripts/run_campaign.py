@@ -77,7 +77,7 @@ from devagent.swe.dataset_copy import (  # noqa: E402
 )
 from devagent.swe.grading import OfficialGrader, grade_ours  # noqa: E402
 from devagent.swe.patch import PATCH_RULE_VERSION  # noqa: E402
-from devagent.swe.pipeline import P_GRAPH_VERSION, RoleBudgets  # noqa: E402
+from devagent.swe.pipeline import P_BUDGETS, P_GRAPH_VERSION  # noqa: E402
 from devagent.swe.pipeline.prompts import role_prompt_fingerprints  # noqa: E402
 from devagent.swe.preflight import first_problem  # noqa: E402
 from devagent.swe.prompting import SWE_B1_SYSTEM_V2, SWE_TASK_V2  # noqa: E402
@@ -249,7 +249,7 @@ def prompts(conditions: Sequence[str] = ()) -> dict[str, Any]:
         out["P"] = {
             "roles": {r: v["fingerprint"] for r, v in role_prompt_fingerprints().items()},
             "graph_version": P_GRAPH_VERSION,
-            "budgets": RoleBudgets().model_dump(),
+            "budgets": P_BUDGETS[P_GRAPH_VERSION].model_dump(),
         }
     return out
 

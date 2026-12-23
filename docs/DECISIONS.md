@@ -4281,3 +4281,49 @@ had started and no request was lost. The owner approved resuming it.
   for images to be pulled and pruned one task at a time.
 - An image that was already on disk before its task is kept, so the control
   images stay.
+
+## 2026-12-23 — P v3 built
+
+**Status:** Built to the design the owner approved (plan revision 5, section 6),
+after the B0 control on 3.1 met its rule (4 of 8 resolved). No model call was
+made for it.
+**Milestone:** v1 W3 — P v3
+
+### What changed
+
+- `p-v3` is the default graph version. `p-v1` and `p-v2` stay selectable, so
+  their records still replay.
+- **Order:** Explainer → Test Generator → Test Reviewer → Code Generator → gate →
+  Debugger or Documentation Writer.
+- **Validity** (`gate.base_failure_valid`) is read from pytest's JUnit report, not
+  from its terminal output.
+- **The review** is recorded as `test_review` in each record: the verdict and
+  reason, both versions with their hashes and base runs, the calls and the
+  outcome.
+- **Without a valid test,** the Code Generator still runs and P-pre is recorded
+  and graded. Then P abstains with `no_valid_reproduction_test`. The gate, the
+  Debugger and the Documentation Writer don't run.
+- **Budgets:** 10 / 14 / 3 / 20 / 3 × 4 / 1, a total of 60.
+
+### Details the design left open
+
+- **Validity covers the whole file.** One test that ends in an import, syntax,
+  fixture or collection error makes the file invalid, even beside a good
+  failure. The gate needs the whole file to pass later, so a file with a broken
+  test could never pass it.
+- **A rejected test leaves the working tree.** Its file is removed, or restored
+  to the base commit if it already existed. Otherwise the Code Generator would
+  still find it and work towards it.
+- **The Code Generator can still `abstain`** for its own reason, and that reason
+  is the one recorded.
+- **The reviewer has one tool, `review`.** It can't read the repository, because
+  the design lets it see only the issue and the test.
+- **An issue that is itself an import or syntax error** can only be tested
+  through an assertion, such as `pytest.raises` or a subprocess check. A test
+  that simply triggers the error is rejected, as rule 2 says.
+
+### Freeze
+
+P v3 gets one development check. After it, only faults that break the approved
+design are changed, not things that would merely raise the score (owner,
+23 Dec 2026).

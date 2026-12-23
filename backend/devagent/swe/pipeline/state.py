@@ -36,17 +36,25 @@ __all__ = [
     "RoleRun",
     "SpanHandoff",
     "Stage",
+    "TestReview",
+    "TestVersion",
 ]
 
 P_CONDITION = "P"
-ROLES = ("explainer", "testgen", "codegen", "debugger", "docwriter")
+ROLES = ("explainer", "testgen", "test_review", "codegen", "debugger", "docwriter")
 #: P's versions: p-v1 ran the W3 P probe and smoke (and still replays them);
 #: p-v2 adds the call display, the tool narrowing, the Explainer's explored spans
-#: and new budgets (DECISIONS, 2026-12-18, "P v2").
-P_GRAPH_VERSIONS = ("p-v1", "p-v2")
-P_GRAPH_VERSION = "p-v2"
+#: and new budgets (DECISIONS, 2026-12-18, "P v2"); p-v3 submits only with a valid,
+#: once-reviewed reproduction test (plan revision 5, section 6).
+P_GRAPH_VERSIONS = ("p-v1", "p-v2", "p-v3")
+P_GRAPH_VERSION = "p-v3"
 
-Stage = Literal["explainer", "testgen", "codegen", "verify", "debugger", "docwriter", "done"]
+#: p-v3's ``abstain_reason`` when no valid reproduction test exists.
+NO_VALID_TEST = "no_valid_reproduction_test"
+
+Stage = Literal[
+    "explainer", "testgen", "test_review", "codegen", "verify", "debugger", "docwriter", "done",
+]  # fmt: skip
 Status = Literal[
     "running", "submitted", "abstained", "budget_exhausted", "quota_paused", "infrastructure",
     "error",
@@ -61,6 +69,8 @@ class RoleBudgets(BaseModel):
 
     explainer: int = 12
     testgen: int = 8
+    #: p-v3 only; 0 means the version has no test review.
+    test_review: int = 0
     codegen: int = 22
     debugger_rounds: int = 3
     debugger: int = 5
@@ -69,7 +79,7 @@ class RoleBudgets(BaseModel):
     @property
     def total(self) -> int:
         return (
-            self.explainer + self.testgen + self.codegen
+            self.explainer + self.testgen + self.test_review + self.codegen
             + self.debugger_rounds * self.debugger + self.docwriter
         )  # fmt: skip
 
@@ -80,6 +90,9 @@ class RoleBudgets(BaseModel):
 P_BUDGETS: dict[str, RoleBudgets] = {
     "p-v1": RoleBudgets(explainer=10, testgen=10, codegen=18, debugger_rounds=3, debugger=6),
     "p-v2": RoleBudgets(),
+    "p-v3": RoleBudgets(
+        explainer=10, testgen=14, test_review=3, codegen=20, debugger_rounds=3, debugger=4
+    ),
 }
 
 
@@ -113,6 +126,32 @@ class ReproTest(BaseModel):
     command: str
     base_exit_code: int
     base_output: str
+
+
+class TestVersion(BaseModel):
+    """One version of the reproduction test, with its run on the base commit (p-v3)."""
+
+    __test__ = False  # not a pytest class
+    content: str
+    sha256: str
+    base_exit_code: Optional[int] = None
+    base_output: str = ""
+
+
+class TestReview(BaseModel):
+    """p-v3's one review of the reproduction test, made before any patch exists."""
+
+    __test__ = False
+    #: ``None``: the reviewer ran out of calls.
+    verdict: Optional[Literal["keep", "revise", "reject"]] = None
+    reason: str = ""
+    outcome: Literal["kept", "revised", "revision_invalid", "rejected", "out_of_calls"]
+    #: Why the revised test is not valid (``revision_invalid``).
+    problem: Optional[str] = None
+    path: str
+    original: TestVersion
+    revised: Optional[TestVersion] = None
+    calls: int
 
 
 class GateResult(BaseModel):
@@ -188,6 +227,8 @@ class PState(BaseModel):
     #: The localisation tool's last result in this attempt (for a forced handoff).
     localised: Optional[list[dict[str, Any]]] = None
     repro: Optional[ReproTest] = None
+    #: p-v3: ``None`` until the review ends, or when there was no test to review.
+    test_review: Optional[TestReview] = None
     #: Related-test outcomes on the base commit, per test file: {file: {test id: status}}.
     related_base: dict[str, dict[str, str]] = Field(default_factory=dict)
     gate_runs: list[GateResult] = Field(default_factory=list)

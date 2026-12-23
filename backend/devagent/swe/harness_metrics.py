@@ -70,6 +70,7 @@ _TOOL_CATEGORY = {
     "submit": "submit",
     "abstain": "submit",
     "handoff": "submit",
+    "review": "submit",
     "done": "submit",
 }
 
