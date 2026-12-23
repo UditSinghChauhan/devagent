@@ -19,6 +19,7 @@ from devagent.swe.candidates import (
     amend_pull_failures_from_log,
     classify,
     gold_patch_checks,
+    is_image_error,
     is_transport_error,
     validate_candidate,
 )
@@ -172,7 +173,7 @@ def test_an_image_that_cannot_be_pulled_is_invalid_and_nothing_is_graded(tmp_pat
     graders = Graders(tmp_path)
 
     def broken(image):
-        raise SandboxError("pull failed")
+        raise SandboxError("manifest unknown")
 
     record = _validate(graders, pull=broken)
 
@@ -251,20 +252,49 @@ def test_a_transport_failure_followed_by_a_failed_infrastructure_check_is_an_err
     )  # fmt: skip
 
     assert len(tries) == PULL_RETRIES + 1
-    assert record["status"] == "error" and "amendment 2026-12-18" in record["reasons"][0]
+    assert record["status"] == "error" and "amendment 2026-12-23" in record["reasons"][0]
     assert record["infrastructure_check_after_pull"].startswith("DNS")
     assert graders.calls == []
 
 
-def test_a_transport_failure_while_the_infrastructure_is_up_is_rule_4(tmp_path):
-    pull, _ = _flaky([SHORT_READ] * (PULL_RETRIES + 1))
+UNREACHABLE = (
+    "pull failed for img: Error response from daemon: failed to resolve reference "
+    '"docker.io/img": failed to do request: Head "https://registry-1.docker.io/v2/": dialing '
+    "registry-1.docker.io:443: connecting to 1.2.3.4:443: no route to host"
+)
+
+
+@pytest.mark.parametrize(
+    "message, image_error",
+    [
+        (SHORT_READ, False),
+        (UNREACHABLE, False),
+        ("dial tcp: lookup registry-1.docker.io on 10.0.0.1:53: no such host", False),
+        ("toomanyrequests: You have reached your pull rate limit", False),
+        ("permission denied while trying to connect to the Docker daemon socket", False),
+        ("pull failed", False),
+        ("manifest unknown: manifest unknown", True),
+        ('failed to resolve reference "docker.io/x:latest": docker.io/x:latest: not found', True),
+        ("pull access denied for x, repository does not exist", True),
+        ("no matching manifest for linux/amd64 in the manifest list entries", True),
+    ],
+)
+def test_only_a_registry_answer_about_the_image_is_an_image_error(message, image_error):
+    assert is_image_error(message) is image_error
+
+
+@pytest.mark.parametrize("message", [SHORT_READ, UNREACHABLE])
+def test_an_unreachable_registry_never_makes_a_task_invalid(tmp_path, message):
+    # Approved 2026-12-23. The check can pass again by the time it is asked.
+    pull, tries = _flaky([message] * (PULL_RETRIES + 1))
 
     record = validate_candidate(
         TASK, ours=Graders(tmp_path).ours, official=Graders(tmp_path).official, pull=pull,
         sleep=lambda s: None, infrastructure_check=lambda: None,
     )  # fmt: skip
 
-    assert record["status"] == "invalid" and record["infrastructure_check_after_pull"] is None
+    assert len(tries) == PULL_RETRIES + 1
+    assert record["status"] == "error" and record["infrastructure_check_after_pull"] is None
 
 
 LOG = """\

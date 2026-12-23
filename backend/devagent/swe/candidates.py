@@ -17,11 +17,11 @@ image cannot be pulled or started. A grader that crashes without a verdict is
 an infrastructure ``error``: the task is not classified and is re-run on
 resume. No model, agent or prompt is involved.
 
-**Pulls** (amendment of 2026-12-18): a pull that fails on a transport error
-(the connection, DNS or a short read, not a missing or refused image) is
-retried :data:`PULL_RETRIES` times with backoff. If it still fails and the
-infrastructure check then fails too, the failure is the infrastructure's: the
-task is marked ``error`` and re-run on resume, not invalid under rule 4.
+**Pulls** (amendment of 2026-12-18, extended 2026-12-23): only a registry that
+answers that the image is missing or refused (:func:`is_image_error`) makes a
+task invalid under rule 4. Any other pull failure is the infrastructure's: it is
+retried :data:`PULL_RETRIES` times with backoff, and if it still fails the task
+is marked ``error`` and re-run on resume.
 """
 
 from __future__ import annotations
@@ -47,6 +47,7 @@ __all__ = [
     "classify",
     "f2p_passing",
     "gold_patch_checks",
+    "is_image_error",
     "is_transport_error",
     "pull_with_retries",
     "validate_candidate",
@@ -67,6 +68,13 @@ _TRANSPORT = re.compile(
 )
 _NOT_TRANSPORT = re.compile(r"manifest unknown|not found|denied|unauthorized", re.IGNORECASE)
 _AMENDMENT = "2026-12-18"
+#: The registry's own answers that the image is missing or refused.
+_IMAGE_ANSWER = re.compile(
+    r"manifest unknown|not found|pull access denied|access to the resource is denied|"
+    r"unauthorized|no matching manifest",
+    re.IGNORECASE,
+)
+_PULL_AMENDMENT = "2026-12-23"
 
 #: The file the empty check adds: not Python, not a test, imported by nothing.
 EMPTY_CHECK_PATH = ".devagent-empty-check"
@@ -167,6 +175,15 @@ def is_transport_error(message: str) -> bool:
     return bool(_TRANSPORT.search(message.strip())) and not _NOT_TRANSPORT.search(message)
 
 
+def is_image_error(message: str) -> bool:
+    """Whether the registry answered that the image itself is missing or refused.
+
+    Everything else (an unreachable registry, a daemon fault, a rate limit, an
+    unknown message) says nothing about the image.
+    """
+    return bool(_IMAGE_ANSWER.search(message)) and not _TRANSPORT.search(message.strip())
+
+
 def pull_with_retries(
     pull: Callable[[str], ImageInfo],
     image: str,
@@ -177,7 +194,7 @@ def pull_with_retries(
 ) -> tuple[Optional[ImageInfo], list[dict[str, Any]]]:
     """``(info, failures)``: ``info`` is ``None`` if every try failed.
 
-    Only a transport error is retried; any other failure is final at once.
+    A registry's answer about the image is final at once; anything else is retried.
     """
     failures: list[dict[str, Any]] = []
     for attempt in range(retries + 1):
@@ -185,9 +202,9 @@ def pull_with_retries(
             return pull(image), failures
         except Exception as exc:  # noqa: BLE001 - classified below
             message = f"{exc}"[:500]
-            transport = is_transport_error(message)
-            failures.append({"error": message, "transport": transport})
-            if not transport or attempt == retries:
+            image_error = is_image_error(message)
+            failures.append({"error": message, "image_error": image_error})
+            if image_error or attempt == retries:
                 return None, failures
             sleep(backoff_s[min(attempt, len(backoff_s) - 1)])
     return None, failures  # pragma: no cover - the loop always returns
@@ -256,7 +273,7 @@ def validate_candidate(
     """Grade one task's gold and empty checks under both graders. Does not prune.
 
     ``infrastructure_check`` returns why the infrastructure is down, or ``None``;
-    it is asked after a pull that still fails on a transport error.
+    it is asked, for the record, after a pull that still fails without a registry answer.
     """
     image = task.public.docker_image
     record: dict[str, Any] = {
@@ -271,20 +288,19 @@ def validate_candidate(
         record["pull_failures"] = failures
     if info is None:
         last = failures[-1]
-        if last["transport"]:
+        if not last["image_error"]:
             problem = infrastructure_check()
             record["infrastructure_check_after_pull"] = problem
-            if problem:
-                record.update(
-                    status="error",
-                    reasons=[
-                        f"infrastructure (amendment {_AMENDMENT}): the pull failed on a "
-                        f"transport error ({last['error'][:200]}), then the infrastructure "
-                        f"check failed: {problem}"[:500]
-                    ],
-                )
-                return record
-        # The pre-declared rule 4: the infrastructure was up, so the image failed.
+            record.update(
+                status="error",
+                reasons=[
+                    f"infrastructure (amendment {_PULL_AMENDMENT}): the pull failed without an "
+                    f"answer about the image ({last['error'][:300]}); infrastructure check: "
+                    f"{problem or 'passed'}"[:500]
+                ],
+            )
+            return record
+        # The pre-declared rule 4: the registry answered, so the image failed.
         record.update(status="invalid", reasons=[f"image_pull_failed: {last['error']}"[:500]])
         return record
     record["image_info"] = {
