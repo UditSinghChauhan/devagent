@@ -109,15 +109,22 @@ CONTROL_SELECTION = "w3-b0-control"
 CONTROL_CONDITIONS = ["B0"]
 R5_DEVELOPMENT = ROOT / "experiments" / "w3" / "r5_development_pool.json"
 CONTROL_VALIDATION = ROOT / "experiments" / "w3" / "r5_control_validation.json"
+#: P v3's one development check (DECISIONS.md, 2026-12-24 pre-registration): B1 and P
+#: on 3.1, on the first 5 valid development tasks the control did not use.
+P_V3_CHECK_SELECTION = "w3-p-v3-check"
+P_V3_CHECK_CONDITIONS = ["B1", "P"]
+P_V3_CHECK_VALIDATION = ROOT / "experiments" / "w3" / "r5_p_v3_check_validation.json"
 #: Per-attempt timeout of a provider call. Thinking makes calls longer, and a
 #: timed-out call is retried, which spends another request (plan revision 5).
 CALL_TIMEOUT_S = 300.0
-#: Every selection allowed to send requests to the evaluation model, with its conditions.
+#: Every pre-registered W3 selection, with its conditions. Only these can reach
+#: gemini-3.5, on the models below.
 EVAL_MODEL_SELECTIONS = {
     PROBE_SELECTION: PROBE_CONDITIONS,
     P_PROBE_SELECTION: P_PROBE_CONDITIONS,
     P_SELECT_SELECTION: P_PROBE_CONDITIONS,
     CONTROL_SELECTION: CONTROL_CONDITIONS,
+    P_V3_CHECK_SELECTION: P_V3_CHECK_CONDITIONS,
 }
 #: The models each of those selections may run on.
 SELECTION_MODELS = {
@@ -125,10 +132,11 @@ SELECTION_MODELS = {
     P_PROBE_SELECTION: (PROBE_MODEL,),
     P_SELECT_SELECTION: (PROBE_MODEL, DEV_MODEL),
     CONTROL_SELECTION: (PROBE_MODEL, DEV_MODEL),
+    P_V3_CHECK_SELECTION: (DEV_MODEL,),
 }
 #: Selections that run only from a clean, committed tree, and stop rather than
 #: write a record from a changed one (owner, 18 Dec 2026).
-CLEAN_TREE_SELECTIONS = frozenset({P_SELECT_SELECTION, CONTROL_SELECTION})
+CLEAN_TREE_SELECTIONS = frozenset({P_SELECT_SELECTION, CONTROL_SELECTION, P_V3_CHECK_SELECTION})
 W2_DEV_HEADER = ROOT / "experiments" / "w2" / "dev_records_campaign.json"
 #: The keys a resumed campaign must not change.
 FIXED = (
@@ -257,11 +265,16 @@ def prompts(conditions: Sequence[str] = ()) -> dict[str, Any]:
 def select(args: argparse.Namespace) -> tuple[list[str], list[str]]:
     pools = json.loads(Path(args.pools_file).read_text(encoding="utf-8"))
     held: list[str] = []
-    if args.select == CONTROL_SELECTION:
+    if args.select in (CONTROL_SELECTION, P_V3_CHECK_SELECTION):
         # Checked against revision 5's development pool; the W1 evaluation list
         # stays refused.
         r5 = json.loads(R5_DEVELOPMENT.read_text(encoding="utf-8"))
-        ids = list(json.loads(CONTROL_VALIDATION.read_text(encoding="utf-8"))["control_set"])
+        path, key = (
+            (CONTROL_VALIDATION, "control_set")
+            if args.select == CONTROL_SELECTION
+            else (P_V3_CHECK_VALIDATION, "check_set")
+        )
+        ids = list(json.loads(path.read_text(encoding="utf-8"))[key])
         pools = {"evaluation": pools["evaluation"], "development": r5["development"]}
         return dev_task_ids(pools, ids), held
     if args.select == "w2-dev":

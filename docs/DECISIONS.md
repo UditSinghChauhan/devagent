@@ -4327,3 +4327,152 @@ made for it.
 P v3 gets one development check. After it, only faults that break the approved
 design are changed, not things that would merely raise the score (owner,
 23 Dec 2026).
+
+## 2026-12-24 — Pre-registration: P v3's one development check
+
+**Status:** Approved by the owner, 23 Dec 2026. Committed and pushed before any
+request.
+**Milestone:** v1 W3 — plan revision 5, section 6
+
+### Purpose
+
+- See whether P v3 works as designed at `high` thinking, beside B1 on the same
+  tasks.
+- Measure calls per attempt for B1 and P, to update the main-run projection.
+
+It is a development check, not the evaluation. Five tasks can't show that one
+condition is better than the other, and no result here is tested statistically.
+
+### Date
+
+**2026-12-24 (Pacific)**, which runs from 13:30 IST on 2026-12-24 to 13:30 IST on
+2026-12-25. The only exception is finishing unscored attempts (below).
+
+### What runs
+
+| Item | Value |
+|---|---|
+| Conditions | **B1** and **P** (`p-v3`), one attempt each per task |
+| Order | task by task, both conditions before the next task; which goes first is seeded, as in every campaign |
+| Model | `gemini-3.1-flash-lite` only |
+| Thinking | `high` on every call; output cap 65,536 tokens; per-call timeout 300 s |
+| Temperature | provider default (not sent) |
+| Caps | 60 model calls, 3,600 s of active time, 4,000,000-token safety ceiling |
+| P v3 budgets | Explainer 10, Test Generator 14, review 3, Code Generator 20, Debugger 3 × 4, Documentation Writer 1 |
+| Patch rule | `w2-v3` |
+| Grading | ours and the official SWE-rebench grader (`e4907b7a`); a disagreement stops the campaign |
+| Response cache | `campaign-occurrence-v1` |
+| Tree | clean and committed |
+| Campaign | `w3-p-v3-check`, `--mode dev`, seed 0, records in `experiments/w3/p_v3_check_records.jsonl` |
+
+### Tasks
+
+**The first 5 valid development tasks in revision 5's draw order that weren't in
+the B0 control**, starting at position 9. No control task is included.
+
+- Valid means the same as for the control: under both graders, the gold patch is
+  resolved 3 times out of 3 and the empty patch isn't resolved.
+- All five passed the full check with the fixed grader (23 Dec 2026). Position 11
+  is rejected because it needs a network.
+- The full record is `experiments/w3/r5_p_v3_check_validation.json`.
+
+| Position | Task |
+|---|---|
+| 9 | `PennyLaneAI__pennylane-7671` |
+| 10 | `stfc__PSyclone-3000` |
+| 12 | `openai__openai-agents-python-2144` |
+| 13 | `django-guardian__django-guardian-904` |
+| 14 | `tobymao__sqlglot-6389` |
+
+### Quota
+
+| Case | Requests for 5 tasks |
+|---|---|
+| Both conditions use as many calls as they did at `minimal` (B1 47.8, P v2 45.1), plus 2% for retries | about 475 |
+| Every attempt uses all 60 calls | 600 or more |
+
+- B0 used 46% fewer calls at `high` (27.2, was 50.0), on different tasks. B1 and
+  P may use fewer too, but neither has run at `high`.
+- P v3 uses at most 48 calls unless the gate sends it to the Debugger.
+- **Allowance:** 480 requests on 2026-12-24 only (daily override
+  `w3-p-v3-check-3.1-2026-12-24`). Every other date keeps 450.
+- An attempt starts only with at least 60 requests left, so the tenth attempt
+  starts that day only if the first nine use at most 420.
+
+### Attempts that quota or infrastructure stops
+
+- They aren't scored, as in the control.
+- They are finished on 2026-12-25 (Pacific), within that day's normal 450. No new
+  allowance is needed. A paused attempt resumes from its checkpoint, and a scored
+  attempt is never run again.
+
+### What is reported
+
+Per task and in total, for each condition:
+
+| Measure | Definition |
+|---|---|
+| Resolved | the official grader resolves the attempt's final patch |
+| Wrong submissions | the attempt submitted a patch and the official grader doesn't resolve it |
+| Abstentions | the attempt abstained, with P's reasons |
+| Ended on a cap | call cap and time cap, listed separately from submissions |
+| P-pre | P's patch from before the gate: resolved or not. Also counted: correct P-pre patches that P didn't submit, and wrong ones that it held back |
+| Reproduction-test validity | see below |
+| Calls per attempt | mean, median and maximum, and per role for P; also requests, active time and thought tokens |
+
+**Reproduction-test validity** is measured after the campaign ends, with no model
+calls. Every test P wrote is run in a clean container, on the base commit and
+again with the gold patch:
+
+- **right:** it fails on base under rule 2, and passes with the gold patch;
+- **wrong:** it fails on base, and also fails with the gold patch;
+- **not valid on base:** rule 2 rejects it.
+
+Where the reviewer revised a test, both versions are run. The reviewer's verdict
+is then compared with the result, so the report shows wrong tests it kept and
+right tests it rejected. The gold patch never reaches a prompt or a tool.
+
+### Rule (owner, 23 Dec 2026)
+
+1. **P submits on 0 of the 5 tasks, or ever submits without a valid test:** stop and
+   report.
+2. **Otherwise** the work goes on to the freeze steps, whatever the resolved count.
+
+- **A valid test** here is p-v3's own rule: the test fails on base for the right
+  reason, isn't rejected in the review, and passes at the gate. A submission whose
+  test turns out not valid on base when it is run again also counts as one without a
+  valid test.
+- A valid test that fails with the gold patch is reported as wrong, but doesn't
+  trigger the rule. The design can't rule that case out, and P can't see it.
+- "0 of 5" is decided only when all five P attempts are scored.
+- `scripts/summarise_p_v3_check.py` applies the rule and is committed before the run.
+
+### After the check
+
+- **P v3 gets no second check.** Only faults that break the approved design are
+  changed.
+- **Faults:**
+  - a patch submitted without a valid, reviewed reproduction test, or without
+    passing the gate;
+  - a base failure classified against rule 2;
+  - a reviewer that saw more than the issue and the test;
+  - a missing review record or P-pre;
+  - a budget or cap that isn't enforced, or `high` not applied;
+  - a crash in DevAgent's own code.
+- **Not faults:** few resolved tasks, many abstentions, weak or wrong tests, a
+  reviewer's wrong verdict, or a role that runs out of its budget. They are
+  reported and P v3 isn't changed for them. If P submits nothing at all, rule 1
+  above applies.
+- A fault fix comes with a test that fails first and is listed in DECISIONS. The
+  check isn't run again without the owner's approval.
+- The main-run projection is then updated from these calls per attempt for B1 and
+  P, and from the control for B0.
+
+### Stop rules
+
+- A runner halt stops the check until the owner decides.
+- No repository file is edited while it runs.
+- A disagreement between the graders stops the campaign.
+- Validation of the evaluation candidates is paused while the check runs, unless it
+  has finished. `validate_candidates.py` now stops between tasks when a pause file
+  exists, so no task is cut off halfway.

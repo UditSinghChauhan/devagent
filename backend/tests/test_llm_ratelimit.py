@@ -462,6 +462,8 @@ class TestRepositoryConfig:
     P_SELECT_DATE = date(2026, 12, 22)
     #: The B0 control (2026-12-23 pre-registration): both models.
     CONTROL_DATE = date(2026, 12, 23)
+    #: P v3's development check (2026-12-24 pre-registration): 3.1 only.
+    P_V3_CHECK_DATE = date(2026, 12, 24)
     PROBE_ALLOWANCE = 480
 
     def test_the_evaluation_model_allowance_is_480_on_each_probe_date_and_0_on_every_other(self):
@@ -480,14 +482,15 @@ class TestRepositoryConfig:
             day += timedelta(days=1)
         assert wrong == []
 
-    def test_the_development_model_allows_480_on_two_dates_and_450_on_every_other(self):
+    def test_the_development_model_allows_480_on_three_dates_and_450_on_every_other(self):
         day, last = date(2026, 12, 12), date(2027, 12, 31)
         wrong = []
         while day <= last:
             for hour, minute in ((0, 0), (12, 0), (23, 59)):
                 clock = FakeClock(pacific(day.year, day.month, day.day, hour, minute, 0))
                 room = RateLimiter(self.CONFIG, clock=clock).remaining_today(DEV_MODEL)
-                expected = 480 if day in (self.P_SELECT_DATE, self.CONTROL_DATE) else 450
+                raised = (self.P_SELECT_DATE, self.CONTROL_DATE, self.P_V3_CHECK_DATE)
+                expected = 480 if day in raised else 450
                 if room != expected:
                     wrong.append((day.isoformat(), hour, minute, room))
             day += timedelta(days=1)
@@ -498,7 +501,8 @@ class TestRepositoryConfig:
         [
             # The day after the selection probe is the control's, with its own 480.
             (22, "w3-p-select-3.5-2026-12-22", (480, 480)),
-            (23, "w3-b0-control-3.5-2026-12-23", (0, 450)),
+            # The day after the control is P v3's check: 480 on 3.1, still 0 on 3.5.
+            (23, "w3-b0-control-3.5-2026-12-23", (0, 480)),
         ],
     )
     def test_the_two_model_allowances_stop_at_480_and_lapse_at_the_next_pacific_midnight(
