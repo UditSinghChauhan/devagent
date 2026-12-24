@@ -1,0 +1,76 @@
+{
+    "stfc__PSyclone-3000": {
+        "patch_is_None": false,
+        "patch_exists": true,
+        "patch_successfully_applied": true,
+        "resolved": false,
+        "tests_status": {
+            "FAIL_TO_PASS": {
+                "success": [],
+                "failure": [
+                    "src/psyclone/tests/psyir/tools/definition_use_chains_backward_dependence_test.py::test_definition_use_chain_find_backward_accesses_pure_call",
+                    "src/psyclone/tests/psyir/tools/definition_use_chains_forward_dependence_test.py::test_definition_use_chain_find_forward_accesses_pure_call"
+                ]
+            },
+            "PASS_TO_PASS": {
+                "success": [
+                    "src/psyclone/tests/psyir/tools/definition_use_chains_backward_dependence_test.py::test_definition_use_chain_compute_backward_uses",
+                    "src/psyclone/tests/psyir/tools/definition_use_chains_backward_dependence_test.py::test_definition_use_chain_find_backward_accesses_basic_example",
+                    "src/psyclone/tests/psyir/tools/definition_use_chains_backward_dependence_test.py::test_definition_use_chain_find_backward_accesses_assignment",
+                    "src/psyclone/tests/psyir/tools/definition_use_chains_backward_dependence_test.py::test_definition_use_chain_find_backward_accesses_ifelse_example",
+                    "src/psyclone/tests/psyir/tools/definition_use_chains_backward_dependence_test.py::test_definition_use_chain_find_backward_accesses_loop_example",
+                    "src/psyclone/tests/psyir/tools/definition_use_chains_backward_dependence_test.py::test_definition_use_chain_find_backward_accesses_while_loop_example",
+                    "src/psyclone/tests/psyir/tools/definition_use_chains_backward_dependence_test.py::test_definition_use_chain_backward_accesses_nested_loop_example",
+                    "src/psyclone/tests/psyir/tools/definition_use_chains_backward_dependence_test.py::test_definition_use_chain_find_backward_accesses_structure_example",
+                    "src/psyclone/tests/psyir/tools/definition_use_chains_backward_dependence_test.py::test_definition_use_chain_find_backward_accesses_no_control_flow_example",
+                    "src/psyclone/tests/psyir/tools/definition_use_chains_backward_dependence_test.py::test_definition_use_chain_find_backward_accesses_codeblock",
+                    "src/psyclone/tests/psyir/tools/definition_use_chains_backward_dependence_test.py::test_definition_use_chain_find_backward_accesses_codeblock_and_call_nlocal",
+                    "src/psyclone/tests/psyir/tools/definition_use_chains_backward_dependence_test.py::test_definition_use_chain_find_backward_accesses_codeblock_and_call_cflow",
+                    "src/psyclone/tests/psyir/tools/definition_use_chains_backward_dependence_test.py::test_definition_use_chain_find_backward_accesses_codeblock_and_call_local",
+                    "src/psyclone/tests/psyir/tools/definition_use_chains_backward_dependence_test.py::test_definition_use_chain_find_backward_accesses_call_and_codeblock_nlocal",
+                    "src/psyclone/tests/psyir/tools/definition_use_chains_backward_dependence_test.py::test_definition_use_chains_goto_statement",
+                    "src/psyclone/tests/psyir/tools/definition_use_chains_backward_dependence_test.py::test_definition_use_chains_cycle_statement",
+                    "src/psyclone/tests/psyir/tools/definition_use_chains_backward_dependence_test.py::test_definition_use_chains_return_statement",
+                    "src/psyclone/tests/psyir/tools/definition_use_chains_backward_dependence_test.py::test_definition_use_chains_backward_accesses_multiple_routines",
+                    "src/psyclone/tests/psyir/tools/definition_use_chains_backward_dependence_test.py::test_definition_use_chains_backward_accesses_nonassign_reference_in_loop",
+                    "src/psyclone/tests/psyir/tools/definition_use_chains_backward_dependence_test.py::test_definition_use_chains_backward_accesses_empty_schedules",
+                    "src/psyclone/tests/psyir/tools/definition_use_chains_backward_dependence_test.py::test_definition_use_chains_backward_accesses_inquiry_func",
+                    "src/psyclone/tests/psyir/tools/definition_use_chains_forward_dependence_test.py::test_definition_use_chain_init_and_properties",
+                    "src/psyclone/tests/psyir/tools/definition_use_chains_forward_dependence_test.py::test_definition_use_chain_is_basic_block",
+                    "src/psyclone/tests/psyir/tools/definition_use_chains_forward_dependence_test.py::test_definition_use_chain_compute_forward_uses",
+                    "src/psyclone/tests/psyir/tools/definition_use_chains_forward_dependence_test.py::test_definition_use_chain_find_basic_blocks",
+                    "src/psyclone/tests/psyir/tools/definition_use_chains_forward_dependence_test.py::test_definition_use_chain_find_forward_accesses_basic_example",
+                    "src/psyclone/tests/psyir/tools/definition_use_chains_forward_dependence_test.py::test_definition_use_chain_find_forward_accesses_assignment",
+                    "src/psyclone/tests/psyir/tools/definition_use_chains_forward_dependence_test.py::test_definition_use_chain_find_forward_accesses_ifelse_example",
+                    "src/psyclone/tests/psyir/tools/definition_use_chains_forward_dependence_test.py::test_definition_use_chain_find_forward_accesses_loop_example",
+                    "src/psyclone/tests/psyir/tools/definition_use_chains_forward_dependence_test.py::test_definition_use_chain_find_forward_accesses_while_loop_example",
+                    "src/psyclone/tests/psyir/tools/definition_use_chains_forward_dependence_test.py::test_definition_use_chain_foward_accesses_nested_loop_example",
+                    "src/psyclone/tests/psyir/tools/definition_use_chains_forward_dependence_test.py::test_definition_use_chain_find_forward_accesses_structure_example",
+                    "src/psyclone/tests/psyir/tools/definition_use_chains_forward_dependence_test.py::test_definition_use_chain_find_forward_accesses_no_control_flow_example",
+                    "src/psyclone/tests/psyir/tools/definition_use_chains_forward_dependence_test.py::test_definition_use_chain_find_forward_accesses_no_control_flow_example2",
+                    "src/psyclone/tests/psyir/tools/definition_use_chains_forward_dependence_test.py::test_definition_use_chain_find_forward_accesses_codeblock",
+                    "src/psyclone/tests/psyir/tools/definition_use_chains_forward_dependence_test.py::test_definition_use_chain_find_forward_accesses_codeblock_and_call_nlocal",
+                    "src/psyclone/tests/psyir/tools/definition_use_chains_forward_dependence_test.py::test_definition_use_chain_find_forward_accesses_codeblock_and_call_cflow",
+                    "src/psyclone/tests/psyir/tools/definition_use_chains_forward_dependence_test.py::test_definition_use_chain_find_forward_accesses_codeblock_and_call_local",
+                    "src/psyclone/tests/psyir/tools/definition_use_chains_forward_dependence_test.py::test_definition_use_chain_find_forward_accesses_call_and_codeblock_nlocal",
+                    "src/psyclone/tests/psyir/tools/definition_use_chains_forward_dependence_test.py::test_definition_use_chains_goto_statement",
+                    "src/psyclone/tests/psyir/tools/definition_use_chains_forward_dependence_test.py::test_definition_use_chains_cycle_statement",
+                    "src/psyclone/tests/psyir/tools/definition_use_chains_forward_dependence_test.py::test_definition_use_chains_return_statement",
+                    "src/psyclone/tests/psyir/tools/definition_use_chains_forward_dependence_test.py::test_definition_use_chains_forward_accesses_multiple_routines",
+                    "src/psyclone/tests/psyir/tools/definition_use_chains_forward_dependence_test.py::test_definition_use_chains_forward_accesses_empty_schedules",
+                    "src/psyclone/tests/psyir/tools/definition_use_chains_forward_dependence_test.py::test_definition_use_chains_backward_accesses_inquiry_func",
+                    "src/psyclone/tests/psyir/tools/definition_use_chains_forward_dependence_test.py::test_definition_use_chains_multiple_ancestor_loops"
+                ],
+                "failure": []
+            },
+            "FAIL_TO_FAIL": {
+                "success": [],
+                "failure": []
+            },
+            "PASS_TO_FAIL": {
+                "success": [],
+                "failure": []
+            }
+        }
+    }
+}

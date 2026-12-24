@@ -1,0 +1,46 @@
+{
+    "django-guardian__django-guardian-904": {
+        "patch_is_None": false,
+        "patch_exists": true,
+        "patch_successfully_applied": true,
+        "resolved": true,
+        "tests_status": {
+            "FAIL_TO_PASS": {
+                "success": [
+                    "guardian/testapp/tests/test_core.py::ObjectPermissionCheckerTest::test_prefetch_user_perms_with_empty_objects"
+                ],
+                "failure": []
+            },
+            "PASS_TO_PASS": {
+                "success": [
+                    "guardian/testapp/tests/test_core.py::CustomUserTests::test_create_anonymous_user",
+                    "guardian/testapp/tests/test_core.py::ObjectPermissionCheckerTest::test_anonymous_user",
+                    "guardian/testapp/tests/test_core.py::ObjectPermissionCheckerTest::test_autoprefetch_group_perms",
+                    "guardian/testapp/tests/test_core.py::ObjectPermissionCheckerTest::test_autoprefetch_superuser_perms",
+                    "guardian/testapp/tests/test_core.py::ObjectPermissionCheckerTest::test_autoprefetch_user_perms",
+                    "guardian/testapp/tests/test_core.py::ObjectPermissionCheckerTest::test_cache_for_queries_count",
+                    "guardian/testapp/tests/test_core.py::ObjectPermissionCheckerTest::test_get_perms",
+                    "guardian/testapp/tests/test_core.py::ObjectPermissionCheckerTest::test_init",
+                    "guardian/testapp/tests/test_core.py::ObjectPermissionCheckerTest::test_not_active_superuser",
+                    "guardian/testapp/tests/test_core.py::ObjectPermissionCheckerTest::test_not_active_user",
+                    "guardian/testapp/tests/test_core.py::ObjectPermissionCheckerTest::test_prefetch_group_perms",
+                    "guardian/testapp/tests/test_core.py::ObjectPermissionCheckerTest::test_prefetch_group_perms_direct_rel",
+                    "guardian/testapp/tests/test_core.py::ObjectPermissionCheckerTest::test_prefetch_superuser_perms",
+                    "guardian/testapp/tests/test_core.py::ObjectPermissionCheckerTest::test_prefetch_superuser_perms_direct_rel",
+                    "guardian/testapp/tests/test_core.py::ObjectPermissionCheckerTest::test_prefetch_user_perms",
+                    "guardian/testapp/tests/test_core.py::ObjectPermissionCheckerTest::test_prefetch_user_perms_direct_rel",
+                    "guardian/testapp/tests/test_core.py::ObjectPermissionCheckerTest::test_superuser"
+                ],
+                "failure": []
+            },
+            "FAIL_TO_FAIL": {
+                "success": [],
+                "failure": []
+            },
+            "PASS_TO_FAIL": {
+                "success": [],
+                "failure": []
+            }
+        }
+    }
+}

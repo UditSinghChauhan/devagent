@@ -1,0 +1,33 @@
+{
+    "openai__openai-agents-python-2144": {
+        "patch_is_None": false,
+        "patch_exists": true,
+        "patch_successfully_applied": true,
+        "resolved": false,
+        "tests_status": {
+            "FAIL_TO_PASS": {
+                "success": [],
+                "failure": [
+                    "tests/models/test_litellm_extra_body.py::test_reasoning_summary_is_preserved"
+                ]
+            },
+            "PASS_TO_PASS": {
+                "success": [
+                    "tests/models/test_litellm_extra_body.py::test_extra_body_is_forwarded",
+                    "tests/models/test_litellm_extra_body.py::test_extra_body_reasoning_effort_is_promoted",
+                    "tests/models/test_litellm_extra_body.py::test_reasoning_effort_prefers_model_settings",
+                    "tests/models/test_litellm_extra_body.py::test_extra_body_reasoning_effort_overrides_extra_args"
+                ],
+                "failure": []
+            },
+            "FAIL_TO_FAIL": {
+                "success": [],
+                "failure": []
+            },
+            "PASS_TO_FAIL": {
+                "success": [],
+                "failure": []
+            }
+        }
+    }
+}
