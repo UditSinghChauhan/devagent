@@ -578,18 +578,63 @@ def test_reruns_used_up_on_503s_and_timeouts_stop_as_a_resumable_outage(world, f
     assert record["supersedes"] == world.records()[-2]["attempt_id"]
 
 
+def transient(kind):
+    from devagent.llm import errors
+
+    return {
+        "503": lambda: errors.ProviderOverloadedError("high demand", status_code=503),
+        "504": lambda: errors.TransientProviderError("gateway timeout", status_code=504),
+        "500": lambda: errors.TransientProviderError("internal", status_code=500),
+        "502": lambda: errors.TransientProviderError("bad gateway", status_code=502),
+        "timeout": lambda: errors.ProviderTimeoutError("timed out"),
+        "connection": lambda: errors.ProviderConnectionError("reset"),
+    }[kind]()
+
+
+@pytest.mark.parametrize(
+    "kinds",
+    [
+        ("connection", "connection", "connection"),
+        ("500", "502", "500"),
+        ("503", "connection", "500"),
+        ("timeout", "502", "504"),
+    ],
+)
+def test_any_mix_of_transient_provider_errors_is_an_outage(world, kinds):
+    model = ScriptedModel(b1=[transient(k) for k in kinds])
+    with pytest.raises(CampaignStop) as stop:
+        world.campaign(model, conditions=["B1"]).run()
+    assert stop.value.reason == "provider outage"
+    assert [r["superseded"] for r in world.records()] == [True] * 3
+
+
 def test_any_other_infrastructure_ending_among_the_reruns_still_halts(world):
-    from devagent.llm.errors import ProviderConnectionError, RateLimitError
+    from devagent.llm.errors import ProviderError, RateLimitError
 
     for other in (
-        ProviderConnectionError("reset"),
         RateLimitError("per minute", status_code=429),
+        ProviderError("unclassified"),
     ):
         world.records_path().unlink(missing_ok=True)
-        model = ScriptedModel(b1=[outage(), other, outage()])
+        model = ScriptedModel(b1=[transient("500"), other, transient("connection")])
         with pytest.raises(CampaignStop) as stop:
             world.campaign(model, conditions=["B1"]).run()
         assert stop.value.reason == "repeated infrastructure endings"
+
+
+def test_a_harness_error_among_the_reruns_still_halts(world, monkeypatch):
+    from devagent.swe import baseline
+    from devagent.swe.patch import PatchExtractionError
+
+    def broken(*args, **kwargs):
+        raise PatchExtractionError("git failed")
+
+    monkeypatch.setattr(baseline, "snapshot_tree", broken)
+    model = ScriptedModel(b1=[B1_STEPS[1], transient("503"), transient("503")])
+    with pytest.raises(CampaignStop) as stop:
+        world.campaign(model, conditions=["B1"]).run()
+    assert world.records()[0]["infrastructure_reason"] == "harness"
+    assert stop.value.reason == "repeated infrastructure endings"
 
 
 def test_a_host_suspend_among_the_reruns_still_halts(world):

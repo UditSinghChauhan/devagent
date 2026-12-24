@@ -4597,8 +4597,11 @@ they are. The rates are computed from them:
 re-runs on HTTP 503 "high demand". Unattended, the main run would halt on every such
 spike and wait for a person, with nothing to review.
 
-**Provider outage.** When an attempt and all its re-runs end on a 503 or a timeout, the
-campaign stops with `provider outage` and the state `waiting`.
+**Provider outage.** When an attempt and all its re-runs end on a transient provider
+error, in any mix, the campaign stops with `provider outage` and the state `waiting`.
+Transient means HTTP 500, 502, 503 or 504, a timeout, or a dropped connection
+(`ProviderConnectionError`). Udit widened the list on 24 Dec; the first version had only
+503, 504 and timeouts.
 
 - `campaign_cron.py` leaves it alone for 60 minutes after the stop. With the hourly
   entry, that is the first run at least an hour later.
@@ -4606,8 +4609,9 @@ campaign stops with `provider outage` and the state `waiting`.
   hours`). The clock starts at the first attempt the outage ended after the last scored
   one, so waiting for quota beforehand doesn't count. It is checked at each outage stop.
 - One other ending among the re-runs is enough to halt as before (`repeated
-  infrastructure endings`): a host suspend, a harness error, a dropped connection, a
-  per-minute 429 or another 5xx. Grader disagreements also halt as before.
+  infrastructure endings`): a host suspend, a harness error, a per-minute 429, or an
+  error with no known cause. Grader disagreements also halt as before.
+- What counts is the error that ended each attempt, after the gateway's own retries.
 - The re-runs themselves are unchanged: two per start, each a superseded record. Failed
   requests count towards the day's quota.
 

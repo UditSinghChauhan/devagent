@@ -118,9 +118,12 @@ SLOW_TURN_MS = 60_000
 MAX_RERUNS = 2
 #: A provider outage halts the campaign once nothing was scored for this long.
 OUTAGE_LIMIT_S = 24 * 3600
-#: The provider errors an outage consists of: overloaded (503) and timeouts.
-OUTAGE_ERRORS = frozenset({"ProviderOverloadedError", "ProviderTimeoutError"})
-OUTAGE_STATUSES = frozenset({503, 504})
+#: The provider errors an outage consists of: 500, 502, 503, 504, timeouts and
+#: dropped connections. A per-minute 429 is not one.
+OUTAGE_ERRORS = frozenset(
+    {"ProviderOverloadedError", "ProviderTimeoutError", "ProviderConnectionError"}
+)
+OUTAGE_STATUSES = frozenset({500, 502, 503, 504})
 
 State = Any  # AttemptState | B0State
 Runner = Callable[..., State]
@@ -138,7 +141,7 @@ def condition_order(seed: int, task_id: str, conditions: Sequence[str] = CONDITI
 
 
 def is_outage_ending(record: Mapping[str, Any]) -> bool:
-    """Whether a record's attempt ended on a transient provider error: a 503 or a timeout."""
+    """Whether a record's attempt ended on one of the outage errors above."""
     if record.get("infrastructure_reason") != "provider":
         return False
     events = (record.get("reliability") or {}).get("provider_events") or []
