@@ -4516,7 +4516,7 @@ provider calls.
 
 ## 2026-12-24 — Agent-test capture and the tampering detector (Week 3 brief, T6 and T7)
 
-**Status:** Proposed (built on `feat/w3-metrics`; not merged while the P v3 check runs)
+**Status:** Accepted, and merged into `feat/w3-harness` on 24 Dec 2026 (`31e2209`)
 **Milestone:** v1 W3
 
 **Capture (T6).** Every scored B0, B1 and P attempt keeps the test files it changed,
@@ -4590,7 +4590,7 @@ they are. The rates are computed from them:
 
 ## 2026-12-24 — Provider outages, and JSON-lines files split on newlines only
 
-**Status:** Proposed (built on `feat/w3-metrics`; not merged while the P v3 check runs)
+**Status:** Accepted, and merged into `feat/w3-harness` on 24 Dec 2026 (`31e2209`)
 **Milestone:** v1 W3
 
 **Why.** The P v3 check halted at 14:12 IST on 24 Dec: one attempt used up its two
@@ -4627,8 +4627,7 @@ dataset has such a character, and predictions are sent to it as plain JSON.
 
 ## 2026-12-24 — Active time leaves out failed requests
 
-**Status:** Requested by Udit (built on `feat/w3-metrics`; not merged while the P v3
-check runs)
+**Status:** Requested by Udit, and merged into `feat/w3-harness` on 24 Dec 2026 (`31e2209`)
 **Milestone:** v1 W3
 
 **What was wrong.** The 60-minute cap is on active time. For B0, B1 and P alike, only
@@ -4718,7 +4717,7 @@ repository.
   campaign name must contain `rehearsal`, and its tables are headed "REHEARSAL: not a
   result".
 - `run_campaign.py` runs B0 and B1 by default, so the evaluation's command must say
-  `--conditions B0 B1 P`.
+  `--conditions B0 B1 P`. (Since 25 Dec, `--mode eval` refuses anything else.)
 
 **Tests:** 11 of the first 12 failed on the old code. They use a real git repository for
 start, stop, resume, resume after a commit, and an outside change before and during a run.
@@ -4806,12 +4805,14 @@ smoke run's record and result stand: they were made by the code at `c7957c3`.
 
 ## 2026-12-24 — Pre-registration: the T8 rehearsal
 
-**Status:** Prepared. **Not approved to run.**
+**Status:** Prepared, and amended on 25 Dec 2026 before any run: the stop is now a real
+`wsl --shutdown` instead of a signal. **Not approved to run.**
 **Milestone:** v1 W3 — T8
 
 **Purpose.** Send one development task down the evaluation's exact path, `--mode eval`
-through `campaign_cron.py`, with one deliberate stop and resume. It tests the machinery.
-Its scores are not a result.
+through `campaign_cron.py`, with one deliberate shutdown of WSL and a resume. That is what a
+restart of the PC does: it ends the runner, cron and Docker together. It tests the
+machinery. Its scores are not a result.
 
 ### What runs
 
@@ -4844,22 +4845,56 @@ From a clean, pushed `feat/w3-harness`:
    */10 * * * * cd /home/kaal21/Projects/DevAgent && .venv/bin/python scripts/campaign_cron.py --lock state/devagent/cron/t8-rehearsal.lock --status-file state/devagent/campaigns/t8-rehearsal.status -- --mode eval --name t8-rehearsal --manifest experiments/w3/t8_rehearsal_manifest.json --batch A --conditions B0 B1 P --seed 0 --model gemini-3.1-flash-lite --records experiments/w3/t8_rehearsal_records.jsonl >> .cache/devagent/logs/cron-t8-rehearsal.log 2>&1
    ```
 
-2. **The stop.** During the second attempt, once it has saved at least three turns, send
-   SIGTERM to the `campaign_cron.py` process.
-3. **The resume.** Do nothing. The next cron run must pick the attempt up.
-4. When the status is `done`, let cron run once more, then remove the entry.
-5. Replay the records, then run `check_repro_tests.py` and `evaluate_campaign.py`.
+2. **Udit stops it and brings the PC back,** as described below.
+3. When the status is `done`, let cron run once more, then remove the entry.
+4. Replay the records, then run `check_repro_tests.py` and `evaluate_campaign.py`.
+
+### Steps for Udit
+
+The second attempt is **P** (the order drawn with seed 0 is B1, P, B0).
+
+1. Open an Ubuntu window and run this. It refreshes every 5 seconds:
+
+   ```bash
+   cd /home/kaal21/Projects/DevAgent
+   watch -n 5 "grep -c '^{\"checkpoint\": true}' .cache/devagent/campaigns/t8-rehearsal/exec/*__P__*.jsonl"
+   ```
+
+   Until P starts, it says `No such file or directory`. After that, **the number is how many
+   turns P has saved.**
+2. When the number is **3 or more**, run this in **PowerShell** straight away. An attempt can
+   be over within a few minutes. It stops everything in WSL, Docker included:
+
+   ```powershell
+   wsl --shutdown
+   ```
+
+3. Wait 10 seconds, then open Ubuntu again from the Start menu and **leave that window
+   open**. WSL can shut down again when no window uses it.
+4. Look at Docker Desktop. If it doesn't say that the engine is running, restart it.
+5. **Do nothing else.** Cron tries every 10 minutes and must resume by itself.
+
+If P finished before the shutdown, the third attempt (B0) can be used instead: put
+`__B0__` in the first command. Tell whoever runs the rehearsal, so the report says so.
 
 ### It passes if
 
 - Only this task is selected, and the header and every record have the manifest's hash and
   the status `rehearsal`.
-- After the stop, cron resumes without help. The second attempt continues from its saved
-  turns, the first isn't repeated, and the campaign's own files don't stop it.
+- After the shutdown, cron and Docker are back, with nothing done beyond the steps above.
+- Cron resumes the campaign without help. The stopped attempt continues from its saved
+  turns, the finished one isn't repeated, and the campaign's own files don't stop it.
+- No leftover container remains. Both commands print nothing at the end:
+
+  ```bash
+  docker ps -a --filter label=devagent.campaign=t8-rehearsal --format '{{.Names}}'
+  docker ps -a --filter name=t8-rehearsal --format '{{.Names}}'
+  ```
+
 - All three attempts are scored, the graders agree, and the status is `done`. The cron run
   after that does nothing.
 - All three replay identically with 0 provider calls.
-- The requests in the records match the ledger, apart from at most one that the stop
+- The requests in the records match the ledger, apart from at most one that the shutdown
   cut off.
 - The tables are complete and headed "REHEARSAL: not a result".
 
@@ -4894,3 +4929,72 @@ the invalid ones are the four already explained above: positions 2, 23, 28 and 3
 - **Downloads.** Five candidates (positions 2, 8, 14, 28 and 49) needed more than one try.
   49 took three failed tries, one of them stalled, and was then downloaded in full and
   graded as usual. No candidate was judged on a download.
+
+---
+
+## 2026-12-25 — Rules for the main run, before the freeze
+
+**Status:** Ordered by Udit, 25 Dec 2026. **Items 1 to 5 were decided before any evaluation
+run.** P v3, its prompts, its budgets and the graders are unchanged.
+**Milestone:** v1 W3
+
+| # | Decision | Where |
+|---|---|---|
+| 1 | **Code lock.** A resume of an evaluation or a rehearsal is refused if `backend/`, `scripts/`, `config/`, `pyproject.toml`, the manifest or `PREREGISTRATION.md` differ from the start commit | `run_campaign.py` |
+| 2 | **Incomplete tasks.** When one may be declared, and how | `declare_incomplete.py` |
+| 3 | **Lost and stopped at the end.** A correct P-pre is lost if the final outcome isn't resolved. A wrong one is stopped if nothing was submitted | `evaluation.py` |
+| 4 | **Wording of section 6.** "Resolves at least as many in total", always with the tasks that only B1 and only P resolved | `evaluation.py` |
+| 5 | **No early looks.** No table of a frozen campaign until every attempt is scored or declared incomplete | `evaluate_campaign.py` |
+| 6 | `--mode eval` runs `B0 B1 P` and nothing else | `run_campaign.py` |
+| 7 | A killed run's leftover containers are removed at the next start | `sandbox.py` |
+| 8 | The T8 rehearsal is stopped with `wsl --shutdown`, by Udit | its entry above |
+
+Udit also approved the filter table's choices of 24 Dec: Fisher's test compares accepted
+with the other two columns together, and three cases stay outside the table with their
+counts beside it.
+
+### Details
+
+**1. Code lock**
+
+- `--fault-fix REASON` allows one resume over a changed file. The header then keeps the
+  reason, the files and both commits in `code_changes`, and later resumes compare with the
+  fixed commit. The tables report it.
+- Use the flag once, by hand, not in the cron line: with nothing changed it is refused.
+- It can't change the run's settings. The model, prompts, caps, tasks and the manifest's
+  hash must still match the header.
+- A manifest that isn't committed can be checked (`--check-only`) but not run. A campaign
+  with records but no header is refused.
+
+**2. Incomplete tasks**
+
+- The runner now writes every halt to `<records>_halts.jsonl`, with the task, the condition
+  and the start it belongs to. `declare_incomplete.py` allows a declaration only if those
+  halts meet the rule, never for an attempt that is already scored, and never while the
+  campaign runs.
+- Declarations are in `<records>_incomplete.json`. Both files are the campaign's own, so
+  they don't make its tree dirty.
+
+**7. Leftover containers.** Confirmed by killing a process during a command and during
+official grading, with a development image and no model calls:
+
+- **Each left a running container behind.**
+- **The official grader's was a real fault.** Its name is fixed by the patch, so the same
+  grading failed on every later try. A run killed while grading would have halted on
+  `grading failed` each time it was resumed. After the cleanup, the same grading worked.
+- Our containers now carry the label `devagent.campaign=<name>`. The official grader makes
+  its own and we don't change it, so its containers are recognised by their exact name:
+  this campaign, followed by one of its tasks.
+- A campaign has its own lock now, also without cron. The cleanup runs only while it is
+  held, before any call, and touches no other container.
+
+### Open: a fault's re-runs can't be made yet
+
+- Decision 9 re-runs only the affected conditions, on the affected tasks. Item 6 refuses
+  that, and there is no other way to run evaluation tasks.
+- An attempt that ends in `error` (a crash in our own code) halts the campaign and is then
+  skipped as finished, although section 5 says that harness failures are run again. It
+  isn't scored, and decision 5 doesn't let it be declared incomplete. One such crash would
+  leave the run without tables.
+
+Proposed: a re-run mode, built and tested before the freeze.

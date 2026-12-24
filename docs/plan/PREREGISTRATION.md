@@ -1,6 +1,6 @@
 # Pre-registration: B0, B1 and P on 30 fresh GitHub issues
 
-> **DRAFT, 24 Dec 2026. Not frozen.** The choices in section 10 are decided. Values in
+> **DRAFT, 25 Dec 2026. Not frozen.** The choices in section 10 are decided. Values in
 > `<angle brackets>` are filled in at the freeze.
 >
 > **The decisions were made after P v3's development check, with its results known.**
@@ -20,6 +20,10 @@
   had a wrong P-pre.
 - None of these tasks is in the evaluation. Full report:
   `experiments/w3/p_v3_check_report.md`.
+
+**Settled on 25 Dec, before any evaluation run:** the code lock, the rule for incomplete
+tasks, what "lost" and "stopped" mean at the end of an attempt (section 7), the wording in
+section 6, and the rule against early looks.
 
 ## 1. Question
 
@@ -60,12 +64,27 @@ what does that cost in correct ones?
 | Official grader | SWE-rebench's SWE-bench fork, `<grader-commit>` |
 | Dataset | `nebius/SWE-rebench-leaderboard`, revision `<dataset-revision>`, local copy `<dataset-sha256>` |
 | Task manifest | `<manifest-hash>` |
-| Code | `<git-revision>`, clean tree |
+| Code | `<git-revision>`, clean tree, locked during the run (below) |
 
 **Active time** leaves out rate-limiter waits, failed requests and the waits before
 their retries, in the same way for all three conditions. Successful calls and tool runs
 count in full. A call answered from the cache counts with its original duration, so a
 re-run gets no extra time.
+
+**Code lock.** The run stops and resumes over several days. A resume is refused if
+anything in `backend/`, `scripts/`, `config/`, `pyproject.toml`, the task manifest or this
+document differs from the run's start commit. Committing records and other documents is
+allowed. Only a fault fix (decision 9) can change locked files. It has to be declared with
+a reason, and the campaign's header keeps the reason, the files and both commits.
+
+**No early looks.**
+
+- All 30 tasks run, whatever the results. There is no early stopping.
+- No table is made until every attempt is scored or declared incomplete (decision 5). The
+  analysis script refuses before that.
+- **The run is not blind.** Its log and its records show each verdict as it is graded. No
+  decision may be based on them: a fault or an incomplete task is judged by the rules in
+  section 10, never by a score.
 
 ## 4. Tasks
 
@@ -75,8 +94,17 @@ re-run gets no extra time.
 - **Validation, without a model:** under both graders, the reference patch must resolve
   the task three times out of three and an empty patch must not. Invalid candidates are
   left out and never replaced.
+- **Result: 46 of the 50 are valid and 4 are not.** By position in draw order:
+
+  | Position | Why it is invalid |
+  |---|---|
+  | 2 | Two of its required tests need a network, which our containers don't have |
+  | 23 | 71 of its 72 tests fail without a network (strong evidence, from their running times) |
+  | 28 | One required test always fails under our grader. It probably needs a network; not confirmed |
+  | 32 | All 54 tests fail: on import, the package fetches code that the image lacks |
+
 - **Batch A, the 30 tasks of this evaluation:** the first 30 valid candidates in draw
-  order.
+  order, which are positions 1 to 34 without those four.
 - **After the freeze** no task is added, replaced or reordered.
 
 ## 5. Outcomes, the same rules for B0, B1 and P
@@ -114,12 +142,14 @@ How each result will be worded:
 
 | Wrong submissions | Resolved per task | Conclusion |
 |---|---|---|
-| Lower for P, p < 0.05 | P resolves at least as many | P submits fewer wrong patches, with no loss seen in this sample |
+| Lower for P, p < 0.05 | P resolves at least as many | P submits fewer wrong patches and resolves at least as many in total |
 | Lower for P, p < 0.05 | P resolves fewer | P trades correct patches for fewer wrong ones; both numbers are given |
 | p ≥ 0.05 | any | No difference shown. This is not evidence that they are equal |
 | Higher for P, p < 0.05 | any | P submits more wrong patches |
 
-"No loss seen" is not a claim that nothing was lost: 30 tasks can't show that.
+**Two counts are always printed next to the conclusion:** how many tasks only B1 resolved,
+and how many only P resolved. "At least as many in total" doesn't mean that nothing was
+lost: P can miss tasks that B1 resolves and make up for them on others.
 
 ## 7. Submission filter
 
@@ -134,11 +164,19 @@ patch. This table measures the two together. One row per P-pre verdict, by the f
 
 - **Test:** Fisher's exact test, two-sided, on accepted against not accepted (the last
   two columns together).
-- **Also reported:** correct patches lost and wrong patches stopped, as counts and
-  shares, first at the first decision and then at the end of the attempt. The Debugger
-  can still turn a rejected patch into a submission.
-- **Left out of the table and counted separately:** an empty P-pre, a Code Generator that
-  abstained, and an attempt that hit a cap before the filter decided anything.
+- **Also reported,** as counts and shares, because the Debugger can still change a rejected
+  patch:
+
+  | | At the first decision | At the end of the attempt |
+  |---|---|---|
+  | **Correct patches lost** | P-pre correct, not accepted | P-pre correct, and the attempt's final outcome is not *resolved* |
+  | **Wrong patches stopped** | P-pre wrong, not accepted | P-pre wrong, and nothing was submitted |
+
+  A correct patch that the Debugger breaks counts as lost at the end, even though something
+  was submitted.
+- **Left out of the table, with their counts shown beside it:** an empty P-pre, a Code
+  Generator that abstained, and an attempt that hit a cap before the filter decided
+  anything.
 - The table is repeated with only the patches that the Code Generator declared done.
 
 **Nothing is claimed about the gate itself unless it rejects patches.** If the last
@@ -208,8 +246,9 @@ p < 0.05 79% of the time. At 60% and 20% it is 45%.
 
 ## 10. Decisions
 
-Made by Udit on 24 Dec 2026, after the development check (results at the top). The text
-above follows them.
+Made by Udit on 24 Dec 2026, after the development check (results at the top). Decisions 3,
+5 and 9 were made more precise on 25 Dec, before any evaluation run. The text above follows
+them.
 
 | # | Question | Decision |
 |---|---|---|
@@ -217,11 +256,21 @@ above follows them.
 | 2 | Correction for several tests | None. There is one primary test; the submission filter and the secondary results are labelled as such |
 | 3 | The filter table | Non-empty P-pre patches only. Named "submission filter", with "no valid test" and "rejected by the gate" apart, no claim about the gate unless it rejects patches, and the two limits in section 7 |
 | 4 | Batch B (the other valid candidates, after v1) | Batch A's result is the only test of the primary hypothesis. Numbers pooled with batch B are descriptive |
-| 5 | A task that can't be completed in every condition | Left out for all three and reported. If B1 and P were both scored on it, the primary result is shown both ways |
+| 5 | A task that can't be completed in every condition | Left out for all three and reported. If B1 and P were both scored on it, the primary result is shown both ways. When a task counts as one: see below |
 | 6 | `metrics.py` against section 5 | Changed to follow it, with tests |
 | 7 | Calls answered from the cache in a re-run | Their original duration is added to active time, for B0, B1 and P |
 | 8 | Test validity for B0 and B1 | P's is reported in v1. B0's and B1's come later, from the saved test files |
 | 9 | A fault found during the run | See below |
+
+**Decision 5, when a task is incomplete.** Udit may declare one condition on one task
+incomplete if, on that attempt:
+
+- the run halted on repeated infrastructure endings in two separate starts; or
+- grading failed, or the graders disagreed, and it can't be resolved.
+
+**The attempt's score is never a reason.** The declaration has a reason and a date, is saved
+with the records and is reported. The run then skips that condition only: the other two
+still run on the task.
 
 **Decision 9, faults.** A fault that changes what a condition does stops the run. After
 the fix:
@@ -231,3 +280,4 @@ the fix:
 - If the fix changes code that the conditions share, all three are run again on those
   tasks.
 - Both sets of records are kept and reported. The new ones are used in the tables.
+- The change to the code is declared and saved as the code lock in section 3 says.

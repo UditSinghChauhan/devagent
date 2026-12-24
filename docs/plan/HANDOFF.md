@@ -1,8 +1,8 @@
-# Handoff: Week 3, 24 Dec 2026 (evening IST)
+# Handoff: Week 3, 25 Dec 2026
 
 For the next session on DevAgent v1. Read this first, then
 [PREREGISTRATION.md](PREREGISTRATION.md), [PLAN_REVISION_5.md](PLAN_REVISION_5.md) and the
-entries of [DECISIONS.md](../DECISIONS.md) from 24 Dec. Evaluation tasks are never named
+entries of [DECISIONS.md](../DECISIONS.md) from 24 and 25 Dec. Evaluation tasks are never named
 here.
 
 ## 1. Current state
@@ -11,7 +11,10 @@ here.
   untouched.
 - **P v3's development check is done, reviewed and accepted.** P v3 is frozen. Report:
   `experiments/w3/p_v3_check_report.md`.
-- **Pre-registration:** all nine decisions are made. It is a draft until the freeze.
+- **Pre-registration:** all nine decisions are made, and the rules for the main run were
+  added on 25 Dec. It is a draft until the freeze.
+- **Open before the freeze:** a fault's re-runs can't be made yet (DECISIONS, 2026-12-25,
+  last section).
 - **Validation of the 50 evaluation candidates:** finished. 46 are valid and 4 invalid
   (positions 2, 23, 28 and 32). Batch A has 30 tasks and batch B 16.
 - **Nothing is running, and no model run is approved.**
@@ -23,14 +26,16 @@ tokens, 300 s per call, 60 calls, 60 minutes of active time.
 
 1. **Udit reviews this stage.**
 2. **T8 rehearsal,** if approved: DECISIONS, 2026-12-24, "Pre-registration: the T8
-   rehearsal", has the command, the stop and the pass criteria.
+   rehearsal", has the command, Udit's steps for the shutdown and the pass criteria.
 3. **The freeze,** if approved: build the manifest with `--status frozen
    --freeze-in-repository` (section 3), commit it, fill in the `<...>` values of
    `PREREGISTRATION.md`, and move the evaluation-ID test
    (`backend/tests/test_swe_candidates.py`) to the new list. That test still checks the
    old one, so until then check new files against the draft by hand.
 4. **The main run,** if approved: about 3,057 requests over 7 days, or 3,400 over 8 days
-   with re-runs. It must pass `--conditions B0 B1 P`: the default leaves P out.
+   with re-runs. It must pass `--conditions B0 B1 P`; anything else is refused. Once it has
+   started, don't change `backend/`, `scripts/`, `config/`, `pyproject.toml`, the manifest
+   or `PREREGISTRATION.md`: the resume would be refused.
 5. **Week 3 report** (`docs/plan/W3_REPORT.md`) and the draft PR. Don't merge it.
 
 ## 3. Evaluation files
