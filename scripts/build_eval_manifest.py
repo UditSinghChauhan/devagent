@@ -10,6 +10,11 @@ Batch A is the first 30 valid candidates in draw order, batch B the other valid 
 An invalid candidate stays in the list, with no batch, so its position is on record; it
 is never run. The draft's hash is checked first, and the new one covers the batches.
 
+    python scripts/build_eval_manifest.py --rehearsal <development task> \\
+        --pools-file experiments/w1/swe_pools_draft.json --out <file>
+
+writes a manifest marked as a rehearsal instead, with that one task.
+
 Until the freeze the output names evaluation tasks that are not in the repository, so it
 is refused there unless git ignores the path. Only counts and hashes are printed.
 """
@@ -29,7 +34,11 @@ sys.path.insert(0, str(ROOT / "backend"))
 from devagent.experiment.errors import ManifestError  # noqa: E402
 from devagent.swe.campaign import ids_digest  # noqa: E402
 from devagent.swe.dataset_copy import open_dataset_copy, read_dataset_copy  # noqa: E402
-from devagent.swe.manifest import pools_from_manifest, validated_manifest  # noqa: E402
+from devagent.swe.manifest import (  # noqa: E402
+    pools_from_manifest,
+    rehearsal_manifest,
+    validated_manifest,
+)
 from devagent.swe.tasks import tasks_from_splits  # noqa: E402
 
 
@@ -44,7 +53,8 @@ def in_repository_and_tracked(path: Path) -> bool:
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--pools-file", required=True)
-    parser.add_argument("--validation", required=True)
+    parser.add_argument("--validation")
+    parser.add_argument("--rehearsal", metavar="TASK", help="a development task, instead")
     parser.add_argument("--out", required=True)
     parser.add_argument("--status", choices=("draft", "frozen"), default="draft")
     parser.add_argument("--dataset-dir", default=str(ROOT / "state" / "devagent" / "datasets"))
@@ -55,12 +65,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     )
     args = parser.parse_args(argv)
 
+    if bool(args.validation) == bool(args.rehearsal):
+        parser.error("give --validation or --rehearsal")
+
     out = Path(args.out)
-    if in_repository_and_tracked(out) and not args.freeze_in_repository:
+    if not args.rehearsal and in_repository_and_tracked(out) and not args.freeze_in_repository:
         print(f"error: {out} would put evaluation tasks in the repository", file=sys.stderr)
         return 2
     draft = json.loads(Path(args.pools_file).read_text(encoding="utf-8"))
-    report = json.loads(Path(args.validation).read_text(encoding="utf-8"))
     wanted = {e["instance_id"] for pool in ("evaluation", "development") for e in draft[pool]}
     copy = open_dataset_copy(Path(args.dataset_dir))
     rows = {
@@ -69,7 +81,13 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     }
     tasks = {t.instance_id: t for t in tasks_from_splits(rows)}
     try:
-        manifest = validated_manifest(draft, report, tasks, status=args.status)
+        if args.rehearsal:
+            if args.rehearsal not in tasks:
+                raise ManifestError("the task is not in the pools file")
+            manifest = rehearsal_manifest(draft, tasks[args.rehearsal])
+        else:
+            report = json.loads(Path(args.validation).read_text(encoding="utf-8"))
+            manifest = validated_manifest(draft, report, tasks, status=args.status)
         if pools_from_manifest(manifest, tasks).manifest_hash != manifest["manifest_hash"]:
             raise ManifestError("the new manifest does not match its own hash")
     except ManifestError as error:
@@ -77,6 +95,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return 2
     out.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     print(f"status: {manifest['status']}; manifest hash: {manifest['manifest_hash']}")
+    if args.rehearsal:
+        return 0
     for label in ("A", "B"):
         ids = [e["instance_id"] for e in manifest["evaluation"] if e["batch"] == label]
         print(f"batch {label}: {len(ids)} tasks, {ids_digest(ids)}")

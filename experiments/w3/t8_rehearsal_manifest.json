@@ -1,0 +1,39 @@
+{
+  "_about": "REHEARSAL. One development task, to exercise --mode eval. Not the evaluation.",
+  "schema": "devagent.swe.pools/v1",
+  "status": "rehearsal",
+  "manifest_hash": "sha256:21df4170f1856ad74f43655ee779b10aa0d9ce6f4936e7d8a5c3630b391fe563",
+  "dataset": "nebius/SWE-rebench-leaderboard",
+  "revision": "34d5a58864acf91613740a09ec5d205228dcfa39",
+  "cutoff": {
+    "value": "2026-03",
+    "eligible_from": "2026-04-01T00:00:00+00:00",
+    "rule": "created_at >= eligible_from (UTC)",
+    "source": "https://deepmind.google/models/model-cards/gemini-3-5-flash-lite/"
+  },
+  "seed": 0,
+  "draw_order": "ascending sha256('<seed>:<instance_id>')",
+  "eligible_count": 1,
+  "required": {
+    "evaluation": 50,
+    "development_min": 15
+  },
+  "shortfall": 64,
+  "counts": {
+    "evaluation": 1,
+    "batch_A": 1,
+    "batch_B": 0,
+    "development": 0
+  },
+  "evaluation": [
+    {
+      "position": 1,
+      "batch": "A",
+      "instance_id": "koxudaxi__datamodel-code-generator-3071",
+      "repo": "koxudaxi/datamodel-code-generator",
+      "created_at": "2026-04-04T07:33:36+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.koxudaxi_1776_datamodel-code-generator-3071:latest"
+    }
+  ],
+  "development": []
+}

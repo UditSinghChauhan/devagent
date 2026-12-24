@@ -18,6 +18,7 @@ from devagent.swe.manifest import (
     build_pools,
     draw_order,
     pools_from_manifest,
+    rehearsal_manifest,
     validated_manifest,
 )
 from devagent.swe.stats import compute_stats, patch_files
@@ -398,3 +399,18 @@ def test_the_manifest_script_names_no_task_and_stays_out_of_the_repository(
 
     target = build.ROOT / "experiments" / "w3" / "never_written_manifest.json"
     assert run(target) == 2 and not target.exists()
+
+
+def test_a_rehearsal_manifest_is_marked_and_takes_a_development_task_only(template):
+    from devagent.swe.campaign import eval_task_ids
+
+    draft, _, tasks = _validated(template)
+    task = tasks[draft["development"][0]["instance_id"]]
+
+    manifest = json.loads(json.dumps(rehearsal_manifest(draft, task)))
+
+    assert manifest["status"] == "rehearsal" and manifest["_about"].startswith("REHEARSAL")
+    clean = {"commit": "abc", "dirty": False}
+    assert eval_task_ids(manifest, tasks, clean, batch="A") == [task.instance_id]
+    with pytest.raises(ManifestError, match="development tasks only"):
+        rehearsal_manifest(draft, tasks[draft["evaluation"][0]["instance_id"]])

@@ -14,8 +14,10 @@ import sys
 from types import SimpleNamespace
 
 import pytest
+from test_campaign_cron_script import cron
 from test_run_campaign_script import ROOT, script
 from test_swe_campaign import (  # noqa: F401 - fixtures
+    Killed,
     ScriptedModel,
     World,
     base_task,
@@ -119,14 +121,20 @@ class EvalWorld:
     def status(self):
         return (self.tmp / "status").read_text()
 
+    def argv(self, *extra):
+        return [
+            "--mode", "eval", "--name", "eval-test", "--records", str(self.records),
+            "--manifest", str(self.repo / "manifest.json"), "--batch", "A",
+            "--conditions", "B0", "B1", "--dataset-dir", str(self.tmp / "datasets"),
+            "--official-python", sys.executable, "--work-dir", str(self.tmp / "work"), *extra,
+        ]  # fmt: skip
+
     def run(self, *extra):
-        return script.main(
-            ["--mode", "eval", "--name", "eval-test", "--records", str(self.records),
-             "--manifest", str(self.repo / "manifest.json"), "--batch", "A",
-             "--conditions", "B0", "B1", "--dataset-dir", str(self.tmp / "datasets"),
-             "--official-python", sys.executable, "--work-dir", str(self.tmp / "work"),
-             "--status-file", str(self.tmp / "status"), *extra]
-        )  # fmt: skip
+        return script.main([*self.argv("--status-file", str(self.tmp / "status")), *extra])
+
+    def cron(self):
+        own = ["--lock", str(self.tmp / "lock"), "--status-file", str(self.tmp / "status")]
+        return cron.main([*own, "--", *self.argv()], runner=script.main)
 
     def scored(self):
         lines = self.records.read_text().splitlines() if self.records.exists() else []
@@ -174,6 +182,22 @@ def test_a_resume_after_the_records_were_committed_also_works(eval_world):
 
     w.on_grade, w.remaining[0] = (lambda: None), 450
     assert w.run() == 0 and len(w.scored()) == 2
+
+
+def test_cron_resumes_a_killed_evaluation_campaign_and_then_leaves_it_alone(eval_world, capsys):
+    w = eval_world
+    w.world.kill_on = "COMPLETE_TASK_AND_SUBMIT"  # during B0's last step
+
+    with pytest.raises(Killed):
+        w.cron()
+    assert len(w.scored()) < 2
+
+    assert w.cron() == 0
+    assert "state=done" in w.status() and len(w.scored()) == 2
+    assert len(w.model.requests) == 6  # the lost turn's answer came from the cache
+
+    assert w.cron() == 0
+    assert "status is done" in capsys.readouterr().out and len(w.scored()) == 2
 
 
 @pytest.mark.parametrize("change", ["tracked", "untracked"])

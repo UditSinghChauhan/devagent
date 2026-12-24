@@ -50,6 +50,7 @@ __all__ = [
     "build_pools",
     "draw_order",
     "pools_from_manifest",
+    "rehearsal_manifest",
     "validated_manifest",
 ]
 
@@ -270,6 +271,34 @@ def validated_manifest(
     }
     manifest["manifest_hash"] = pools_from_manifest(manifest, tasks).manifest_hash
     return manifest
+
+
+def rehearsal_manifest(source: Mapping[str, Any], task: SweTask) -> dict[str, Any]:
+    """A manifest that sends one development task down the evaluation's path.
+
+    ``source`` is the pools file that lists the task as a development one. The status
+    is ``rehearsal``, which the campaign runner and the tables keep apart from
+    ``frozen``.
+    """
+    if task.instance_id not in {e["instance_id"] for e in source["development"]}:
+        raise ManifestError("a rehearsal takes development tasks only")
+    cutoff = source["cutoff"]
+    pools = SwePools(
+        cutoff=Cutoff(
+            value=cutoff["value"],
+            eligible_from=datetime.fromisoformat(cutoff["eligible_from"]),
+            source=cutoff.get("source", ""),
+        ),
+        seed=source["seed"],
+        eligible_count=1,
+        evaluation=(_entry(task, "evaluation", 1, "A"),),
+        development=(),
+        dataset=source["dataset"],
+        revision=source["revision"],
+        status="rehearsal",
+    )
+    about = "REHEARSAL. One development task, to exercise --mode eval. Not the evaluation."
+    return {"_about": about, **pools.describe()}
 
 
 def build_pools(
