@@ -88,10 +88,15 @@ def render(summary: Mapping[str, Any], records: Sequence[Mapping[str, Any]], sou
     row("Scored attempts", lambda s: str(s["attempts"]))
     row("Resolved", lambda s: f"{s['resolved']} ({_pct(s['resolved_rate'])})")
     row("Resolved rate, Wilson 95% CI", ci)
-    row("Submitted", lambda s: str(s["outcomes"]["submitted"]))
+    row("Submitted (patch not empty)", lambda s: str(s["submissions"]))
+    row("Submitted, but empty", lambda s: str(s["empty_submissions"]))
+    row("Wrong submissions", lambda s: str(s["wrong_submissions"]))
     row("Abstained", lambda s: str(s["outcomes"]["abstained"]))
     row("No decision (caps, format-error exit)", lambda s: str(s["no_decision"]["attempts"]))
-    row("No decision: resolved", lambda s: str(s["no_decision"]["resolved"]))
+    row(
+        "No decision: the diff would resolve (not counted)",
+        lambda s: str(s["no_decision"]["would_resolve"]),
+    )
     row("No decision: by cause", lambda s: json.dumps(s["no_decision"]["caps"]) or "{}")
     row("Submission rate", lambda s: _pct(s["submission_rate"]))
     row("Precision (resolved / submitted)", lambda s: _pct(s["precision"]))

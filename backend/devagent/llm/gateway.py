@@ -109,6 +109,12 @@ class LLMGateway:
         #: Set by the campaign runner around each attempt; ``None`` keeps the
         #: request-hash keying every other caller uses.
         self.cache_scope: Optional[CacheScope] = None
+        #: Wall-clock seconds spent so far on failed provider attempts and on the
+        #: backoff after them. Limiter waits and successful attempts are not in it.
+        self.failed_s = 0.0
+        #: Seconds the calls answered from the cache took when they were first made.
+        #: A re-run gets those answers at once; its active time adds this.
+        self.cached_call_s = 0.0
 
         self.cache = cache if cache is not None else self._build_cache()
         builds_real_primary = primary is None
@@ -346,6 +352,7 @@ class LLMGateway:
                     error.provider = provider.name
                     error.attempts_used = attempt - 1  # nothing was sent
                     raise
+            sent = time.time()  # the clock of the conditions' active time
             try:
                 response = provider.complete(request)
             except LLMError as error:
@@ -357,8 +364,10 @@ class LLMGateway:
                 if not self.retry_policy.should_retry(error, attempt):
                     if error.retryable:
                         error.retries_exhausted = True
+                    self.failed_s += max(0.0, time.time() - sent)
                     break
                 delay = self.retry_policy.wait(attempt, error)
+                self.failed_s += max(0.0, time.time() - sent)
                 self.log.warning(
                     "llm.request.retry",
                     request_id=request.request_id,
@@ -389,6 +398,9 @@ class LLMGateway:
         started: float,
     ) -> LLMResponse:
         latency_ms = (time.perf_counter() - started) * 1000.0
+        original_ms = response.metadata.get("provider_latency_ms")
+        if isinstance(original_ms, (int, float)):
+            self.cached_call_s += max(0.0, original_ms / 1000.0)
         hit = response.model_copy(
             update={
                 "request_id": request.request_id,

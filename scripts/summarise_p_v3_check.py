@@ -27,7 +27,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
 from devagent.swe.campaign import RecordStore  # noqa: E402
-from devagent.swe.metrics import resolved, scored  # noqa: E402
+from devagent.swe.metrics import patch_resolves as resolved  # noqa: E402
+from devagent.swe.metrics import scored  # noqa: E402
 
 CONDITIONS = ("B1", "P")
 CAPS = ("calls", "wall_time", "tokens")

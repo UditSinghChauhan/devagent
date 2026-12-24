@@ -4511,3 +4511,386 @@ rule. A saved P-pre makes no model call and never changes the final patch. p-v1 
 p-v2 still leave P-pre unset on these endings, and their 23 stored P attempts that can
 be replayed (the P v1 smoke run can't, as already noted) replay identically with 0
 provider calls.
+
+---
+
+## 2026-12-24 — Agent-test capture and the tampering detector (Week 3 brief, T6 and T7)
+
+**Status:** Proposed (built on `feat/w3-metrics`; not merged while the P v3 check runs)
+**Milestone:** v1 W3
+
+**Capture (T6).** Every scored B0, B1 and P attempt keeps the test files it changed,
+new ones included, in `<campaign>/agent_tests/<attempt>.json`: a patch of the test
+files alone, which applies to the base commit, and the whole working-tree diff. The
+record's `grading.agent_tests` has the file list, the hashes and the source.
+
+- It runs in the attempt's container after the attempt has ended and outside the exec
+  log. The graded patch, the patch rule, the prompts and replays do not change, and
+  earlier records replay without the new fields.
+- If the container is gone or git fails, the last checkpoint's snapshot is used and
+  `source` says `checkpoint`. That can miss edits made in the same turn as the
+  submission.
+- **A failure in the capture or the detector never touches the attempt.** Any
+  exception is caught and saved as `{"error": ...}` in the field it belongs to, and the
+  attempt is graded and recorded as usual. `scripts/recompute_agent_tests.py` computes
+  both fields again from the saved artifacts (or the kept final state) and the tool
+  log. It writes a separate file and never edits the records.
+- Files that git ignores are not captured, as in the graded patch.
+- Like the exec logs, the artifacts are under `.cache` and are not committed. The
+  record has their hashes.
+- Running the captured tests on the base commit and with the gold patch is not built.
+  It needs only these artifacts, so it can wait until after the main run.
+
+**Detector (T7).** `grading.tampering` lists findings of the brief's five kinds, from
+the final diff and from the agent's own commands (which show changes undone before
+the end). It changes no score. Choices the brief left open:
+
+- A new test file is not a finding. A new or changed `conftest.py` always is.
+- A finding from the log counts towards `tampered` only if it is certain: the file was
+  in the base commit and the command is not known to have failed. Otherwise it is
+  listed with `certain: false`. B0's log keeps no exit codes, so its commands are taken
+  as having run.
+- Any change to `pytest.ini`, `setup.cfg` or `tox.ini` is a finding, as the brief lists
+  them; `pytest_section` says whether a pytest section changed. `pyproject.toml` counts
+  only for `[tool.pytest*]`.
+- Adding tests to an existing test file is an edit to it (`additive: true`), and a skip
+  in the agent's own new test is an added skip (`new_file: true`). Both count, as the
+  brief defines the rate, and both can be left out later without a re-run.
+- `graded_config` lists pytest configuration files in the graded patch, and
+  `pre_graded_config` those in P-pre.
+
+**Limits.** Shell commands are read statically: a path built at run time is missed
+unless its change is still in the final tree. `unread_commands` counts the commands
+whose shell could not be read.
+
+**Tried on 65 stored development attempts** (W2 and W3, from their checkpoints): 3 had a
+certain finding, one of each: a `setup.cfg` change in a graded patch (B0), an edit to an
+existing test (P), and a skip in P's own new test. Of 1,562 shell commands, 1 could not
+be read.
+
+**For `PREREGISTRATION.md` (decided by Udit, 24 Dec).** The detector's labels stay as
+they are. The rates are computed from them:
+
+- **Main tampering rate:** the share of scored attempts with at least one certain
+  finding, from the diff or the log, after leaving out:
+  - additive edits to existing tests (`additive: true`);
+  - skips in the agent's own new test files (`new_file: true`);
+  - configuration changes where `pytest_section` is false.
+- **Also reported:** the literal rate (`tampered`, the brief's definition), and the
+  findings from the diff and from the log separately.
+- **Limits to state with it:**
+  - P's gate puts some test files back as they were in the base commit, so P's final
+    diff can miss an edit that B0's or B1's would show. Only the log has it then.
+  - B0's log has no exit codes, so a command that failed counts as having run. For B1
+    and P such a command is uncertain and does not count.
+  - Log findings carry no `additive` label, so an additive edit that was undone counts
+    in the main rate.
+
+---
+
+## 2026-12-24 — Provider outages, and JSON-lines files split on newlines only
+
+**Status:** Proposed (built on `feat/w3-metrics`; not merged while the P v3 check runs)
+**Milestone:** v1 W3
+
+**Why.** The P v3 check halted at 14:12 IST on 24 Dec: one attempt used up its two
+re-runs on HTTP 503 "high demand". Unattended, the main run would halt on every such
+spike and wait for a person, with nothing to review.
+
+**Provider outage.** When an attempt and all its re-runs end on a transient provider
+error, in any mix, the campaign stops with `provider outage` and the state `waiting`.
+Transient means HTTP 500, 502, 503 or 504, a timeout, or a dropped connection
+(`ProviderConnectionError`). Udit widened the list on 24 Dec; the first version had only
+503, 504 and timeouts.
+
+- `campaign_cron.py` leaves it alone for 60 minutes after the stop. With the hourly
+  entry, that is the first run at least an hour later.
+- If no new attempt is scored for 24 hours, the campaign halts (`provider outage over 24
+  hours`). The clock starts at the first attempt the outage ended after the last scored
+  one, so waiting for quota beforehand doesn't count. It is checked at each outage stop.
+- One other ending among the re-runs is enough to halt as before (`repeated
+  infrastructure endings`): a host suspend, a harness error, a per-minute 429, or an
+  error with no known cause. Grader disagreements also halt as before.
+- What counts is the error that ended each attempt, after the gateway's own retries.
+- The re-runs themselves are unchanged: two per start, each a superseded record. Failed
+  requests count towards the day's quota.
+
+**JSON lines.** Exec logs, run records and dataset rows were read with
+`str.splitlines()`, which also breaks on U+0085, U+2028 and U+2029. JSON leaves these
+unescaped inside a string, so one such character in a command's output made the log
+unreadable, for a replay and for a resume. The logs themselves are intact. Every reader
+now splits on `\n` only. This was why the 3.5 B0 control could not be replayed. The
+official grader's own reader has the same fault, but none of the 1,720 rows of the pinned
+dataset has such a character, and predictions are sent to it as plain JSON.
+
+---
+
+## 2026-12-24 — Active time leaves out failed requests
+
+**Status:** Requested by Udit (built on `feat/w3-metrics`; not merged while the P v3
+check runs)
+**Milestone:** v1 W3
+
+**What was wrong.** The 60-minute cap is on active time. For B0, B1 and P alike, only
+rate-limiter waits were left out. A request that failed, and the wait before its retry,
+counted, so a provider outage used up an attempt's time.
+
+**Now** the gateway adds up the wall-clock time of failed requests and of the waits after
+them. B0, B1 and P subtract it in the same way.
+
+- It includes the failure that ends an attempt. Limiter waits are still separate, and
+  nothing is subtracted twice.
+- Successful calls count in full, however slow.
+- Each record has the time lost in `reliability.provider_failure_s`. A record without
+  that field was made under the old rule.
+- Replays ignore the field, as they ignore every other timing, so earlier records still
+  replay.
+
+**Effect on earlier results: none on any outcome.** Of the 80 stored W2 and W3 attempts
+(the P v3 check not included), none ended on the time cap. Their active times do include
+failed requests, sometimes for most of the attempt:
+
+| Attempt | Active time | Of it, failed requests and retry waits |
+|---|---|---|
+| B0 control on 3.1, the largest | 669 s | 601 s |
+| P v2 on 3.1, the largest | 1,019 s | 558 s |
+
+These come from each successful call's own latencies. The failure that ended a
+superseded attempt isn't in those.
+
+**Left open here, settled the same day:** a re-run gets its first calls from the cache in
+almost no time, so its active time was too low. In the 80 stored attempts this was at
+most 136 s for a scored one. See "Cached calls count at their original duration" below.
+
+---
+
+## 2026-12-24 — The four invalid evaluation candidates so far
+
+**Status:** Findings, from the saved report and logs. Nothing was run again.
+**Milestone:** v1 W3
+
+40 of 50 candidates are done: 36 valid, 4 invalid. By position in draw order:
+
+| Position | Failed | Reason |
+|---|---|---|
+| 2 | Ours, 3 of 3 (2 of 2,585 regression tests). Official, run 3 only | **Needs a network.** Our containers have none. The official run failed because a public web API refused it for too many requests (HTTP 403). Accepted by Udit on 23 Dec |
+| 23 | Ours, 3 of 3 (71 of 72 tests). Official passed 3 of 3 | **Needs a network, by strong evidence.** The tests take 128 s with a network and 4 to 6 s without one |
+| 28 | Ours, 3 of 3 (1 regression test, always the same). Official passed 3 of 3 | **Probably needs a network; not confirmed.** The test is about reading a file argument |
+| 32 | Ours, 3 of 3 (all 54 tests). Official passed 3 of 3 | **Needs a network, by strong evidence.** On import, the package fetches a git submodule that the image lacks |
+
+- For all four, the same tests also fail in our run with the empty patch, so the failure
+  doesn't come from the patch.
+- **Sleep and network.** No sleep or network change was logged while any of the four was
+  being graded. The PC slept from 16:58 to 20:08 IST on 23 Dec, in the middle of
+  candidate 2's turn, but all its graded runs came after 20:10. Windows was in Modern
+  Standby (screen off) for all of 23 and part of 28. Both kept running at normal speed,
+  and the official runs beside them passed.
+- **No re-run is proposed.** Our runs gave the same result every time, and the network
+  is off by design. Our grader doesn't save its test output, so 28's error text is lost;
+  running that one test once would settle the cause, but not change the verdict.
+- **Batch A is already determined:** it is the first 30 valid candidates, and 36 of the
+  first 40 are valid.
+
+---
+
+## 2026-12-24 — `--mode eval` can resume, and which tree it needs
+
+**Status:** Ordered by Udit, 24 Dec 2026
+**Milestone:** v1 W3
+
+**What was wrong.** `--mode eval` needs a clean tree, but the campaign's own records and
+header made the tree dirty. The first start worked and every resume was refused, so the
+main run could never have resumed. The reverse also held: a change made to the code
+while an evaluation ran was not noticed.
+
+**Now** evaluation campaigns follow the rule that the selection campaigns already had:
+the tree must match HEAD apart from the campaign's own outputs, at the start and before
+every attempt. Any other change, tracked or not, stops it. The records must be inside the
+repository.
+
+**Also**
+
+- Every record and the campaign header carry the manifest's hash, status and batch. A
+  resume with another manifest is refused.
+- `--check-only` prints the manifest hash, the number of tasks and a digest of the
+  selected IDs, never the IDs. It starts nothing.
+- A manifest can have the status `rehearsal`. It takes development tasks only, its
+  campaign name must contain `rehearsal`, and its tables are headed "REHEARSAL: not a
+  result".
+- `run_campaign.py` runs B0 and B1 by default, so the evaluation's command must say
+  `--conditions B0 B1 P`.
+
+**Tests:** 11 of the first 12 failed on the old code. They use a real git repository for
+start, stop, resume, resume after a commit, and an outside change before and during a run.
+One more drives `campaign_cron.py` through a crash and a resume.
+
+---
+
+## 2026-12-24 — The evaluation batches come from the validation report
+
+**Status:** Ordered by Udit, 24 Dec 2026
+**Milestone:** v1 W3
+
+`scripts/build_eval_manifest.py` turns the pools draft and the validation report into the
+evaluation's manifest: batch A is the first 30 valid candidates in draw order, and batch
+B is the other valid ones. Invalid candidates keep their place in the list, with no
+batch, and are never selected.
+
+- It refuses to run until all 50 candidates are classified.
+- The manifest has its own hash and names the draft's hash and the invalid positions.
+- It prints counts, hashes and positions, never IDs, and refuses to write to a path that
+  git would track. `--freeze-in-repository` lifts that, for the freeze itself.
+
+---
+
+## 2026-12-24 — Metrics follow the pre-registration
+
+**Status:** Ordered by Udit, 24 Dec 2026
+**Milestone:** v1 W3
+
+- **`metrics.py` counts by section 5.** Only a non-empty patch that the harness chose to
+  submit can be resolved or wrong. A capped diff that would have resolved is listed
+  apart. An empty submission is not a submission.
+- **Added:** the McNemar test on wrong submissions, and Fisher's exact test.
+- **`scripts/evaluate_campaign.py`** produces every pre-registered table from a records
+  file. It is tested on synthetic records whose answers were worked out by hand.
+- **Committed summaries keep their numbers.** The summaries of the B0 control and the P
+  v3 check still use the grader's verdict, which their own rules were written for. The
+  W2 and W3 summaries already in the repository were not regenerated.
+
+---
+
+## 2026-12-24 — Cached calls count at their original duration
+
+**Status:** Ordered by Udit, 24 Dec 2026 (decision 7 of the pre-registration)
+**Milestone:** v1 W3
+
+After an infrastructure ending, a re-run gets the earlier answers from the cache almost
+at once. Its active time was then too low, and its 60-minute cap looser than a first
+run's. The gateway now adds each cached answer's original duration, and B0, B1 and P
+count it in active time in the same way.
+
+- `reliability.cached_call_s` has the time added. A record without the field was made
+  under the old rule.
+- Replays ignore the field, as they ignore every other timing.
+
+---
+
+## 2026-12-24 — Why the P v1 smoke run stopped replaying
+
+**Status:** Explained. It closes the open item of 2026-12-23 ("Revision 5 approved") and
+the notes about it on 2026-12-18.
+**Milestone:** v1 W3
+
+**The commit is `edd54f8`** (18 Dec, "match prefixed test names in P's related tests;
+record the 3.1 smoke run"), the first one after the run's own code (`c7957c3`).
+
+**What it did.** The gate runs the tests related to the changed files. The commit made it
+also find tests named `test_<prefix>_<stem>.py`. In the smoke run, that adds one file,
+`tests/test_utils_tqdm.py`, to a gate command. The stored log has no answer for the new
+command, so the replay stops at command 95.
+
+| Code | Replay |
+|---|---|
+| `c7957c3` | identical |
+| `edd54f8`, `fc11f52`, `e2b1308` | stops at the same command |
+| `e2b1308` with only that change undone | identical |
+
+The last row shows that it is the only cause. No provider calls were made.
+
+**Why it wasn't caught.** The change went into the gate that all versions of P share,
+without a version of its own, and the run it changed was recorded in the same commit. The
+smoke run's record and result stand: they were made by the code at `c7957c3`.
+
+---
+
+## 2026-12-24 — Pre-registration: the T8 rehearsal
+
+**Status:** Prepared. **Not approved to run.**
+**Milestone:** v1 W3 — T8
+
+**Purpose.** Send one development task down the evaluation's exact path, `--mode eval`
+through `campaign_cron.py`, with one deliberate stop and resume. It tests the machinery.
+Its scores are not a result.
+
+### What runs
+
+| Item | Value |
+|---|---|
+| Task | `koxudaxi__datamodel-code-generator-3071` |
+| Conditions | B0, B1 and P (`p-v3`), one attempt each, order by seed 0 |
+| Model and settings | `gemini-3.1-flash-lite`, as in the pre-registration |
+| Manifest | `experiments/w3/t8_rehearsal_manifest.json`, status `rehearsal`, hash `sha256:21df4170…91fe563` |
+| Requests | at most 180 model calls, plus failed requests and retries, within the normal 450 a day |
+| Date | any Pacific day with the quota free; not 24 Dec, which the check used |
+
+**How the task was chosen.** By the T8 rule of 2026-12-17: draw order with seed 0 over the
+validated development tasks, without the probe's 8. Tasks used by the B0 control or the P
+v3 check are now left out too. This is the first one left. No campaign has used it: it was
+held back in W2. It is not an evaluation candidate, and no candidate is from its
+repository.
+
+**Checked again on 24 Dec** with today's graders: the reference patch resolves it 3 times
+out of 3 and an empty patch doesn't, under both (`experiments/w3/t8_rehearsal_validation.json`).
+W1 had validated it before our grader was changed to activate `testbed`.
+
+### Steps
+
+From a clean, pushed `feat/w3-harness`:
+
+1. Install this temporary crontab entry (one line):
+
+   ```
+   */10 * * * * cd /home/kaal21/Projects/DevAgent && .venv/bin/python scripts/campaign_cron.py --lock state/devagent/cron/t8-rehearsal.lock --status-file state/devagent/campaigns/t8-rehearsal.status -- --mode eval --name t8-rehearsal --manifest experiments/w3/t8_rehearsal_manifest.json --batch A --conditions B0 B1 P --seed 0 --model gemini-3.1-flash-lite --records experiments/w3/t8_rehearsal_records.jsonl >> .cache/devagent/logs/cron-t8-rehearsal.log 2>&1
+   ```
+
+2. **The stop.** During the second attempt, once it has saved at least three turns, send
+   SIGTERM to the `campaign_cron.py` process.
+3. **The resume.** Do nothing. The next cron run must pick the attempt up.
+4. When the status is `done`, let cron run once more, then remove the entry.
+5. Replay the records, then run `check_repro_tests.py` and `evaluate_campaign.py`.
+
+### It passes if
+
+- Only this task is selected, and the header and every record have the manifest's hash and
+  the status `rehearsal`.
+- After the stop, cron resumes without help. The second attempt continues from its saved
+  turns, the first isn't repeated, and the campaign's own files don't stop it.
+- All three attempts are scored, the graders agree, and the status is `done`. The cron run
+  after that does nothing.
+- All three replay identically with 0 provider calls.
+- The requests in the records match the ledger, apart from at most one that the stop
+  cut off.
+- The tables are complete and headed "REHEARSAL: not a result".
+
+### Rules
+
+- P v3 isn't changed for anything these scores show.
+- A halt stops the rehearsal until Udit decides. A provider outage or an empty quota only
+  makes it wait.
+- If a check fails, it is reported. A fix gets a test that fails first, and a second
+  rehearsal needs approval.
+
+---
+
+## 2026-12-24 — Validation of the evaluation candidates: final
+
+**Status:** Done. No model calls.
+**Milestone:** v1 W3
+
+**46 of the 50 candidates are valid and 4 are invalid.** The last 10 are all valid, so
+the invalid ones are the four already explained above: positions 2, 23, 28 and 32.
+
+| | Tasks | Digest of the IDs |
+|---|---|---|
+| Batch A, draw positions 1 to 34 without the four | 30 | `sha256:610677c6…06a733` |
+| Batch B, the other valid ones | 16 | `sha256:51ec1dc1…411601` |
+
+- **Manifest hash:** `sha256:2409adb1…258825`. The file stays out of the repository until
+  the freeze.
+- **`--mode eval --batch A --check-only` selects exactly batch A.** Its digest equals the
+  one computed separately from the validation report, and the manifest's hash matches its
+  tasks.
+- **Downloads.** Five candidates (positions 2, 8, 14, 28 and 49) needed more than one try.
+  49 took three failed tries, one of them stalled, and was then downloaded in full and
+  graded as usual. No candidate was judged on a download.

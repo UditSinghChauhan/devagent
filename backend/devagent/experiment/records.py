@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Iterable, Iterator, Optional, TextIO
 
 from devagent.schemas import ItemResult
+from devagent.utils.jsonl import json_lines
 
 __all__ = ["RESULTS_FILENAME", "ResultWriter", "read_results", "write_results"]
 
@@ -83,10 +84,8 @@ def read_results(path: Path) -> list[ItemResult]:
     would let two incompatible result sets be aggregated together.
     """
     rows: list[ItemResult] = []
-    for line in Path(path).read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if line:
-            rows.append(ItemResult.model_validate_json(line))
+    for line in json_lines(Path(path).read_text(encoding="utf-8")):
+        rows.append(ItemResult.model_validate_json(line))
     return rows
 
 

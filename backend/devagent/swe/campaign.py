@@ -13,6 +13,9 @@ Files, under the campaign's directories:
 - ``work/state/<attempt>.json``: the attempt's checkpoint, rewritten
   atomically after every turn. A kill loses at most the current turn; a
   paused or interrupted attempt resumes from it.
+- ``work/agent_tests/<attempt>.json``: the test files the attempt changed
+  (:mod:`devagent.swe.agent_tests`), captured in its container after it ended and
+  outside the exec log, so neither the graded patch nor a replay changes.
 - ``work/exec/<attempt>.jsonl``: every command the attempt ran in its sandbox
   and the result, for the replay check. A ``checkpoint`` line follows each
   checkpoint; on resume the log is cut back to the last one and a ``resume``
@@ -29,6 +32,10 @@ Rules (DECISIONS, 2026-12-12, "Campaign quota rules"):
   ``supersedes``); after ``server_quota`` the campaign stops until the reset;
 - a host suspend between two checkpoints (:mod:`devagent.swe.suspend`) ends
   the attempt as ``infrastructure`` (``host_suspend``), so it is re-run too;
+- when an attempt uses up its re-runs on 503s and timeouts alone, the campaign
+  stops with ``provider outage``, which a later run may resume; once nothing was
+  scored for 24 hours it halts instead. Any other mix of infrastructure endings
+  halts it (``repeated infrastructure endings``);
 - an ``error`` ending, a grader disagreement or a grading failure stops the
   campaign for review;
 - a container that does not start or stop (``SandboxError``) stops the
@@ -56,6 +63,11 @@ from devagent.experiment.errors import ManifestError
 from devagent.llm.cache import SCOPED_KEYING, CacheScope
 from devagent.llm.errors import ProviderError
 from devagent.llm.gateway import LLMGateway
+from devagent.swe.agent_tests import (
+    capture_agent_tests,
+    checkpoint_agent_tests,
+    error_text,
+)
 from devagent.swe.baseline import AttemptState, Caps, run_b1
 from devagent.swe.baseline_b0 import B0State, run_b0
 from devagent.swe.candidates import pull_with_retries
@@ -65,10 +77,12 @@ from devagent.swe.manifest import draw_order, pools_from_manifest
 from devagent.swe.metrics import outcome_class
 from devagent.swe.patch import changed_paths
 from devagent.swe.pipeline import PState, RoleBudgets, run_p
-from devagent.swe.sandbox import ExecResult, SandboxError
+from devagent.swe.sandbox import WORKDIR, ExecResult, SandboxError
 from devagent.swe.suspend import HOST_SUSPEND, HostSuspended, SuspendWatch
+from devagent.swe.tampering import measure_tests
 from devagent.swe.tasks import SweTask
 from devagent.utils.hashing import content_hash
+from devagent.utils.jsonl import json_lines
 
 __all__ = [
     "CONDITIONS",
@@ -88,6 +102,7 @@ __all__ = [
     "dev_task_ids",
     "eval_task_ids",
     "git_revision",
+    "ids_digest",
     "normalise",
     "replay_record",
     "select_dev_tasks",
@@ -102,6 +117,14 @@ KNOWN_CONDITIONS = ("B0", "B1", "P")
 SLOW_TURN_MS = 60_000
 #: Infrastructure re-runs of one (task, condition) before the campaign stops.
 MAX_RERUNS = 2
+#: A provider outage halts the campaign once nothing was scored for this long.
+OUTAGE_LIMIT_S = 24 * 3600
+#: The provider errors an outage consists of: 500, 502, 503, 504, timeouts and
+#: dropped connections. A per-minute 429 is not one.
+OUTAGE_ERRORS = frozenset(
+    {"ProviderOverloadedError", "ProviderTimeoutError", "ProviderConnectionError"}
+)
+OUTAGE_STATUSES = frozenset({500, 502, 503, 504})
 
 State = Any  # AttemptState | B0State
 Runner = Callable[..., State]
@@ -116,6 +139,17 @@ def _now() -> str:
 def condition_order(seed: int, task_id: str, conditions: Sequence[str] = CONDITIONS) -> list[str]:
     """The seeded order of the conditions for one task (as the pools' draw order)."""
     return sorted(conditions, key=lambda c: (content_hash(f"{seed}:{task_id}:{c}"), c))
+
+
+def is_outage_ending(record: Mapping[str, Any]) -> bool:
+    """Whether a record's attempt ended on one of the outage errors above."""
+    if record.get("infrastructure_reason") != "provider":
+        return False
+    events = (record.get("reliability") or {}).get("provider_events") or []
+    if not events:
+        return False
+    last = events[-1]  # the error that ended the attempt, after the gateway's retries
+    return last["error_type"] in OUTAGE_ERRORS or last["status_code"] in OUTAGE_STATUSES
 
 
 def git_revision(root: Path) -> dict[str, Any]:
@@ -196,6 +230,11 @@ def select_dev_tasks(
     return order[hold_back:], order[:hold_back]
 
 
+def ids_digest(task_ids: Sequence[str]) -> str:
+    """A hash of the ordered IDs, so a selection can be compared without naming its tasks."""
+    return content_hash("\n".join(task_ids))
+
+
 def eval_task_ids(
     manifest: Mapping[str, Any],
     tasks: Mapping[str, SweTask],
@@ -206,12 +245,17 @@ def eval_task_ids(
 ) -> list[str]:
     """``--mode eval``: a frozen manifest whose hash matches, and a clean tree.
 
+    A manifest marked ``rehearsal`` passes too; the script then allows development
+    tasks only. ``git["dirty"]`` must already leave out the campaign's own outputs
+    (:func:`tree_problem`), or a resume would be refused because of them.
+
     ``dataset_revision`` is the revision of the dataset copy the campaign
     loads and grades from; it must be the manifest's.
 
-    Returns the evaluation list (or one batch of it) in manifest order.
+    Returns the evaluation list (or one batch of it) in manifest order. A
+    candidate without a batch failed validation and is never returned.
     """
-    if manifest.get("status") != "frozen":
+    if manifest.get("status") not in ("frozen", "rehearsal"):
         raise ModeError(f"--mode eval needs a frozen manifest, not {manifest.get('status')!r}")
     if dataset_revision is not None and manifest.get("revision") != dataset_revision:
         raise ModeError(
@@ -229,7 +273,7 @@ def eval_task_ids(
         )
     if git.get("dirty"):
         raise ModeError("--mode eval needs a clean git tree (commit or stash first)")
-    entries = manifest["evaluation"]
+    entries = [e for e in manifest["evaluation"] if e.get("batch") is not None]
     if batch is not None:
         entries = [e for e in entries if e.get("batch") == batch]
         if not entries:
@@ -277,7 +321,7 @@ def _read_lines(path: Path) -> list[dict[str, Any]]:
         raw = raw[: raw.rfind(b"\n") + 1]
         with path.open("r+b") as handle:
             handle.truncate(len(raw))
-    return [json.loads(line) for line in raw.decode("utf-8").splitlines() if line.strip()]
+    return [json.loads(line) for line in json_lines(raw.decode("utf-8"))]
 
 
 class RecordStore:
@@ -468,6 +512,8 @@ def _reliability(state: State) -> dict[str, Any]:
             1 for c in state.calls if c.provider_latency_ms and c.provider_latency_ms > SLOW_TURN_MS
         ),
         "limiter_wait_s": round(state.limiter_wait_s, 3),
+        "provider_failure_s": round(state.provider_failure_s, 3),
+        "cached_call_s": round(state.cached_call_s, 3),
         "provider_events": [e.model_dump(mode="json") for e in events],
     }
 
@@ -558,6 +604,9 @@ def build_record(
         # Absent from records made before the campaign-scoped cache keying:
         # those replay under request-hash keys (DECISIONS, 2026-12-18).
         record["cache_keying"] = context["cache_keying"]
+    if context.get("manifest"):
+        # Only --mode eval has one; its status tells an evaluation from a rehearsal.
+        record["manifest"] = dict(context["manifest"])
     if condition == "P":
         # Only P records carry it, so B0 and B1 records (and W2's replays) are unchanged.
         record["pipeline"] = _pipeline_record(state)
@@ -630,6 +679,8 @@ VOLATILE_KEYS = frozenset(
         "cached",
         "attempts",
         "limiter_wait_s",
+        "provider_failure_s",
+        "cached_call_s",
         "resumes",
         "provider_events",
         "http_429",
@@ -692,6 +743,8 @@ class Campaign:
     caps: Caps = field(default_factory=Caps)
     min_calls_remaining: int = 60
     dataset: Optional[Mapping[str, Any]] = None
+    #: ``--mode eval``: the manifest's hash, status and batch, copied to every record.
+    manifest: Optional[Mapping[str, Any]] = None
     runners: Mapping[str, Runner] = field(default_factory=lambda: dict(RUNNERS))
     log: Callable[[str], None] = print
     #: Returns why the infrastructure cannot run now (DNS, Docker), or ``None``.
@@ -710,6 +763,12 @@ class Campaign:
     tree_check: Callable[[], Optional[str]] = lambda: None
     #: Waits between the tries of a dropped image download.
     sleep: Callable[[float], None] = time.sleep
+    #: The repository in the attempt's container, for the test-file capture.
+    root: str = WORKDIR
+    #: The time, for how long a provider outage has lasted (injected by tests).
+    now: Callable[[], datetime] = lambda: datetime.now(timezone.utc)
+    #: Why an attempt's test files were not captured in this run.
+    _capture_errors: dict[str, str] = field(default_factory=dict, init=False, repr=False)
 
     def _pull(self, image: str) -> None:
         """Pull the task's image, retrying a dropped download. No call has been made yet.
@@ -750,6 +809,7 @@ class Campaign:
             "seed": self.seed,
             "git_revision": dict(self.git),
             "dataset": self.dataset,
+            "manifest": self.manifest,
         }
         if self.cache_scoped:
             context["cache_keying"] = SCOPED_KEYING
@@ -797,6 +857,7 @@ class Campaign:
     ) -> None:
         task_id = task.instance_id
         supersedes: Optional[str] = None
+        outage = True
         for _ in range(MAX_RERUNS + 1):
             checkpoint = self._load_checkpoint(task_id, condition)
             cache_counts: dict[str, int] = {}
@@ -819,7 +880,9 @@ class Campaign:
                 condition_order=order, started_at=started_at, supersedes=supersedes,
             )  # fmt: skip
             if state.status == "infrastructure":
-                self._append(build_record(state, grading=None, **record_args))
+                record = build_record(state, grading=None, **record_args)
+                self._append(record)
+                outage = outage and is_outage_ending(record)
                 self._retire(task_id, condition, attempt)
                 counts[(task_id, condition)] = counts.get((task_id, condition), 0) + 1
                 self.log(f"    {condition}: infrastructure ({state.infrastructure_reason})")
@@ -840,7 +903,27 @@ class Campaign:
                 f"    {condition}: {state.status} ({len(state.calls)} calls) resolved={resolved}"
             )
             return
+        if outage:
+            raise self._outage_stop(f"{task_id} {condition}")
         raise CampaignStop("repeated infrastructure endings", f"{task_id} {condition}")
+
+    def _outage_stop(self, where: str) -> CampaignStop:
+        """``provider outage`` (resumable), or a halt once nothing was scored for 24 hours.
+
+        The clock starts at the first attempt an outage ended after the last
+        scored one, so a wait for quota before the outage does not count.
+        """
+        since: Optional[str] = None
+        for record in self.records.load():
+            if not record.get("superseded"):
+                since = None
+            elif since is None and is_outage_ending(record):
+                since = record["finished_at"]
+        assert since is not None  # the attempts that just failed are recorded
+        lasted = (self.now() - datetime.fromisoformat(since)).total_seconds()
+        if lasted >= OUTAGE_LIMIT_S:
+            return CampaignStop("provider outage over 24 hours", f"{where}; since {since}")
+        return CampaignStop("provider outage", f"{where}; since {since}")
 
     def _retire(self, task_id: str, condition: str, attempt: str) -> None:
         """Keep a recorded attempt's last state (its conversation) under ``final/``."""
@@ -936,6 +1019,8 @@ class Campaign:
                     checkpoint=checkpoint,
                     **extra,
                 )
+                if result.finished:
+                    self._capture_tests(box, attempt, result)
         except HostSuspended as suspended:
             return suspended.state
         except SandboxError as error:
@@ -949,6 +1034,52 @@ class Campaign:
         if result.status == "running":
             raise CampaignStop("error", f"{attempt} returned while still running")
         return result
+
+    def _tests_path(self, attempt: str) -> Path:
+        return self.work_dir / "agent_tests" / f"{attempt}.json"
+
+    def _capture_tests(self, box: Any, attempt: str, state: State) -> None:
+        """Save the attempt's test-file changes, from ``box`` itself so the exec log is unchanged.
+
+        Whatever goes wrong here is kept for the record and never touches the
+        attempt: :meth:`_load_tests` then uses the last checkpoint.
+        """
+        try:
+            artifact = capture_agent_tests(
+                box, state.base_commit, root=self.root, preexisting=frozenset(state.preexisting)
+            )
+            self._save_tests(attempt, artifact)
+        except Exception as error:
+            self._capture_errors[attempt] = error_text(error)
+            self.log(f"    {attempt}: the test files were not captured: {error_text(error)}")
+
+    def _save_tests(self, attempt: str, artifact: Mapping[str, Any]) -> None:
+        _write_atomic(self._tests_path(attempt), json.dumps({"attempt_id": attempt, **artifact}))
+
+    def _load_tests(self, attempt: str, state: State) -> dict[str, Any]:
+        """The saved artifact, or one from the checkpoint if the capture failed or never ran."""
+        path = self._tests_path(attempt)
+        failed = self._capture_errors.get(attempt)
+        if failed is not None or not path.exists():
+            artifact = checkpoint_agent_tests(
+                getattr(state, "snapshot", None), failed or "the run ended before the capture"
+            )
+            self._save_tests(attempt, artifact)
+        return json.loads(path.read_text(encoding="utf-8"))
+
+    def _measure_tests(self, condition: str, attempt: str, state: State) -> dict[str, Any]:
+        """The record's ``agent_tests`` and ``tampering`` fields. Never raises an ``Exception``."""
+        try:
+            return measure_tests(
+                self._load_tests(attempt, state),
+                _tool_log(condition, state),
+                graded_patch=state.patch,
+                pre_patch=getattr(state, "pre_patch", None),
+                root=self.root,
+            )
+        except Exception as error:
+            failed = {"error": error_text(error)}
+            return {"agent_tests": failed, "tampering": dict(failed)}
 
     def _grade(
         self,
@@ -974,6 +1105,7 @@ class Campaign:
             grading["harness_metrics"] = harness_metrics(
                 condition, state, changed_paths(task.evaluation.patch)
             )
+            grading.update(self._measure_tests(condition, attempt, state))
             if condition == "P" and state.pre_patch is not None:
                 # P-pre: the Code Generator's first patch declared done, graded on its own.
                 if state.pre_patch == (state.patch or ""):
@@ -1076,6 +1208,7 @@ def replay_record(
         "git_revision": original["git_revision"],
         "dataset": original.get("dataset"),
         "cache_keying": keying,
+        "manifest": original.get("manifest"),
     }
     replayed = build_record(
         state,

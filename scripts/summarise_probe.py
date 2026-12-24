@@ -42,7 +42,9 @@ def _audit():
 
 
 def _load(path: Path) -> list[dict[str, Any]]:
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
+    return [
+        json.loads(line) for line in path.read_text(encoding="utf-8").split("\n") if line.strip()
+    ]
 
 
 def _scored(records: list[dict[str, Any]], condition: str) -> dict[str, dict[str, Any]]:

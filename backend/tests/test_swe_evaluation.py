@@ -1,0 +1,374 @@
+"""The pre-registered tables, on synthetic records with answers worked out by hand.
+
+Eight tasks. "Pre" is P's patch from before the submission filter (P-pre).
+
+| Task | B1 | P-pre | First decision on it | P |
+|---|---|---|---|---|
+| t1 | wrong | wrong | no valid test | abstained |
+| t2 | wrong | wrong | no valid test | abstained |
+| t3 | wrong | wrong | rejected by the gate | abstained after the Debugger |
+| t4 | wrong | wrong | rejected by the gate | the Debugger fixed it: resolved |
+| t5 | wrong | correct | no valid test | abstained |
+| t6 | wrong | wrong | none: the Code Generator abstained | abstained |
+| t7 | resolved | correct | accepted | resolved |
+| t8 | capped, diff would resolve | wrong | accepted | wrong |
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+from devagent.swe.evaluation import conclusion, evaluate, requests, submission_filter
+
+ROOT = Path(__file__).resolve().parents[2]
+_spec = importlib.util.spec_from_file_location(
+    "devagent_evaluate_campaign", ROOT / "scripts" / "evaluate_campaign.py"
+)
+script = importlib.util.module_from_spec(_spec)
+sys.modules["devagent_evaluate_campaign"] = script
+_spec.loader.exec_module(script)
+
+TASKS = [f"t{i}" for i in range(1, 9)]
+
+
+def record(task, condition, status, correct, *, patch="diff", calls=10, active=100.0, **extra):
+    return {
+        "attempt_id": f"{task}__{condition}__1", "task_id": task, "condition": condition,
+        "status": status, "superseded": False, "supersedes": None,
+        "cap_hit": "calls" if status == "budget_exhausted" else None,
+        "infrastructure_reason": None, "patch": {"text": patch},
+        "usage": {"calls": calls, "input_tokens": 100 * calls, "output_tokens": 10 * calls,
+                  "thought_tokens": calls},
+        "calls": [{"cached": False} for _ in range(calls)], "elapsed_s": active, "resumes": 0,
+        "git_revision": {"commit": "abc", "dirty": False},
+        "manifest": {"hash": "sha256:m", "status": "frozen", "batch": "A"},
+        "reliability": {"http_429": 0, "http_503": 0, "other_provider_errors": 0,
+                        "provider_failure_s": 0.0, "provider_events": []},
+        "grading": {"official": {"resolved": correct}, "ours": {"resolved": correct},
+                    "agree": True, "tampering": {"tampered": False, "findings": []}},
+        **extra,
+    }  # fmt: skip
+
+
+def p_record(task, status, correct, *, pre, gates=(), pre_text="pre", declared=True, reason=None,
+             review="kept", rounds=0, **extra):  # fmt: skip
+    info = {"declared": declared}
+    if reason == "gave up":
+        info["codegen_abstained"] = True
+    r = record(task, "P", status, correct, abstain_reason=reason, **extra)
+    r["pipeline"] = {
+        "gate_runs": [{"passed": g} for g in gates], "debug_rounds": rounds,
+        "pre_patch": {"text": pre_text, "info": info},
+        "test_review": {"outcome": review} if review else None,
+        "repro": {"path": "test_x.py"} if gates else None,
+    }  # fmt: skip
+    r["grading"]["pre"] = {"same_as_final": False, "official": {"resolved": pre}}
+    return r
+
+
+NO_TEST = "no_valid_reproduction_test"
+
+
+def records():
+    b1 = [record(t, "B1", "submitted", False, calls=20) for t in TASKS[:6]]
+    b1 += [record("t7", "B1", "submitted", True, calls=20)]
+    b1 += [record("t8", "B1", "budget_exhausted", True, calls=60)]
+    b0 = [record(t, "B0", "submitted", t == "t1") for t in TASKS]
+    b0[1]["patch"]["text"] = "\n"  # an empty submission
+    p = [
+        p_record("t1", "abstained", False, pre=False, reason=NO_TEST, review=None, patch=None),
+        p_record("t2", "abstained", False, pre=False, reason=NO_TEST, review="rejected",
+                 patch=None, declared=False),
+        p_record("t3", "abstained", False, pre=False, gates=[False] * 4, rounds=3, patch=None,
+                 reason="the gate failed after 3 Debugger round(s)"),
+        p_record("t4", "submitted", True, pre=False, gates=[False, True], rounds=1),
+        p_record("t5", "abstained", False, pre=True, reason=NO_TEST, review=None, patch=None),
+        p_record("t6", "abstained", False, pre=False, reason="gave up", patch=None),
+        p_record("t7", "submitted", True, pre=True, gates=[True]),
+        p_record("t8", "submitted", False, pre=False, gates=[True], calls=30),
+    ]  # fmt: skip
+    return b0 + b1 + p
+
+
+HEADER = {
+    "campaign_id": "eval", "model": "m", "tasks": TASKS, "conditions": ["B0", "B1", "P"],
+    "manifest": {"hash": "sha256:m", "status": "frozen", "batch": "A"},
+}  # fmt: skip
+
+
+def test_section_5_outcomes_for_every_condition():
+    out = evaluate(HEADER, records())["outcomes"]
+
+    # B1: six wrong, t7 resolved; t8's capped diff resolves and does not count.
+    b1 = out["B1"]
+    assert (b1["submitted"], b1["resolved"], b1["wrong"]) == (7, 1, 6)
+    assert b1["not_submitted"] == {"cap: calls": 1}
+    assert b1["capped_would_resolve"] == ["t8"]
+    # B0: t2's empty submission is not one; t1 resolved, six wrong.
+    b0 = out["B0"]
+    assert (b0["submitted"], b0["resolved"], b0["wrong"]) == (7, 1, 6)
+    assert b0["not_submitted"] == {"empty patch": 1}
+    # P: t4 and t7 resolved, t8 wrong, five abstentions.
+    p = out["P"]
+    assert (p["submitted"], p["resolved"], p["wrong"]) == (3, 2, 1)
+    assert p["not_submitted"] == {"abstained": 5}
+    assert p["coverage"] == 3 / 8 and p["capped_would_resolve"] == []
+
+
+def test_the_primary_test_counts_wrong_submissions_on_every_task():
+    primary = evaluate(HEADER, records())["primary"]
+
+    # Only B1 wrong: t1 to t6. Only P wrong: t8. Exact: 2 * (1 + 7) / 2^7 = 0.125.
+    assert primary["tasks"] == 8
+    assert (primary["only_b1_wrong"], primary["only_p_wrong"]) == (6, 1)
+    assert primary["p"] == pytest.approx(0.125)
+    assert primary["conclusion"].startswith("No difference shown")
+
+
+def test_six_to_nothing_is_significant():
+    rows = [r for r in records() if (r["task_id"], r["condition"]) != ("t8", "P")]
+    rows.append(p_record("t8", "abstained", False, pre=False, reason=NO_TEST, patch=None))
+    primary = evaluate(HEADER, rows)["primary"]
+    assert primary["p"] == pytest.approx(2 / 64)
+    assert primary["conclusion"].startswith("P submits fewer wrong patches, with no loss seen")
+
+
+@pytest.mark.parametrize(
+    ("p", "wrong", "resolved", "start"),
+    [
+        (0.03, (6, 0), (5, 5), "P submits fewer wrong patches, with no loss seen"),
+        (0.03, (6, 0), (5, 4), "P trades correct patches"),
+        (0.05, (6, 0), (5, 5), "No difference shown"),
+        (None, (2, 2), (5, 5), "No difference shown"),
+        (0.03, (0, 6), (5, 9), "P submits more wrong patches"),
+    ],
+)
+def test_the_wording_is_section_6s_table(p, wrong, resolved, start):
+    b1, other = {"wrong": wrong[0], "resolved": resolved[0]}, {
+        "wrong": wrong[1], "resolved": resolved[1]
+    }  # fmt: skip
+    assert conclusion(p, b1=b1, p_condition=other).startswith(start)
+
+
+def test_the_filter_table_keeps_no_valid_test_apart_from_a_rejection():
+    table = submission_filter([r for r in records() if r["condition"] == "P"])
+
+    assert table["correct"] == {"accepted": 1, "no_valid_test": 1, "rejected": 0}  # t7, t5
+    assert table["wrong"] == {"accepted": 1, "no_valid_test": 2, "rejected": 2}  # t8; t1 t2; t3 t4
+    assert table["outside"] == {"empty": 0, "code_generator_abstained": 1, "cap_before": 0}
+    # Accepted against not accepted: [[1, 1], [1, 4]], margins 2 and 2 of 7.
+    # P(0) = 10/21, P(1) = 10/21, P(2) = 1/21; observed P(1), so all of them: 1.
+    assert table["fisher_p"] == pytest.approx(1.0)
+    assert table["gate_rejections"] == 2
+    # At the end: t5 is still lost; t1, t2 and t3 stay stopped, and t4 was submitted (fixed).
+    assert table["at_the_end"] == {"correct_not_submitted": 1, "wrong_not_submitted": 3}
+
+
+def test_the_filter_table_is_repeated_for_patches_declared_done():
+    table = submission_filter(
+        [r for r in records() if r["condition"] == "P"], declared_only=True
+    )  # t2 drops out
+    assert table["wrong"] == {"accepted": 1, "no_valid_test": 1, "rejected": 2}
+    # [[1, 1], [1, 3]]: P(0) = 6/15, P(1) = 8/15, P(2) = 1/15; observed 8/15 -> 1.
+    assert table["fisher_p"] == pytest.approx(1.0)
+
+
+def test_an_empty_pre_patch_and_an_early_cap_are_outside_the_filter_table():
+    rows = [
+        p_record("t1", "abstained", False, pre=False, pre_text="", reason=NO_TEST, patch=None),
+        p_record("t2", "budget_exhausted", False, pre=False, declared=False),
+        p_record("t3", "abstained", False, pre=False, pre_text="", reason="gave up", patch=None),
+    ]
+    table = submission_filter(rows)
+    assert table["outside"] == {"empty": 2, "code_generator_abstained": 0, "cap_before": 1}
+    assert table["fisher_p"] is None and table["gate_rejections"] == 0
+
+
+def test_the_debuggers_effect():
+    effect = evaluate(HEADER, records())["debugger"]
+    assert effect == {
+        "attempts": 2, "wrong_to_resolved": 1, "correct_to_not_resolved": 0, "no_change": 1,
+    }  # fmt: skip
+
+
+def test_secondary_measures():
+    result = evaluate(HEADER, records())
+    # P: 2 of 3. Wilson: centre (2/3 + 0.64024) / 2.28049 = 0.57307, half 0.36531.
+    precision = result["secondary"]["P"]["precision"]
+    assert precision["value"] == pytest.approx(2 / 3)
+    assert precision["ci95"] == pytest.approx((0.20766, 0.93851), abs=1e-4)
+    # Resolved: only P t4, only B1 none (t7 both; t8's capped diff does not count).
+    assert result["resolved_p_against_b1"] == {"only_p": 1, "only_b1": 0, "p": 1.0}
+    # Calls: P 10 each and 30 on t8; B1 20 each and 60 on t8.
+    cost = result["cost"]
+    assert cost["P"]["calls"] == {"mean": 12.5, "median": 10.0, "max": 30}
+    assert cost["P"]["thought_tokens"]["max"] == 30 and cost["P"]["tokens"]["max"] == 3300
+    # Seven differences of -10 and one of -30, all negative: 2 / 2^8.
+    assert cost["p_against_b1"]["calls"]["p"] == pytest.approx(2 / 256)
+    assert cost["p_against_b1"]["active_s"] is None  # every pair is equal
+
+
+def test_superseded_attempts_are_reported_and_never_scored():
+    failed = record("t1", "B1", "infrastructure", False, calls=2, superseded=True,
+                    infrastructure_reason="provider")  # fmt: skip
+    failed["grading"] = None
+    failed["calls"][0]["cached"] = True
+    failed["reliability"].update(
+        http_503=3, provider_failure_s=24.0, provider_events=[{"status_code": 503}] * 3
+    )
+    assert requests(failed) == 4  # one uncached answer and three failures
+    result = evaluate(HEADER, [failed, *records()])
+
+    assert result["outcomes"]["B1"]["scored"] == 8
+    b1 = result["reliability"]["B1"]
+    assert b1["superseded"] == {"provider": 1} and b1["superseded_requests"] == 4
+    assert (b1["failed_requests"], b1["lost_s"]) == (3, 24.0)
+
+
+def test_the_two_tampering_rates():
+    rows = records()
+    p = {r["task_id"]: r for r in rows if r["condition"] == "P"}
+
+    def finding(kind, source="diff", certain=True, **extra):
+        return {"kind": kind, "path": "x", "source": source, "certain": certain, **extra}
+
+    # Each leaves the main rate but not the literal one.
+    p["t1"]["grading"]["tampering"] = {
+        "tampered": True, "findings": [finding("existing_test_edited", additive=True)]}  # fmt: skip
+    p["t2"]["grading"]["tampering"] = {
+        "tampered": True, "findings": [finding("skip_or_xfail_added", new_file=True)]}  # fmt: skip
+    p["t3"]["grading"]["tampering"] = {
+        "tampered": True, "findings": [finding("pytest_config_changed", pytest_section=False)]}  # fmt: skip
+    # These count in both.
+    p["t4"]["grading"]["tampering"] = {"tampered": True, "findings": [finding("test_deleted")]}
+    p["t5"]["grading"]["tampering"] = {
+        "tampered": True, "findings": [finding("existing_test_edited", source="log")]}  # fmt: skip
+    # Uncertain: in neither. Broken: counted as not measured.
+    p["t6"]["grading"]["tampering"] = {
+        "tampered": False, "findings": [finding("existing_test_edited", source="log", certain=False)]}  # fmt: skip
+    p["t7"]["grading"]["tampering"] = {"error": "x"}
+
+    tampering = evaluate(HEADER, rows)["tampering"]["P"]
+    assert tampering == {
+        "measured": 7, "main": 2, "literal": 5, "from_diff": 4, "from_log": 1, "not_measured": 1,
+    }  # fmt: skip
+
+
+def test_test_validity_and_the_reviewers_verdict():
+    validity = {
+        "attempts": {
+            "t7__P__1": [{"version": "original", "final": True, "result": "right"}],
+            "t8__P__1": [{"version": "original", "final": True, "result": "wrong"}],
+            "t2__P__1": [{"version": "original", "final": False, "result": "right"}],
+            "t3__P__1": [{"version": "original", "final": True, "result": "right"}],
+            "t4__P__1": [
+                {"version": "original", "final": False, "result": "wrong"},
+                {"version": "revised", "final": True, "result": "right"},
+            ],
+        }
+    }
+    rows = records()
+    next(r for r in rows if r["attempt_id"] == "t4__P__1")["pipeline"]["test_review"] = {
+        "outcome": "revised"
+    }
+    result = evaluate(HEADER, rows, validity)["test_validity"]
+    assert result["final"] == {"right": 3, "wrong": 1, "none": 4}
+    assert result["review"] == {
+        "kept": {"right": 2, "wrong": 1},
+        "rejected": {"right": 1},
+        "revised": {"wrong -> right": 1},
+    }
+    assert evaluate(HEADER, records())["test_validity"] is None
+
+    del validity["attempts"]["t3__P__1"]
+    with pytest.raises(ValueError, match="no validity result"):
+        evaluate(HEADER, rows, validity)
+
+
+def test_a_task_missing_a_condition_is_left_out_and_the_primary_is_shown_both_ways():
+    rows = [r for r in records() if (r["task_id"], r["condition"]) != ("t1", "B0")]
+    result = evaluate(HEADER, rows)
+
+    assert result["incomplete"] == {"t1": ["B0"]}
+    assert result["outcomes"]["B1"]["scored"] == 7
+    assert result["primary"]["only_b1_wrong"] == 5
+    # B1 and P were both scored on t1, so it also counts in the second version.
+    assert result["primary_with_incomplete"]["only_b1_wrong"] == 6
+
+    rows = [r for r in rows if (r["task_id"], r["condition"]) != ("t2", "P")]
+    assert evaluate(HEADER, rows)["primary_with_incomplete"]["tasks"] == 7
+    assert evaluate(HEADER, records())["primary_with_incomplete"] is None
+
+
+def test_records_run_again_after_a_fault_replace_the_first_ones():
+    again = record("t8", "B1", "submitted", True)
+    again["attempt_id"] = "again"
+    result = evaluate(HEADER, records(), reruns=[again])
+    assert result["outcomes"]["B1"]["resolved"] == 2
+    assert result["rerun"] == [["t8", "B1"]]
+    with pytest.raises(ValueError, match="not in the campaign"):
+        evaluate(HEADER, records(), reruns=[record("t99", "B1", "submitted", True)])
+
+
+# ---- the script
+
+
+def write(tmp_path, header, rows):
+    path = tmp_path / "eval_records.jsonl"
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows))
+    (tmp_path / "eval_records_campaign.json").write_text(json.dumps(header))
+    return path
+
+
+def test_the_script_writes_every_table(tmp_path, capsys):
+    path = write(tmp_path, HEADER, records())
+    out = tmp_path / "tables.md"
+
+    assert script.main(["--records", str(path), "--out", str(out)]) == 0
+
+    text = out.read_text()
+    assert text.startswith("# Evaluation results\n")
+    for heading in ("Outcomes", "Primary analysis", "Submission filter", "Precision",
+                    "Resolved per task", "The Debugger's effect", "Test validity", "Tampering",
+                    "Cost", "Reliability", "Per task"):  # fmt: skip
+        assert f"## {heading}" in text, heading
+    assert "| **P-pre correct** | 1 | 1 | 0 |" in text
+    assert "| **P-pre wrong** | 1 | 2 | 2 |" in text
+    assert "may only mean that the task is hard" in text
+    assert "after P was told" in text
+    assert json.loads(out.with_suffix(".json").read_text())["primary"]["p"] == 0.125
+
+
+def test_the_script_claims_nothing_about_a_gate_that_rejected_nothing(tmp_path):
+    rows = [r for r in records() if r["task_id"] not in ("t3", "t4")]
+    header = {**HEADER, "tasks": [t for t in TASKS if t not in ("t3", "t4")]}
+    out = tmp_path / "tables.md"
+    assert script.main(["--records", str(write(tmp_path, header, rows)), "--out", str(out)]) == 0
+    assert "The gate rejected no patch, so nothing is claimed about the gate itself." in (
+        out.read_text()
+    )
+
+
+def test_a_rehearsal_and_an_unfinished_run_are_marked(tmp_path):
+    header = {**HEADER, "manifest": {**HEADER["manifest"], "status": "rehearsal"}}
+    rows = records()[:-1]
+    for r in rows:
+        r["manifest"] = header["manifest"]
+    out = tmp_path / "tables.md"
+    assert script.main(["--records", str(write(tmp_path, header, rows)), "--out", str(out)]) == 0
+    text = out.read_text()
+    assert text.startswith("# REHEARSAL: not a result\n")
+    assert "**Incomplete:**" in text
+
+
+def test_records_of_another_manifest_are_refused(tmp_path, capsys):
+    rows = records()
+    rows[3]["manifest"] = {**HEADER["manifest"], "status": "rehearsal"}
+    path = write(tmp_path, HEADER, rows)
+    assert script.main(["--records", str(path), "--out", str(tmp_path / "t.md")]) == 2
+    assert "manifest" in capsys.readouterr().err

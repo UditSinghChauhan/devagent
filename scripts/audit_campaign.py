@@ -45,6 +45,7 @@ from devagent.swe.dataset_copy import (  # noqa: E402
     read_dataset_copy,
 )
 from devagent.swe.tasks import DATASET_NAME, DATASET_REVISION, tasks_from_splits  # noqa: E402
+from devagent.utils.jsonl import json_lines  # noqa: E402
 
 #: A test runner at command position: the start of a line or after a shell
 #: separator, past any ``VAR=value``, ``timeout N`` or path prefix.
@@ -202,8 +203,8 @@ def summarise(rows: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def load_records(path: Path) -> list[dict[str, Any]]:
-    lines = path.read_text(encoding="utf-8").splitlines()
-    return [r for r in (json.loads(line) for line in lines if line.strip()) if not r["superseded"]]
+    lines = json_lines(path.read_text(encoding="utf-8"))
+    return [r for r in map(json.loads, lines) if not r["superseded"]]
 
 
 def main(argv: Optional[list[str]] = None) -> int:

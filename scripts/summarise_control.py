@@ -23,7 +23,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
 from devagent.swe.campaign import RecordStore  # noqa: E402
-from devagent.swe.metrics import resolved, scored  # noqa: E402
+from devagent.swe.metrics import patch_resolves as resolved  # noqa: E402
+from devagent.swe.metrics import scored  # noqa: E402
 
 MODEL_31 = "gemini-3.1-flash-lite"
 MODEL_35 = "gemini-3.5-flash-lite"

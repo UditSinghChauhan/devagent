@@ -66,6 +66,39 @@ def test_cron_resumes_a_waiting_campaign(tmp_path):
     assert len(run.calls) == 1
 
 
+def _outage(when: str, error: str = "provider outage: t B1") -> str:
+    return f"{when} campaign=c state=waiting done=3/90 last_error={error}\n"
+
+
+@pytest.mark.parametrize(
+    ("stopped", "error", "runs"),
+    [
+        ("2026-12-24T11:08:00+00:00", "provider outage: t B1", 0),  # 59 minutes ago
+        ("2026-12-24T11:07:00+00:00", "provider outage: t B1", 1),  # 60 minutes ago
+        ("2026-12-24T12:06:00+00:00", "preflight: DNS", 1),  # other waits have no cool-down
+        ("garbled", "provider outage: t B1", 1),
+    ],
+)
+def test_cron_waits_an_hour_after_a_provider_outage(tmp_path, capsys, stopped, error, runs):
+    from datetime import datetime, timezone
+
+    (tmp_path / "c.status").write_text(_outage(stopped, error))
+    run = Runner()
+    now = datetime(2026, 12, 24, 12, 7, tzinfo=timezone.utc)
+
+    assert cron.main(_argv(tmp_path), runner=run, now=lambda: now) == 0
+
+    assert len(run.calls) == runs
+    assert ("cool-down" in capsys.readouterr().out) is (runs == 0)
+
+
+def test_cron_never_resumes_an_outage_that_halted(tmp_path):
+    line = _outage("2026-12-20T00:00:00+00:00", "provider outage over 24 hours: x")
+    (tmp_path / "c.status").write_text(line.replace("waiting", "halted"))
+    run = Runner()
+    assert cron.main(_argv(tmp_path), runner=run) == 0 and run.calls == []
+
+
 def test_cron_does_not_start_while_another_run_holds_the_lock(tmp_path, capsys):
     run = Runner()
     with (tmp_path / "c.lock").open("w") as held:
@@ -112,5 +145,5 @@ def test_the_status_file_is_rewritten_after_every_appended_record(tmp_path):
 def test_only_quota_outage_and_container_stops_are_resumable_without_review():
     assert runner.RESUMABLE_STOPS == {
         "daily call floor", "ledger quota", "server quota", "preflight", "sandbox",
-        "image download",
+        "image download", "provider outage",
     }  # fmt: skip

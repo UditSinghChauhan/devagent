@@ -76,8 +76,8 @@ from devagent.swe.baseline import (  # noqa: E402
     ModelCall,
     ProviderEvent,
     call_record,
+    clock_corrections,
     infrastructure_reason,
-    limiter_waited,
 )
 from devagent.swe.patch import (  # noqa: E402
     PATCH_RULE_VERSION,
@@ -150,6 +150,10 @@ class B0State(BaseModel):
     #: Rate-limiter waits, excluded from ``elapsed_s`` and from mini-swe-agent's
     #: wall-time check (the shared active-time clock).
     limiter_wait_s: float = 0.0
+    #: Failed requests and the retry waits after them, excluded in the same way.
+    provider_failure_s: float = 0.0
+    #: The original durations of calls the cache answered, included in ``elapsed_s``.
+    cached_call_s: float = 0.0
     messages: list[dict[str, Any]] = Field(default_factory=list)
     calls: list[ModelCall] = Field(default_factory=list)
     provider_events: list[ProviderEvent] = Field(default_factory=list)
@@ -241,11 +245,11 @@ class GatewayModel:
         model_name: str,
         observation_template: str,
         format_error_template: str,
-        on_wait: Callable[[float], None] = lambda seconds: None,
+        on_correction: Callable[[float], None] = lambda seconds: None,
     ):
         self.gateway = gateway
         self.state = state
-        self.on_wait = on_wait
+        self.on_correction = on_correction
         self.config = _ModelConfig(
             model_name=model_name,
             observation_template=observation_template,
@@ -274,13 +278,16 @@ class GatewayModel:
             model_name=self.config.model_name,
             metadata={"condition": B0_CONDITION, "instance_id": self.state.instance_id},
         )
-        waited_before = limiter_waited(self.gateway, self.config.model_name)
+        before = clock_corrections(self.gateway, self.config.model_name)
         try:
             response = self.gateway.complete_request(request)
         finally:
-            waited = limiter_waited(self.gateway, self.config.model_name) - waited_before
+            after = clock_corrections(self.gateway, self.config.model_name)
+            waited, failed, cached = (now - then for now, then in zip(after, before))
             self.state.limiter_wait_s += waited
-            self.on_wait(waited)
+            self.state.provider_failure_s += failed
+            self.state.cached_call_s += cached
+            self.on_correction(waited + failed - cached)
         record = call_record(len(self.state.calls), response, request, waited)
         self.state.calls.append(record)
         finish_reason = _finish_reason(response)
@@ -520,15 +527,16 @@ def run_b0(
     )
     holder: dict[str, _CheckpointingAgent] = {}
 
-    def on_wait(seconds: float) -> None:
-        # A limiter wait is not active time: move mini-swe-agent's clock past it.
+    def on_correction(seconds: float) -> None:
+        # Neither a limiter wait nor a failed request is active time: move
+        # mini-swe-agent's clock past them, and back by a cached call's original time.
         if "agent" in holder:
             holder["agent"]._start_time += seconds
 
     model = GatewayModel(
         gateway,
         state,
-        on_wait=on_wait,
+        on_correction=on_correction,
         model_name=model_name,
         observation_template=config["model"]["observation_template"],
         format_error_template=config["model"]["format_error_template"],
