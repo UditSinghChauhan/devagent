@@ -43,7 +43,9 @@ __all__ = [
     "FileChange",
     "build_agent_tests",
     "capture_agent_tests",
+    "checkpoint_agent_tests",
     "describe_agent_tests",
+    "error_text",
     "is_pytest_config",
     "split_patch",
 ]
@@ -171,6 +173,21 @@ def build_agent_tests(
         "config_patch": config_patch,
         "base_files": sorted(base_files) if base_files is not None else None,
     }
+
+
+def error_text(error: BaseException) -> str:
+    return f"{type(error).__name__}: {error}"[:500]
+
+
+def checkpoint_agent_tests(snapshot: Optional[str], reason: str) -> dict[str, Any]:
+    """The artifact from an attempt's last checkpoint; ``reason`` says why it was needed.
+
+    Raises:
+        ValueError: the attempt has no snapshot.
+    """
+    if snapshot is None:
+        raise ValueError(f"the attempt has no snapshot ({reason})")
+    return build_agent_tests(snapshot, source="checkpoint", error=reason)
 
 
 def capture_agent_tests(

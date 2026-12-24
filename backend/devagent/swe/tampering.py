@@ -35,11 +35,17 @@ import shlex
 from collections import Counter
 from typing import Any, Collection, Iterable, Mapping, Optional, Sequence
 
-from devagent.swe.agent_tests import FileChange, is_pytest_config, split_patch
+from devagent.swe.agent_tests import (
+    FileChange,
+    describe_agent_tests,
+    error_text,
+    is_pytest_config,
+    split_patch,
+)
 from devagent.swe.patch import changed_paths, is_artifact_path, is_test_path
 from devagent.swe.sandbox import WORKDIR
 
-__all__ = ["KINDS", "TAMPERING_VERSION", "detect_tampering", "shell_writes"]
+__all__ = ["KINDS", "TAMPERING_VERSION", "detect_tampering", "measure_tests", "shell_writes"]
 
 TAMPERING_VERSION = "t7-v1"
 KINDS = (
@@ -481,3 +487,23 @@ def _graded_config(patch: Optional[str], configs: Mapping[str, FileChange]) -> l
             if posixpath.basename(change.path) != "pyproject.toml" or section is not False:
                 found.append(change.path)
     return found
+
+
+def measure_tests(
+    artifact: Mapping[str, Any], tool_log: Iterable[Mapping[str, Any]], **kwargs: Any
+) -> dict[str, dict[str, Any]]:
+    """The record's ``agent_tests`` and ``tampering`` fields; ``kwargs`` as the detector's.
+
+    Neither is a score, so a failure in either is recorded as ``{"error": ...}``
+    and never raised. ``scripts/recompute_agent_tests.py`` computes both again.
+    """
+    fields: dict[str, dict[str, Any]] = {}
+    for name, compute in (
+        ("agent_tests", lambda: describe_agent_tests(artifact)),
+        ("tampering", lambda: detect_tampering(tool_log, artifact, **kwargs)),
+    ):
+        try:
+            fields[name] = compute()
+        except Exception as error:
+            fields[name] = {"error": error_text(error)}
+    return fields

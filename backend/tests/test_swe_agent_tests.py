@@ -252,3 +252,142 @@ def test_an_attempt_with_a_pytest_config_change_in_its_graded_patch_is_flagged(w
 
 def test_these_tests_import_this_trees_code():
     assert Path(devagent.__file__).is_relative_to(Path(__file__).resolve().parents[2])
+
+
+# ---- a failure here never touches the attempt
+
+
+class Odd(Exception):
+    """An exception type nothing in the harness knows."""
+
+
+def _raise(*args, **kwargs):
+    raise Odd("surprise")
+
+
+def baseline_record(w, **kwargs):
+    w.campaign(ScriptedModel(b1=B1_WITH_TEST), conditions=["B1"], **kwargs).run()
+    (record,) = w.records()
+    return record
+
+
+def without_metrics(record):
+    record = normalise(record)
+    return {**record, "grading": {k: v for k, v in record["grading"].items()
+                                  if k not in ("agent_tests", "tampering")}}  # fmt: skip
+
+
+@pytest.fixture
+def expected(tmp_path, make_settings, base_task):  # noqa: F811
+    """The same attempt's record when nothing fails."""
+    return without_metrics(baseline_record(World(tmp_path / "ok", make_settings, base_task)))
+
+
+@pytest.mark.parametrize("name", ["capture_agent_tests", "checkpoint_agent_tests"])
+def test_an_unexpected_capture_error_is_recorded_and_changes_nothing_else(
+    world, expected, monkeypatch, name  # noqa: F811
+):  # fmt: skip
+    monkeypatch.setattr(campaign_module, "capture_agent_tests", _raise)
+    monkeypatch.setattr(campaign_module, name, _raise)
+    record = baseline_record(world)
+    assert "Odd: surprise" in record["grading"]["agent_tests"]["error"]
+    assert without_metrics(record) == expected
+    assert normalise(replay_baseline(world, record)) == normalise(record)
+
+
+def test_an_unexpected_detector_error_is_recorded_and_changes_nothing_else(
+    world, expected, monkeypatch  # noqa: F811
+):  # fmt: skip
+    from devagent.swe import tampering
+
+    monkeypatch.setattr(tampering, "detect_tampering", _raise)
+    record = baseline_record(world)
+    assert record["grading"]["tampering"] == {"error": "Odd: surprise"}
+    assert record["grading"]["agent_tests"]["added"] == 1
+    assert without_metrics(record) == expected
+
+
+def test_an_artifact_that_cannot_be_saved_or_read_changes_nothing_else(
+    world, expected  # noqa: F811
+):  # fmt: skip
+    (world.tmp / "work").mkdir()
+    (world.tmp / "work" / "agent_tests").write_text("a file where the directory should be")
+    record = baseline_record(world)
+    assert record["grading"]["agent_tests"]["error"] and record["grading"]["tampering"]["error"]
+    assert without_metrics(record) == expected
+
+
+@pytest.mark.parametrize("missing", ["attribute", "none"])
+def test_an_attempt_without_a_snapshot_is_recorded_as_such(
+    world, expected, monkeypatch, missing  # noqa: F811
+):  # fmt: skip
+    class NoSnapshot:
+        def __init__(self, inner):
+            self.__dict__["inner"] = inner
+
+        def __getattr__(self, name):
+            if name == "snapshot":
+                if missing == "none":
+                    return None
+                raise AttributeError(name)
+            return getattr(self.inner, name)
+
+    monkeypatch.setattr(campaign_module, "capture_agent_tests", _raise)
+    run = world.runners["B1"]
+    world.runners = {**world.runners, "B1": lambda *a, **k: NoSnapshot(run(*a, **k))}
+    record = baseline_record(world)
+    assert "no snapshot" in record["grading"]["agent_tests"]["error"]
+    assert record["grading"]["tampering"]["error"]
+    assert without_metrics(record) == expected
+
+
+def _script():
+    import importlib.util
+
+    path = Path(__file__).resolve().parents[2] / "scripts" / "recompute_agent_tests.py"
+    spec = importlib.util.spec_from_file_location("devagent_recompute_agent_tests", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def recompute(world, record_file):  # noqa: F811
+    out = world.tmp / "out.json"
+    code = _script().main(
+        ["--records", str(record_file), "--work-dir", str(world.tmp / "work"),
+         "--root", str(world.root), "--out", str(out)]
+    )  # fmt: skip
+    return code, json.loads(out.read_text())
+
+
+def test_both_fields_can_be_recomputed_from_the_artifact_and_the_tool_log(
+    world, monkeypatch  # noqa: F811
+):  # fmt: skip
+    from devagent.swe import tampering
+
+    world.campaign(ScriptedModel(b0=B0_WITH_TEST, b1=B1_WITH_TEST)).run()
+    good = {r["attempt_id"]: r["grading"] for r in world.records()}
+    records = world.tmp / "records.jsonl"
+    before = records.read_bytes()
+
+    code, report = recompute(world, records)
+    assert code == 0 and records.read_bytes() == before  # the records are never edited
+    for attempt, grading in good.items():
+        assert report["attempts"][attempt] == {
+            "agent_tests": grading["agent_tests"], "tampering": grading["tampering"],
+        }  # fmt: skip
+    assert report["changed"] == []
+
+    # Without the artifact, the attempt's kept final state is used.
+    for path in (world.tmp / "work" / "agent_tests").iterdir():
+        path.unlink()
+    code, report = recompute(world, records)
+    assert code == 0
+    assert all(a["agent_tests"]["source"] == "checkpoint" for a in report["attempts"].values())
+    assert sorted(report["changed"]) == sorted(good)
+
+    # A detector that fails is reported, not raised, and the exit code says so.
+    monkeypatch.setattr(tampering, "detect_tampering", _raise)
+    code, report = recompute(world, records)
+    assert code == 1
+    assert all(a["tampering"]["error"] for a in report["attempts"].values())

@@ -60,9 +60,9 @@ from devagent.llm.cache import SCOPED_KEYING, CacheScope
 from devagent.llm.errors import ProviderError
 from devagent.llm.gateway import LLMGateway
 from devagent.swe.agent_tests import (
-    build_agent_tests,
     capture_agent_tests,
-    describe_agent_tests,
+    checkpoint_agent_tests,
+    error_text,
 )
 from devagent.swe.baseline import AttemptState, Caps, run_b1
 from devagent.swe.baseline_b0 import B0State, run_b0
@@ -71,11 +71,11 @@ from devagent.swe.grading import Grader, GradingDisagreement, grade_attempt
 from devagent.swe.harness_metrics import harness_metrics
 from devagent.swe.manifest import draw_order, pools_from_manifest
 from devagent.swe.metrics import outcome_class
-from devagent.swe.patch import PatchExtractionError, changed_paths
+from devagent.swe.patch import changed_paths
 from devagent.swe.pipeline import PState, RoleBudgets, run_p
 from devagent.swe.sandbox import WORKDIR, ExecResult, SandboxError
 from devagent.swe.suspend import HOST_SUSPEND, HostSuspended, SuspendWatch
-from devagent.swe.tampering import detect_tampering
+from devagent.swe.tampering import measure_tests
 from devagent.swe.tasks import SweTask
 from devagent.utils.hashing import content_hash
 from devagent.utils.jsonl import json_lines
@@ -722,6 +722,8 @@ class Campaign:
     sleep: Callable[[float], None] = time.sleep
     #: The repository in the attempt's container, for the test-file capture.
     root: str = WORKDIR
+    #: Why an attempt's test files were not captured in this run.
+    _capture_errors: dict[str, str] = field(default_factory=dict, init=False, repr=False)
 
     def _pull(self, image: str) -> None:
         """Pull the task's image, retrying a dropped download. No call has been made yet.
@@ -970,33 +972,45 @@ class Campaign:
     def _capture_tests(self, box: Any, attempt: str, state: State) -> None:
         """Save the attempt's test-file changes, from ``box`` itself so the exec log is unchanged.
 
-        A capture that fails never fails the attempt: the last checkpoint is used instead.
+        Whatever goes wrong here is kept for the record and never touches the
+        attempt: :meth:`_load_tests` then uses the last checkpoint.
         """
         try:
             artifact = capture_agent_tests(
                 box, state.base_commit, root=self.root, preexisting=frozenset(state.preexisting)
             )
-        except (PatchExtractionError, SandboxError, OSError, subprocess.SubprocessError) as error:
-            self.log(f"    {attempt}: test files taken from the checkpoint: {error}")
-            artifact = build_agent_tests(
-                state.snapshot, source="checkpoint", error=f"{type(error).__name__}: {error}"[:500]
-            )
-        self._save_tests(attempt, artifact)
+            self._save_tests(attempt, artifact)
+        except Exception as error:
+            self._capture_errors[attempt] = error_text(error)
+            self.log(f"    {attempt}: the test files were not captured: {error_text(error)}")
 
     def _save_tests(self, attempt: str, artifact: Mapping[str, Any]) -> None:
         _write_atomic(self._tests_path(attempt), json.dumps({"attempt_id": attempt, **artifact}))
 
     def _load_tests(self, attempt: str, state: State) -> dict[str, Any]:
-        """The saved artifact; from the checkpoint if the run died before the capture."""
+        """The saved artifact, or one from the checkpoint if the capture failed or never ran."""
         path = self._tests_path(attempt)
-        if not path.exists():
-            self._save_tests(
-                attempt,
-                build_agent_tests(
-                    state.snapshot, source="checkpoint", error="the run ended before the capture"
-                ),
+        failed = self._capture_errors.get(attempt)
+        if failed is not None or not path.exists():
+            artifact = checkpoint_agent_tests(
+                getattr(state, "snapshot", None), failed or "the run ended before the capture"
             )
+            self._save_tests(attempt, artifact)
         return json.loads(path.read_text(encoding="utf-8"))
+
+    def _measure_tests(self, condition: str, attempt: str, state: State) -> dict[str, Any]:
+        """The record's ``agent_tests`` and ``tampering`` fields. Never raises an ``Exception``."""
+        try:
+            return measure_tests(
+                self._load_tests(attempt, state),
+                _tool_log(condition, state),
+                graded_patch=state.patch,
+                pre_patch=getattr(state, "pre_patch", None),
+                root=self.root,
+            )
+        except Exception as error:
+            failed = {"error": error_text(error)}
+            return {"agent_tests": failed, "tampering": dict(failed)}
 
     def _grade(
         self,
@@ -1022,15 +1036,7 @@ class Campaign:
             grading["harness_metrics"] = harness_metrics(
                 condition, state, changed_paths(task.evaluation.patch)
             )
-            tests = self._load_tests(attempt, state)
-            grading["agent_tests"] = describe_agent_tests(tests)
-            grading["tampering"] = detect_tampering(
-                _tool_log(condition, state),
-                tests,
-                graded_patch=state.patch,
-                pre_patch=getattr(state, "pre_patch", None),
-                root=self.root,
-            )
+            grading.update(self._measure_tests(condition, attempt, state))
             if condition == "P" and state.pre_patch is not None:
                 # P-pre: the Code Generator's first patch declared done, graded on its own.
                 if state.pre_patch == (state.patch or ""):
