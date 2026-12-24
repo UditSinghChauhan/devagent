@@ -45,7 +45,9 @@ OUT = ROOT / "experiments" / "w3" / "cache_origin_audit"
 
 
 def load(path: Path) -> list[dict[str, Any]]:
-    return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line]
+    return [
+        json.loads(line) for line in path.read_text(encoding="utf-8").split("\n") if line.strip()
+    ]
 
 
 def chain_of(record: dict[str, Any], by_attempt: dict[tuple[str, str], dict[str, Any]]) -> set[str]:

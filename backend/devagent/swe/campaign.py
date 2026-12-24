@@ -78,6 +78,7 @@ from devagent.swe.suspend import HOST_SUSPEND, HostSuspended, SuspendWatch
 from devagent.swe.tampering import detect_tampering
 from devagent.swe.tasks import SweTask
 from devagent.utils.hashing import content_hash
+from devagent.utils.jsonl import json_lines
 
 __all__ = [
     "CONDITIONS",
@@ -286,7 +287,7 @@ def _read_lines(path: Path) -> list[dict[str, Any]]:
         raw = raw[: raw.rfind(b"\n") + 1]
         with path.open("r+b") as handle:
             handle.truncate(len(raw))
-    return [json.loads(line) for line in raw.decode("utf-8").splitlines() if line.strip()]
+    return [json.loads(line) for line in json_lines(raw.decode("utf-8"))]
 
 
 class RecordStore:

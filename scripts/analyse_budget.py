@@ -52,6 +52,7 @@ from devagent.swe.harness_metrics import (  # noqa: E402
 )
 from devagent.swe.patch import changed_paths  # noqa: E402
 from devagent.swe.tools import VIEW_MAX_LINES  # noqa: E402
+from devagent.utils.jsonl import json_lines  # noqa: E402
 
 #: Re-exported: the analysis's categories are the shared module's.
 __all__ = ["classify_command", "command_files", "command_window", "shell_skeleton"]
@@ -281,7 +282,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     pairs = []
     for name, path in CAMPAIGNS.items():
-        for line in path.read_text(encoding="utf-8").splitlines():
+        for line in json_lines(path.read_text(encoding="utf-8")):
             record = json.loads(line)
             if record.get("superseded") or not record.get("outcome"):
                 continue
