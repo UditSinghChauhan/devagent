@@ -17,6 +17,7 @@ import test_swe_pipeline as p
 from test_swe_baseline_b0 import whole_task  # noqa: F401 - fixture
 from test_swe_pipeline import repo  # noqa: F401 - fixture
 
+from devagent.llm.cache import ResponseCache
 from devagent.llm.errors import ProviderOverloadedError, ProviderTimeoutError
 from devagent.swe.baseline import Caps
 from devagent.swe.campaign import normalise
@@ -49,7 +50,7 @@ class Wall:
 
         def respond(request):
             self.offset += seconds
-            return step(request)
+            return step(request).model_copy(update={"latency_ms": seconds * 1000})
 
         return respond
 
@@ -61,11 +62,13 @@ def wall(monkeypatch):
     return clock
 
 
-def run(condition, script, wall, make_settings, whole_task, repo, *, cap):
+def run(condition, script, wall, make_settings, whole_task, repo, *, cap, cache=None):
     """One attempt of ``condition``; backoffs move the wall clock by ``BACKOFF_S``."""
     module = {"B0": b0, "B1": b1, "P": p}[condition]
     gateway = module.gateway_for(make_settings, script)
     gateway = gateway[0] if condition == "P" else gateway
+    if cache is not None:
+        gateway.cache = cache
     root, commit = repo[:2]
 
     def sleep(seconds):
@@ -132,6 +135,39 @@ def test_the_failure_that_ends_an_attempt_is_not_active_time_either(
     expected = tries * FAILED_S + (tries - 1) * BACKOFF_S
     assert state.provider_failure_s == pytest.approx(expected, abs=2)
     assert state.elapsed_s < 100
+
+
+@ALL
+def test_a_call_answered_from_the_cache_counts_with_its_original_duration(
+    condition, wall, make_settings, whole_task, repo
+):
+    """A re-run gets the superseded attempt's answers at once; its time cap must not loosen."""
+    first, *rest = STEPS[condition]
+    cache = ResponseCache()
+    args = (wall, make_settings, whole_task, repo)
+    # The original dies on its second request, after one 150 s call.
+    script = [
+        wall.slow(first, 150.0),
+        *[wall.fails(ProviderOverloadedError("high demand", status_code=503))] * 10,
+    ]
+    original = run(condition, script, *args, cap=1000, cache=cache)
+    assert original.status == "infrastructure" and original.elapsed_s >= 150
+    assert original.cached_call_s == 0
+
+    # B0's first step edits the file, so the re-run needs the base commit's tree.
+    b1.git(repo[0], "checkout", "-q", ".")
+    rerun = run(condition, [wall.slow(rest[0], 60.0), *rest[1:]], *args, cap=200, cache=cache)
+
+    assert [c.cached for c in rerun.calls] == [True, False]
+    assert (rerun.status, rerun.cap_hit) == ("budget_exhausted", "wall_time")
+    assert rerun.cached_call_s == pytest.approx(150, abs=0.01)
+    assert 210 <= rerun.elapsed_s < 260
+
+
+def test_the_time_added_for_cached_calls_is_recorded_and_ignored_by_a_replay():
+    old = {"reliability": {"slow_turns": 0}}
+    new = {"reliability": {"slow_turns": 0, "cached_call_s": 150.0}}
+    assert normalise(old) == normalise(new)
 
 
 def test_a_limiter_wait_between_retries_is_counted_once(wall, make_settings, whole_task, repo):

@@ -87,7 +87,7 @@ from devagent.swe.baseline import (
     ProviderEvent,
     active_clock,
     call_record,
-    inactive_seconds,
+    clock_corrections,
     infrastructure_reason,
     limiter_waited,
 )
@@ -385,7 +385,7 @@ def _node(ctx: _Ctx, step, checkpoint, holder):
         state = PState.model_validate(graph_state["p"])
         holder["state"] = state
         started = ctx.clock()
-        before = inactive_seconds(ctx.gateway, ctx.model_name)
+        before = clock_corrections(ctx.gateway, ctx.model_name)
         ctx.dirty = False
         try:
             step(ctx, state)
@@ -398,9 +398,10 @@ def _node(ctx: _Ctx, step, checkpoint, holder):
             state.status = "infrastructure"
             state.infrastructure_reason = "harness"
             state.error = f"{state.stage}: {error}"[:500]
-        after = inactive_seconds(ctx.gateway, ctx.model_name)
-        waited, failed = (now - then for now, then in zip(after, before))
-        state.elapsed_s += max(0.0, ctx.clock() - started - waited - failed)
+        after = clock_corrections(ctx.gateway, ctx.model_name)
+        waited, failed, cached = (now - then for now, then in zip(after, before))
+        state.elapsed_s += max(0.0, ctx.clock() - started - waited - failed) + cached
+        state.cached_call_s += cached
         state.limiter_wait_s += waited
         state.provider_failure_s += failed
         checkpoint(state)

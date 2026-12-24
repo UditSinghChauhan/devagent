@@ -76,8 +76,8 @@ __all__ = [
     "THINKING_LEVEL",
     "active_clock",
     "call_record",
+    "clock_corrections",
     "infrastructure_reason",
-    "inactive_seconds",
     "limiter_waited",
     "run_b1",
 ]
@@ -153,13 +153,19 @@ def limiter_waited(gateway: LLMGateway, model_name: str) -> float:
     return limiter.waited(model_name) if limiter is not None else 0.0
 
 
-def inactive_seconds(gateway: LLMGateway, model_name: str) -> tuple[float, float]:
-    """What the active-time clock leaves out, so far: (limiter waits, failed requests).
+def clock_corrections(gateway: LLMGateway, model_name: str) -> tuple[float, float, float]:
+    """What corrects the active-time clock, so far: (limiter waits, failed requests, cached calls).
 
-    Failed requests include the backoff after them. The conditions take the
-    difference around their own calls, all in the same way.
+    The first two are left out of active time; failed requests include the
+    backoff after them. The third is added: the original durations of calls the
+    cache answered. The conditions take the difference around their own calls,
+    all in the same way.
     """
-    return limiter_waited(gateway, model_name), getattr(gateway, "failed_s", 0.0)
+    return (
+        limiter_waited(gateway, model_name),
+        getattr(gateway, "failed_s", 0.0),
+        getattr(gateway, "cached_call_s", 0.0),
+    )
 
 
 Status = Literal[
@@ -250,6 +256,8 @@ class AttemptState(BaseModel):
     limiter_wait_s: float = 0.0
     #: Failed requests and the retry waits after them, also excluded from ``elapsed_s``.
     provider_failure_s: float = 0.0
+    #: The original durations of calls the cache answered, included in ``elapsed_s``.
+    cached_call_s: float = 0.0
     history: list[ConversationTurn] = Field(default_factory=list)
     calls: list[ModelCall] = Field(default_factory=list)
     tools: list[ToolCallRecord] = Field(default_factory=list)
@@ -461,11 +469,12 @@ def _loop(
     preexisting = toolbox.preexisting
 
     def active() -> None:
-        """Add a turn to the active clock: wall time minus limiter waits and failed requests."""
-        waited, failed = (
-            now - then for now, then in zip(inactive_seconds(gateway, model_name), before)
+        """Add a turn to the active clock, corrected as :func:`clock_corrections` says."""
+        waited, failed, cached = (
+            now - then for now, then in zip(clock_corrections(gateway, model_name), before)
         )
-        state.elapsed_s += max(0.0, clock() - started - waited - failed)
+        state.elapsed_s += max(0.0, clock() - started - waited - failed) + cached
+        state.cached_call_s += cached
         state.limiter_wait_s += waited
         state.provider_failure_s += failed
 
@@ -476,7 +485,7 @@ def _loop(
             return _finish_with_diff(state, toolbox, "budget_exhausted", checkpoint)
 
         started = clock()
-        before = inactive_seconds(gateway, model_name)
+        before = clock_corrections(gateway, model_name)
         request = gateway.build_request(
             prompt.user,
             system=prompt.system,

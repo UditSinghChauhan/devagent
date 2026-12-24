@@ -112,6 +112,9 @@ class LLMGateway:
         #: Wall-clock seconds spent so far on failed provider attempts and on the
         #: backoff after them. Limiter waits and successful attempts are not in it.
         self.failed_s = 0.0
+        #: Seconds the calls answered from the cache took when they were first made.
+        #: A re-run gets those answers at once; its active time adds this.
+        self.cached_call_s = 0.0
 
         self.cache = cache if cache is not None else self._build_cache()
         builds_real_primary = primary is None
@@ -395,6 +398,9 @@ class LLMGateway:
         started: float,
     ) -> LLMResponse:
         latency_ms = (time.perf_counter() - started) * 1000.0
+        original_ms = response.metadata.get("provider_latency_ms")
+        if isinstance(original_ms, (int, float)):
+            self.cached_call_s += max(0.0, original_ms / 1000.0)
         hit = response.model_copy(
             update={
                 "request_id": request.request_id,

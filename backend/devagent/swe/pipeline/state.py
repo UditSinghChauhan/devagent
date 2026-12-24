@@ -208,6 +208,8 @@ class PState(BaseModel):
     limiter_wait_s: float = 0.0
     #: Failed requests and the retry waits after them, also excluded from ``elapsed_s``.
     provider_failure_s: float = 0.0
+    #: The original durations of calls the cache answered, included in ``elapsed_s``.
+    cached_call_s: float = 0.0
     elapsed_s: float = 0.0
 
     stage: Stage = "explainer"
