@@ -18,7 +18,10 @@ configuration is written next to the records (``<records stem>_campaign.json``)
 and a resume with a different configuration is refused.
 
 ``--mode eval`` needs a frozen manifest (``--manifest``) whose hash matches its
-tasks and a clean git tree. It is built and tested in W2 and not run.
+tasks, and HEAD with no change but the campaign's own outputs, checked before the
+start and throughout the run. ``--check-only`` prints what it would select (counts and
+hashes, no task names) and stops. A manifest with status ``rehearsal`` takes the same
+path with development tasks only, and its campaign's name must say ``rehearsal``.
 
 Tasks are loaded, and the official grader reads them, from the verified local
 copy of the pinned dataset revision (``scripts/snapshot_dataset.py`` writes it;
@@ -64,6 +67,7 @@ from devagent.swe.campaign import (  # noqa: E402
     dev_task_ids,
     eval_task_ids,
     git_revision,
+    ids_digest,
     normalise,
     replay_record,
     select_dev_tasks,
@@ -138,6 +142,8 @@ SELECTION_MODELS = {
 #: write a record from a changed one (owner, 18 Dec 2026).
 CLEAN_TREE_SELECTIONS = frozenset({P_SELECT_SELECTION, CONTROL_SELECTION, P_V3_CHECK_SELECTION})
 W2_DEV_HEADER = ROOT / "experiments" / "w2" / "dev_records_campaign.json"
+#: The manifest status of a rehearsal of ``--mode eval`` on development tasks.
+REHEARSAL = "rehearsal"
 #: The keys a resumed campaign must not change.
 FIXED = (
     "mode",
@@ -152,6 +158,7 @@ FIXED = (
     "prompts",
     "patch_rule",
     "dataset",
+    "manifest",
 )
 
 
@@ -338,24 +345,49 @@ def no_tree_problem() -> Optional[str]:
 
 
 def refuse_dirty(args: argparse.Namespace, problem: str) -> int:
-    print(
-        f"error: --select {args.select} runs only from a clean, committed tree: {problem}",
-        file=sys.stderr,
-    )
+    what = "--mode eval" if args.mode == "eval" else f"--select {args.select}"
+    print(f"error: {what} runs only from a clean, committed tree: {problem}", file=sys.stderr)
     return 2
+
+
+def needs_clean_tree(args: argparse.Namespace) -> bool:
+    return args.mode == "eval" or args.select in CLEAN_TREE_SELECTIONS
 
 
 def own_outputs(records: Path) -> list[str]:
     """The repository paths a campaign writing ``records`` creates itself."""
-    rel = records.resolve().relative_to(ROOT).as_posix()
+    try:
+        rel = records.resolve().relative_to(ROOT.resolve()).as_posix()
+    except ValueError:
+        raise ModeError(f"the records must be inside the repository, not at {records}") from None
     stem = rel[: -len(".jsonl")] if rel.endswith(".jsonl") else rel
     return [rel, f"{stem}_campaign.json", f"{stem}_official_reports/", f"{stem}_replay.json"]
+
+
+def check_rehearsal(manifest: dict[str, Any], name: str) -> None:
+    """A rehearsal is named as one and uses development tasks only; an evaluation is neither."""
+    rehearsal = manifest.get("status") == REHEARSAL
+    if rehearsal != (REHEARSAL in name):
+        raise ModeError(
+            f"a {REHEARSAL} manifest needs a campaign name with {REHEARSAL!r} in it"
+            if rehearsal
+            else f"the campaign name says {REHEARSAL!r}, but the manifest is not a {REHEARSAL}"
+        )
+    if rehearsal:
+        w1 = json.loads(POOLS.read_text(encoding="utf-8"))
+        r5 = json.loads(R5_DEVELOPMENT.read_text(encoding="utf-8"))
+        pools = {
+            "evaluation": w1["evaluation"],
+            "development": w1["development"] + r5["development"],
+        }
+        listed = [e["instance_id"] for p in ("evaluation", "development") for e in manifest[p]]
+        dev_task_ids(pools, listed)
 
 
 def run(args: argparse.Namespace, settings, ids: list[str], held: list[str]) -> int:
     git = git_revision(ROOT)
     tree_check: Callable[[], Optional[str]] = no_tree_problem
-    if args.select in CLEAN_TREE_SELECTIONS:
+    if needs_clean_tree(args):
         # Clean means HEAD with no change but this campaign's own outputs (which
         # a resumed campaign already has); the record's ``dirty`` says the same.
         own = own_outputs(Path(args.records))
@@ -365,13 +397,27 @@ def run(args: argparse.Namespace, settings, ids: list[str], held: list[str]) -> 
         git = {"commit": git["commit"], "dirty": False}
         tree_check = functools.partial(tree_problem, ROOT, git["commit"], own)
     copy = dataset_copy(args, settings)
+    manifest_record: Optional[dict[str, Any]] = None
     if args.mode == "dev":
         tasks = load_tasks(ids, copy)
     else:
         manifest = json.loads(Path(args.manifest).read_text(encoding="utf-8"))
+        check_rehearsal(manifest, args.name)
         every = [e["instance_id"] for p in ("evaluation", "development") for e in manifest[p]]
         tasks = load_tasks(every, copy)
         ids = eval_task_ids(manifest, tasks, git, batch=args.batch, dataset_revision=copy.revision)
+        manifest_record = {
+            "hash": manifest["manifest_hash"],
+            "status": manifest["status"],
+            "batch": args.batch,
+        }
+        if args.check_only:
+            print(
+                f"--mode eval selects {len(ids)} task{'s' if len(ids) != 1 else ''}: "
+                f"{ids_digest(ids)}\nmanifest ({manifest['status']}, batch {args.batch}): "
+                f"{manifest['manifest_hash']}, matches its tasks"
+            )
+            return 0
 
     official_python = Path(args.official_python)
     if not official_python.exists():
@@ -440,6 +486,7 @@ def run(args: argparse.Namespace, settings, ids: list[str], held: list[str]) -> 
         },
         "git_revision_at_start": git,
         "min_calls_remaining": args.min_calls,
+        **({"manifest": manifest_record} if manifest_record else {}),
     }
     check_header(records.with_name(f"{records.stem}_campaign.json"), header)
 
@@ -474,6 +521,7 @@ def run(args: argparse.Namespace, settings, ids: list[str], held: list[str]) -> 
         log=functools.partial(print, flush=True),
         preflight=first_problem,
         tree_check=tree_check,
+        manifest=manifest_record,
     )
     try:
         result = campaign.run()
@@ -550,6 +598,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("--validation-file", default=str(VALIDATION))
     parser.add_argument("--manifest", help="--mode eval: the frozen manifest")
     parser.add_argument("--batch", help="--mode eval: one batch of the evaluation list")
+    parser.add_argument(
+        "--check-only", action="store_true", help="--mode eval: check the selection and stop"
+    )
     parser.add_argument("--min-calls", type=int, default=60)
     parser.add_argument("--no-prune", action="store_true")
     parser.add_argument("--work-dir", default=str(ROOT / ".cache" / "devagent" / "campaigns"))
@@ -578,17 +629,20 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     elif args.model.startswith("gemini-3.5"):
         print("error: no requests to gemini-3.5 before W4", file=sys.stderr)
         return 2
-    if args.select in CLEAN_TREE_SELECTIONS and not args.replay:
-        # Refused before anything is read; run() checks again and keeps checking.
-        problem = tree_problem(ROOT, git_revision(ROOT)["commit"], own_outputs(Path(args.records)))
-        if problem:
-            return refuse_dirty(args, problem)
     if not args.replay:
         if args.mode == "dev" and not (args.tasks or args.select):
             parser.error("--mode dev needs --tasks or --select")
         if args.mode == "eval" and not args.manifest:
             parser.error("--mode eval needs --manifest")
+        if args.check_only and args.mode != "eval":
+            parser.error("--check-only is for --mode eval")
     try:
+        if needs_clean_tree(args) and not args.replay:
+            # Refused before anything is read; run() checks again and keeps checking.
+            own = own_outputs(Path(args.records))
+            problem = tree_problem(ROOT, git_revision(ROOT)["commit"], own)
+            if problem:
+                return refuse_dirty(args, problem)
         # Task IDs are checked against the pools before anything else is read.
         ids, held = select(args) if args.mode == "dev" and not args.replay else ([], [])
         settings = get_settings()

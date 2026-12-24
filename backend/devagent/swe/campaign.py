@@ -102,6 +102,7 @@ __all__ = [
     "dev_task_ids",
     "eval_task_ids",
     "git_revision",
+    "ids_digest",
     "normalise",
     "replay_record",
     "select_dev_tasks",
@@ -229,6 +230,11 @@ def select_dev_tasks(
     return order[hold_back:], order[:hold_back]
 
 
+def ids_digest(task_ids: Sequence[str]) -> str:
+    """A hash of the ordered IDs, so a selection can be compared without naming its tasks."""
+    return content_hash("\n".join(task_ids))
+
+
 def eval_task_ids(
     manifest: Mapping[str, Any],
     tasks: Mapping[str, SweTask],
@@ -239,12 +245,17 @@ def eval_task_ids(
 ) -> list[str]:
     """``--mode eval``: a frozen manifest whose hash matches, and a clean tree.
 
+    A manifest marked ``rehearsal`` passes too; the script then allows development
+    tasks only. ``git["dirty"]`` must already leave out the campaign's own outputs
+    (:func:`tree_problem`), or a resume would be refused because of them.
+
     ``dataset_revision`` is the revision of the dataset copy the campaign
     loads and grades from; it must be the manifest's.
 
-    Returns the evaluation list (or one batch of it) in manifest order.
+    Returns the evaluation list (or one batch of it) in manifest order. A
+    candidate without a batch failed validation and is never returned.
     """
-    if manifest.get("status") != "frozen":
+    if manifest.get("status") not in ("frozen", "rehearsal"):
         raise ModeError(f"--mode eval needs a frozen manifest, not {manifest.get('status')!r}")
     if dataset_revision is not None and manifest.get("revision") != dataset_revision:
         raise ModeError(
@@ -262,7 +273,7 @@ def eval_task_ids(
         )
     if git.get("dirty"):
         raise ModeError("--mode eval needs a clean git tree (commit or stash first)")
-    entries = manifest["evaluation"]
+    entries = [e for e in manifest["evaluation"] if e.get("batch") is not None]
     if batch is not None:
         entries = [e for e in entries if e.get("batch") == batch]
         if not entries:
@@ -592,6 +603,9 @@ def build_record(
         # Absent from records made before the campaign-scoped cache keying:
         # those replay under request-hash keys (DECISIONS, 2026-12-18).
         record["cache_keying"] = context["cache_keying"]
+    if context.get("manifest"):
+        # Only --mode eval has one; its status tells an evaluation from a rehearsal.
+        record["manifest"] = dict(context["manifest"])
     if condition == "P":
         # Only P records carry it, so B0 and B1 records (and W2's replays) are unchanged.
         record["pipeline"] = _pipeline_record(state)
@@ -727,6 +741,8 @@ class Campaign:
     caps: Caps = field(default_factory=Caps)
     min_calls_remaining: int = 60
     dataset: Optional[Mapping[str, Any]] = None
+    #: ``--mode eval``: the manifest's hash, status and batch, copied to every record.
+    manifest: Optional[Mapping[str, Any]] = None
     runners: Mapping[str, Runner] = field(default_factory=lambda: dict(RUNNERS))
     log: Callable[[str], None] = print
     #: Returns why the infrastructure cannot run now (DNS, Docker), or ``None``.
@@ -791,6 +807,7 @@ class Campaign:
             "seed": self.seed,
             "git_revision": dict(self.git),
             "dataset": self.dataset,
+            "manifest": self.manifest,
         }
         if self.cache_scoped:
             context["cache_keying"] = SCOPED_KEYING
@@ -1189,6 +1206,7 @@ def replay_record(
         "git_revision": original["git_revision"],
         "dataset": original.get("dataset"),
         "cache_keying": keying,
+        "manifest": original.get("manifest"),
     }
     replayed = build_record(
         state,
