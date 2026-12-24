@@ -1,11 +1,25 @@
 # Pre-registration: B0, B1 and P on 30 fresh GitHub issues
 
-> **DRAFT, 24 Dec 2026. Not approved and not frozen.** Choices still open are in
-> section 10. Values in `<angle brackets>` are filled in at the freeze.
+> **DRAFT, 24 Dec 2026. Not frozen.** The choices in section 10 are decided. Values in
+> `<angle brackets>` are filled in at the freeze.
 >
-> **Written while P v3's development check was running.** Four of its ten attempts had
-> been scored by then, and the outcomes of the first three had been seen. No result of
-> that check is used here, and none may be used to change the analysis.
+> **The decisions were made after P v3's development check, with its results known.**
+> The first draft was written while the check ran, with four of its ten attempts scored
+> and three outcomes seen. Udit decided section 10 on 24 Dec, after reviewing these
+> results:
+
+| P v3 check, 5 development tasks | B1 | P |
+|---|---|---|
+| Submitted | 4 | 3 |
+| Resolved | 2 | 2 |
+| Wrong submissions | 2 | 1 |
+| Abstained, no valid test | n/a | 2 |
+
+- The gate ran 3 times and rejected nothing, and the Debugger never ran.
+- P-pre was correct twice, and neither was lost. The two attempts without a valid test
+  had a wrong P-pre.
+- None of these tasks is in the evaluation. Full report:
+  `experiments/w3/p_v3_check_report.md`.
 
 ## 1. Question
 
@@ -17,15 +31,15 @@ what does that cost in correct ones?
 |---|---|---|
 | **B1** | One agent with DevAgent's tools, no roles and no gate | Compared with P |
 | **P** (`p-v3`) | A pipeline of roles: a reviewed reproduction test, a gate, up to three repair rounds. Without a valid test it abstains | Compared with B1 |
-| **P-pre** | P's patch from before the gate, graded from the same attempt. Not a separate run | Measures the gate |
+| **P-pre** | P's patch from before the submission filter, graded from the same attempt. Not a separate run | Measures the filter |
 | **B0** | mini-swe-agent, bash only | Reference: described, never tested |
 
 ## 2. Hypotheses
 
 - **Primary:** the share of tasks with a wrong submission differs between P and B1. We
   expect it to be lower for P.
-- **Gate signal:** the first gate accepts correct P-pre patches more often than wrong
-  ones.
+- **Submission filter:** P's filter (a valid reproduction test, then the gate) accepts
+  correct P-pre patches more often than wrong ones.
 - **No prediction** is made that P resolves more tasks than B1.
 
 ## 3. What is fixed
@@ -50,7 +64,8 @@ what does that cost in correct ones?
 
 **Active time** leaves out rate-limiter waits, failed requests and the waits before
 their retries, in the same way for all three conditions. Successful calls and tool runs
-count in full (see decision 7 for calls answered from the cache).
+count in full. A call answered from the cache counts with its original duration, so a
+re-run gets no extra time.
 
 ## 4. Tasks
 
@@ -81,6 +96,9 @@ count in full (see decision 7 for calls answered from the cache).
   outcomes. The attempt is kept as superseded and run again. Every one is reported, with
   its reason and the requests it used.
 
+`scripts/evaluate_campaign.py` applies these rules and produces every table below from
+the records file.
+
 ## 6. Primary analysis
 
 **Wrong submissions per task, P against B1.** Every task counts, so the denominator is
@@ -103,19 +121,35 @@ How each result will be worded:
 
 "No loss seen" is not a claim that nothing was lost: 30 tasks can't show that.
 
-## 7. Gate signal
+## 7. Submission filter
 
-One row per P attempt, from the **first** gate decision:
+P submits a patch only if it has a valid reproduction test **and** the gate accepts the
+patch. This table measures the two together. One row per P-pre verdict, by the filter's
+**first** decision in each P attempt:
 
-| | Accepted at the first gate | Not accepted |
-|---|---|---|
-| **P-pre correct** (official grader) | a | b: correct patches lost |
-| **P-pre wrong** | c | d: wrong patches stopped |
+| | Accepted | No valid test | Rejected by the gate |
+|---|---|---|---|
+| **P-pre correct** (official grader) | a | b1: lost | b2: lost |
+| **P-pre wrong** | c | d1: stopped | d2: stopped |
 
-- **No valid test counts as not accepted.**
-- **Test:** Fisher's exact test, two-sided.
-- **Also reported:** b and d as counts and shares, first at the first gate and then at
-  the end of the attempt. The Debugger can still turn a rejected patch into a submission.
+- **Test:** Fisher's exact test, two-sided, on accepted against not accepted (the last
+  two columns together).
+- **Also reported:** correct patches lost and wrong patches stopped, as counts and
+  shares, first at the first decision and then at the end of the attempt. The Debugger
+  can still turn a rejected patch into a submission.
+- **Left out of the table and counted separately:** an empty P-pre, a Code Generator that
+  abstained, and an attempt that hit a cap before the filter decided anything.
+- The table is repeated with only the patches that the Code Generator declared done.
+
+**Nothing is claimed about the gate itself unless it rejects patches.** If the last
+column is empty, the table shows only what requiring a valid test did.
+
+**Two limits, stated wherever the table is shown:**
+
+1. Having no valid test may only mean that the task is hard. The filter then stops wrong
+   patches because hard tasks have more of them, not because it recognised them.
+2. In those attempts, P-pre was written after P was told that there was no valid test. It
+   may differ from the patch P would have written with one.
 
 ## 8. Secondary analyses
 
@@ -158,8 +192,8 @@ time.
 **Rates are wide.** 15 of 30 has a 95% interval of 33% to 67%. Precision is wider still,
 because only submissions count: 8 of 10 gives 49% to 94%.
 
-**The gate test depends on how many P-pre patches are correct.** With 6 correct and 24
-wrong, a gate that accepts 80% of the correct ones and 20% of the wrong ones reaches
+**The filter's test depends on how many P-pre patches are correct.** With 6 correct and 24
+wrong, a filter that accepts 80% of the correct ones and 20% of the wrong ones reaches
 p < 0.05 79% of the time. At 60% and 20% it is 45%.
 
 **What the results cover:**
@@ -172,35 +206,28 @@ p < 0.05 79% of the time. At 60% and 20% it is 45%.
 - P's design was developed on tasks from the same dataset. None of them is in the
   evaluation.
 
-## 10. Decisions needed
+## 10. Decisions
 
-Each has a proposal. The text above follows the proposals.
+Made by Udit on 24 Dec 2026, after the development check (results at the top). The text
+above follows them.
 
-1. **Two-sided or one-sided primary test?** Proposed: two-sided, so a harmful gate would
-   show too.
-2. **Correction for several tests?** Proposed: none. There is one primary test, and the
-   gate signal and secondary results are labelled as such.
-3. **Which attempts go in the gate table?** Proposed: those with a non-empty P-pre. An
-   empty one is always "wrong" and "not accepted", so it would make the gate look better
-   than it is. Empty ones are counted separately, and the table is repeated with only the
-   patches that the Code Generator declared done.
-4. **Batch B** (the remaining valid candidates, after v1). The plan pools it with batch A
-   in the final report. Proposed: batch A's result stands as the only test of the
-   primary hypothesis, and the pooled numbers are descriptive, because a second test on
-   overlapping data raises the false-positive rate.
-5. **A task that can't be completed in every condition,** such as one whose image
-   disappears. Proposed: leave it out for all three, report it, and show the primary
-   result both ways if B1 and P were both scored.
-6. **`metrics.py` doesn't follow section 5 yet.** It counts a resolved capped diff as
-   resolved, counts an empty submission as a submission, and has no per-task test of
-   wrong submissions and no Fisher test. Proposed: change it, with tests, before the
-   freeze.
-7. **Calls answered from the cache in a re-run.** After an infrastructure ending, the
-   re-run gets the earlier answers in almost no time, so its active time is too low and
-   its time cap is looser. The original durations are in the records. Proposed: add them
-   to the active time, for all three conditions.
-8. **Test validity for B0 and B1.** Their tests are saved, but running them isn't built.
-   Proposed: report validity for P in v1, and for B0 and B1 later from the saved files.
-9. **Faults found during the run.** Proposed: a fault that changes what a condition does
-   stops the run. After the fix, all three conditions are run again on every affected
-   task, and both sets of records are kept.
+| # | Question | Decision |
+|---|---|---|
+| 1 | One-sided or two-sided primary test | Two-sided, so a harmful filter would show too |
+| 2 | Correction for several tests | None. There is one primary test; the submission filter and the secondary results are labelled as such |
+| 3 | The filter table | Non-empty P-pre patches only. Named "submission filter", with "no valid test" and "rejected by the gate" apart, no claim about the gate unless it rejects patches, and the two limits in section 7 |
+| 4 | Batch B (the other valid candidates, after v1) | Batch A's result is the only test of the primary hypothesis. Numbers pooled with batch B are descriptive |
+| 5 | A task that can't be completed in every condition | Left out for all three and reported. If B1 and P were both scored on it, the primary result is shown both ways |
+| 6 | `metrics.py` against section 5 | Changed to follow it, with tests |
+| 7 | Calls answered from the cache in a re-run | Their original duration is added to active time, for B0, B1 and P |
+| 8 | Test validity for B0 and B1 | P's is reported in v1. B0's and B1's come later, from the saved test files |
+| 9 | A fault found during the run | See below |
+
+**Decision 9, faults.** A fault that changes what a condition does stops the run. After
+the fix:
+
+- Only the conditions that the fault affects are run again, on **every task where it
+  could trigger**, whatever the earlier results were.
+- If the fix changes code that the conditions share, all three are run again on those
+  tasks.
+- Both sets of records are kept and reported. The new ones are used in the tables.

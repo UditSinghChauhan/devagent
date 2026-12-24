@@ -4658,9 +4658,9 @@ failed requests, sometimes for most of the attempt:
 These come from each successful call's own latencies. The failure that ended a
 superseded attempt isn't in those.
 
-**Still open:** a re-run gets its first calls from the cache in almost no time, so its
-active time is too low. In the 80 stored attempts this was at most 136 s for a scored
-one. It is decision 7 in `docs/plan/PREREGISTRATION.md`.
+**Left open here, settled the same day:** a re-run gets its first calls from the cache in
+almost no time, so its active time was too low. In the 80 stored attempts this was at
+most 136 s for a scored one. See "Cached calls count at their original duration" below.
 
 ---
 
@@ -4690,3 +4690,207 @@ one. It is decision 7 in `docs/plan/PREREGISTRATION.md`.
   running that one test once would settle the cause, but not change the verdict.
 - **Batch A is already determined:** it is the first 30 valid candidates, and 36 of the
   first 40 are valid.
+
+---
+
+## 2026-12-24 — `--mode eval` can resume, and which tree it needs
+
+**Status:** Ordered by Udit, 24 Dec 2026
+**Milestone:** v1 W3
+
+**What was wrong.** `--mode eval` needs a clean tree, but the campaign's own records and
+header made the tree dirty. The first start worked and every resume was refused, so the
+main run could never have resumed. The reverse also held: a change made to the code
+while an evaluation ran was not noticed.
+
+**Now** evaluation campaigns follow the rule that the selection campaigns already had:
+the tree must match HEAD apart from the campaign's own outputs, at the start and before
+every attempt. Any other change, tracked or not, stops it. The records must be inside the
+repository.
+
+**Also**
+
+- Every record and the campaign header carry the manifest's hash, status and batch. A
+  resume with another manifest is refused.
+- `--check-only` prints the manifest hash, the number of tasks and a digest of the
+  selected IDs, never the IDs. It starts nothing.
+- A manifest can have the status `rehearsal`. It takes development tasks only, its
+  campaign name must contain `rehearsal`, and its tables are headed "REHEARSAL: not a
+  result".
+- `run_campaign.py` runs B0 and B1 by default, so the evaluation's command must say
+  `--conditions B0 B1 P`.
+
+**Tests:** 11 of the first 12 failed on the old code. They use a real git repository for
+start, stop, resume, resume after a commit, and an outside change before and during a run.
+One more drives `campaign_cron.py` through a crash and a resume.
+
+---
+
+## 2026-12-24 — The evaluation batches come from the validation report
+
+**Status:** Ordered by Udit, 24 Dec 2026
+**Milestone:** v1 W3
+
+`scripts/build_eval_manifest.py` turns the pools draft and the validation report into the
+evaluation's manifest: batch A is the first 30 valid candidates in draw order, and batch
+B is the other valid ones. Invalid candidates keep their place in the list, with no
+batch, and are never selected.
+
+- It refuses to run until all 50 candidates are classified.
+- The manifest has its own hash and names the draft's hash and the invalid positions.
+- It prints counts, hashes and positions, never IDs, and refuses to write to a path that
+  git would track. `--freeze-in-repository` lifts that, for the freeze itself.
+
+---
+
+## 2026-12-24 — Metrics follow the pre-registration
+
+**Status:** Ordered by Udit, 24 Dec 2026
+**Milestone:** v1 W3
+
+- **`metrics.py` counts by section 5.** Only a non-empty patch that the harness chose to
+  submit can be resolved or wrong. A capped diff that would have resolved is listed
+  apart. An empty submission is not a submission.
+- **Added:** the McNemar test on wrong submissions, and Fisher's exact test.
+- **`scripts/evaluate_campaign.py`** produces every pre-registered table from a records
+  file. It is tested on synthetic records whose answers were worked out by hand.
+- **Committed summaries keep their numbers.** The summaries of the B0 control and the P
+  v3 check still use the grader's verdict, which their own rules were written for. The
+  W2 and W3 summaries already in the repository were not regenerated.
+
+---
+
+## 2026-12-24 — Cached calls count at their original duration
+
+**Status:** Ordered by Udit, 24 Dec 2026 (decision 7 of the pre-registration)
+**Milestone:** v1 W3
+
+After an infrastructure ending, a re-run gets the earlier answers from the cache almost
+at once. Its active time was then too low, and its 60-minute cap looser than a first
+run's. The gateway now adds each cached answer's original duration, and B0, B1 and P
+count it in active time in the same way.
+
+- `reliability.cached_call_s` has the time added. A record without the field was made
+  under the old rule.
+- Replays ignore the field, as they ignore every other timing.
+
+---
+
+## 2026-12-24 — Why the P v1 smoke run stopped replaying
+
+**Status:** Explained. It closes the open item of 2026-12-23 ("Revision 5 approved") and
+the notes about it on 2026-12-18.
+**Milestone:** v1 W3
+
+**The commit is `edd54f8`** (18 Dec, "match prefixed test names in P's related tests;
+record the 3.1 smoke run"), the first one after the run's own code (`c7957c3`).
+
+**What it did.** The gate runs the tests related to the changed files. The commit made it
+also find tests named `test_<prefix>_<stem>.py`. In the smoke run, that adds one file,
+`tests/test_utils_tqdm.py`, to a gate command. The stored log has no answer for the new
+command, so the replay stops at command 95.
+
+| Code | Replay |
+|---|---|
+| `c7957c3` | identical |
+| `edd54f8`, `fc11f52`, `e2b1308` | stops at the same command |
+| `e2b1308` with only that change undone | identical |
+
+The last row shows that it is the only cause. No provider calls were made.
+
+**Why it wasn't caught.** The change went into the gate that all versions of P share,
+without a version of its own, and the run it changed was recorded in the same commit. The
+smoke run's record and result stand: they were made by the code at `c7957c3`.
+
+---
+
+## 2026-12-24 — Pre-registration: the T8 rehearsal
+
+**Status:** Prepared. **Not approved to run.**
+**Milestone:** v1 W3 — T8
+
+**Purpose.** Send one development task down the evaluation's exact path, `--mode eval`
+through `campaign_cron.py`, with one deliberate stop and resume. It tests the machinery.
+Its scores are not a result.
+
+### What runs
+
+| Item | Value |
+|---|---|
+| Task | `koxudaxi__datamodel-code-generator-3071` |
+| Conditions | B0, B1 and P (`p-v3`), one attempt each, order by seed 0 |
+| Model and settings | `gemini-3.1-flash-lite`, as in the pre-registration |
+| Manifest | `experiments/w3/t8_rehearsal_manifest.json`, status `rehearsal`, hash `sha256:21df4170…91fe563` |
+| Requests | at most 180 model calls, plus failed requests and retries, within the normal 450 a day |
+| Date | any Pacific day with the quota free; not 24 Dec, which the check used |
+
+**How the task was chosen.** By the T8 rule of 2026-12-17: draw order with seed 0 over the
+validated development tasks, without the probe's 8. Tasks used by the B0 control or the P
+v3 check are now left out too. This is the first one left. No campaign has used it: it was
+held back in W2. It is not an evaluation candidate, and no candidate is from its
+repository.
+
+**Checked again on 24 Dec** with today's graders: the reference patch resolves it 3 times
+out of 3 and an empty patch doesn't, under both (`experiments/w3/t8_rehearsal_validation.json`).
+W1 had validated it before our grader was changed to activate `testbed`.
+
+### Steps
+
+From a clean, pushed `feat/w3-harness`:
+
+1. Install this temporary crontab entry (one line):
+
+   ```
+   */10 * * * * cd /home/kaal21/Projects/DevAgent && .venv/bin/python scripts/campaign_cron.py --lock state/devagent/cron/t8-rehearsal.lock --status-file state/devagent/campaigns/t8-rehearsal.status -- --mode eval --name t8-rehearsal --manifest experiments/w3/t8_rehearsal_manifest.json --batch A --conditions B0 B1 P --seed 0 --model gemini-3.1-flash-lite --records experiments/w3/t8_rehearsal_records.jsonl >> .cache/devagent/logs/cron-t8-rehearsal.log 2>&1
+   ```
+
+2. **The stop.** During the second attempt, once it has saved at least three turns, send
+   SIGTERM to the `campaign_cron.py` process.
+3. **The resume.** Do nothing. The next cron run must pick the attempt up.
+4. When the status is `done`, let cron run once more, then remove the entry.
+5. Replay the records, then run `check_repro_tests.py` and `evaluate_campaign.py`.
+
+### It passes if
+
+- Only this task is selected, and the header and every record have the manifest's hash and
+  the status `rehearsal`.
+- After the stop, cron resumes without help. The second attempt continues from its saved
+  turns, the first isn't repeated, and the campaign's own files don't stop it.
+- All three attempts are scored, the graders agree, and the status is `done`. The cron run
+  after that does nothing.
+- All three replay identically with 0 provider calls.
+- The requests in the records match the ledger, apart from at most one that the stop
+  cut off.
+- The tables are complete and headed "REHEARSAL: not a result".
+
+### Rules
+
+- P v3 isn't changed for anything these scores show.
+- A halt stops the rehearsal until Udit decides. A provider outage or an empty quota only
+  makes it wait.
+- If a check fails, it is reported. A fix gets a test that fails first, and a second
+  rehearsal needs approval.
+
+---
+
+## 2026-12-24 — Validation of the evaluation candidates: final
+
+**Status:** Done. No model calls.
+**Milestone:** v1 W3
+
+**46 of the 50 candidates are valid and 4 are invalid.** The last 10 are all valid, so
+the invalid ones are the four already explained above: positions 2, 23, 28 and 32.
+
+| | Tasks | Digest of the IDs |
+|---|---|---|
+| Batch A, draw positions 1 to 34 without the four | 30 | `sha256:610677c6…06a733` |
+| Batch B, the other valid ones | 16 | `sha256:51ec1dc1…411601` |
+
+- **Manifest hash:** `sha256:2409adb1…258825`. The file stays out of the repository until
+  the freeze.
+- **`--mode eval --batch A --check-only` selects exactly batch A.** Its digest equals the
+  one computed separately from the validation report, and the manifest's hash matches its
+  tasks.
+- **Downloads.** Five candidates (positions 2, 8, 14, 28 and 49) needed more than one try.
+  49 took three failed tries, one of them stalled, and was then downloaded in full and
+  graded as usual. No candidate was judged on a download.
