@@ -1,5 +1,8 @@
 """Seeded, cutoff-filtered task pools and their draft manifest.
 
+The batches are drawn again once the candidates are validated
+(:func:`validated_manifest`): batch A is then the first 30 valid ones.
+
 Eligible tasks (created after the evaluation model's knowledge cutoff) are put
 in a fixed draw order and split into two disjoint pools:
 
@@ -47,6 +50,7 @@ __all__ = [
     "build_pools",
     "draw_order",
     "pools_from_manifest",
+    "validated_manifest",
 ]
 
 POOLS_SCHEMA = "devagent.swe.pools/v1"
@@ -216,6 +220,56 @@ def pools_from_manifest(data: Mapping[str, Any], tasks: Mapping[str, SweTask]) -
         revision=data["revision"],
         status=data.get("status", "draft"),
     )
+
+
+def validated_manifest(
+    draft: Mapping[str, Any],
+    report: Mapping[str, Any],
+    tasks: Mapping[str, SweTask],
+    *,
+    status: str = "draft",
+) -> dict[str, Any]:
+    """The draft manifest with its batches drawn from the validation report.
+
+    Batch A is the first 30 valid candidates in draw order and batch B the other
+    valid ones. An invalid candidate keeps its position and has no batch.
+
+    Raises:
+        ManifestError: the draft does not match its own hash; the report covers other
+            candidates or another dataset copy; a candidate is not classified yet; or
+            fewer than 30 are valid.
+    """
+    if pools_from_manifest(draft, tasks).manifest_hash != draft["manifest_hash"]:
+        raise ManifestError("the draft manifest's hash does not match its tasks")
+    section = report["pools"]["evaluation"]
+    order = [e["instance_id"] for e in draft["evaluation"]]
+    if section["order"] != order:
+        raise ManifestError("the validation report covers a different candidate list")
+    if report["dataset"]["revision"] != draft["revision"]:
+        raise ManifestError("the validation used another dataset revision")
+    found = {t["instance_id"]: t.get("status") for t in section["tasks"]}
+    waiting = [n for n, i in enumerate(order, 1) if found.get(i) not in ("valid", "invalid")]
+    if waiting:
+        raise ManifestError("not every candidate is validated", detail=f"positions {waiting}")
+    valid = [i for i in order if found[i] == "valid"]
+    size = BATCHES[0][1]
+    if len(valid) < size:
+        raise ManifestError("too few valid candidates", detail=f"{len(valid)}, {size} needed")
+    batch = {i: ("A" if n < size else "B") for n, i in enumerate(valid)}
+
+    manifest: dict[str, Any] = {
+        **draft,
+        "status": status,
+        "evaluation": [{**e, "batch": batch.get(e["instance_id"])} for e in draft["evaluation"]],
+        "counts": {**draft["counts"], "batch_A": size, "batch_B": len(valid) - size},
+        "validation": {
+            "draft_manifest_hash": draft["manifest_hash"],
+            "valid": len(valid),
+            "invalid_positions": [n for n, i in enumerate(order, 1) if found[i] == "invalid"],
+        },
+    }
+    manifest["manifest_hash"] = pools_from_manifest(manifest, tasks).manifest_hash
+    return manifest
 
 
 def build_pools(

@@ -17,6 +17,8 @@ from devagent.swe.manifest import (
     EVAL_SIZE,
     build_pools,
     draw_order,
+    pools_from_manifest,
+    validated_manifest,
 )
 from devagent.swe.stats import compute_stats, patch_files
 from devagent.swe.tasks import normalise_row, parse_cutoff, read_rows_jsonl, tasks_from_splits
@@ -277,3 +279,122 @@ class TestScript:
     def test_a_bad_cutoff_exits_cleanly(self, capsys):
         assert script.main(["stats", "--cutoff", "soon", "--rows-jsonl", str(FIXTURE)]) == 2
         assert "YYYY-MM" in capsys.readouterr().err
+
+
+# --- the batches after validation -------------------------------------------
+
+
+def _validated(template, *, invalid=(), missing=(), n=70):
+    tasks = {t.instance_id: t for t in make_tasks(template, n)}
+    draft = json.loads(json.dumps(build_pools(list(tasks.values()), CUTOFF, seed=0).describe()))
+    order = [e["instance_id"] for e in draft["evaluation"]]
+    report = {
+        "dataset": {"revision": draft["revision"]},
+        "pools": {
+            "evaluation": {
+                "order": order,
+                "tasks": [
+                    {"instance_id": i, "status": "invalid" if k in invalid else "valid"}
+                    for k, i in enumerate(order, 1)
+                    if k not in missing
+                ],
+            }
+        },
+    }
+    return draft, report, tasks
+
+
+def test_batch_a_is_the_first_thirty_valid_candidates_in_draw_order(template):
+    draft, report, tasks = _validated(template, invalid=(2, 23, 28, 32))
+
+    manifest = validated_manifest(draft, report, tasks, status="frozen")
+
+    positions = {
+        label: [e["position"] for e in manifest["evaluation"] if e["batch"] == label]
+        for label in ("A", "B", None)
+    }
+    # 30 valid ones, with 2, 23, 28 and 32 skipped, reach position 34.
+    assert positions["A"] == [k for k in range(1, 35) if k not in (2, 23, 28, 32)]
+    assert len(positions["A"]) == 30
+    assert positions["B"] == list(range(35, 51)) and positions[None] == [2, 23, 28, 32]
+    assert manifest["counts"]["batch_A"] == 30 and manifest["counts"]["batch_B"] == 16
+    assert manifest["validation"]["invalid_positions"] == [2, 23, 28, 32]
+    assert manifest["validation"]["draft_manifest_hash"] == draft["manifest_hash"]
+    assert manifest["manifest_hash"] != draft["manifest_hash"]
+    assert pools_from_manifest(manifest, tasks).manifest_hash == manifest["manifest_hash"]
+
+
+def test_eval_mode_selects_exactly_that_batch_a_and_never_an_invalid_candidate(template):
+    from devagent.swe.campaign import ModeError, eval_task_ids
+
+    draft, report, tasks = _validated(template, invalid=(1, 40))
+    manifest = validated_manifest(draft, report, tasks, status="frozen")
+    order = report["pools"]["evaluation"]["order"]
+    clean = {"commit": "abc", "dirty": False}
+
+    assert eval_task_ids(manifest, tasks, clean, batch="A") == order[1:31]
+    every = eval_task_ids(manifest, tasks, clean)
+    assert len(every) == 48 and not {order[0], order[39]} & set(every)
+
+    manifest["evaluation"][0]["batch"] = "A"  # an edited batch breaks the hash
+    with pytest.raises(ModeError, match="hash does not match"):
+        eval_task_ids(manifest, tasks, clean, batch="A")
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        (dict(missing=(50,)), r"positions \[50\]"),
+        (dict(invalid=range(1, 22)), "29, 30 needed"),
+    ],
+)
+def test_the_batches_wait_for_every_candidate_and_need_thirty_valid(template, change, message):
+    with pytest.raises(ManifestError, match=message):
+        validated_manifest(*_validated(template, **change))
+
+
+def test_the_batches_need_the_same_candidates_dataset_and_draft(template):
+    draft, report, tasks = _validated(template)
+    report["pools"]["evaluation"]["order"].reverse()
+    with pytest.raises(ManifestError, match="different candidate list"):
+        validated_manifest(draft, report, tasks)
+
+    draft, report, tasks = _validated(template)
+    report["dataset"]["revision"] = "f" * 40
+    with pytest.raises(ManifestError, match="another dataset revision"):
+        validated_manifest(draft, report, tasks)
+
+    draft, report, tasks = _validated(template)
+    draft["seed"] = 1
+    with pytest.raises(ManifestError, match="draft manifest's hash"):
+        validated_manifest(draft, report, tasks)
+
+
+def test_the_manifest_script_names_no_task_and_stays_out_of_the_repository(
+    template, tmp_path, monkeypatch, capsys
+):
+    path = Path(__file__).resolve().parents[2] / "scripts" / "build_eval_manifest.py"
+    spec = importlib.util.spec_from_file_location("devagent_build_eval_manifest", path)
+    build = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(build)
+    draft, report, tasks = _validated(template, invalid=(3,))
+    (tmp_path / "draft.json").write_text(json.dumps(draft))
+    (tmp_path / "report.json").write_text(json.dumps(report))
+    monkeypatch.setattr(build, "open_dataset_copy", lambda directory: None)
+    monkeypatch.setattr(build, "read_dataset_copy", lambda copy: {})
+    monkeypatch.setattr(build, "tasks_from_splits", lambda rows: list(tasks.values()))
+
+    def run(out):
+        return build.main(
+            ["--pools-file", str(tmp_path / "draft.json"), "--out", str(out),
+             "--validation", str(tmp_path / "report.json"), "--status", "frozen"]
+        )  # fmt: skip
+
+    assert run(tmp_path / "manifest.json") == 0
+    out = capsys.readouterr().out
+    assert "batch A: 30 tasks" in out and "positions [3]" in out
+    assert not any(i in out for i in tasks)
+    assert json.loads((tmp_path / "manifest.json").read_text())["status"] == "frozen"
+
+    target = build.ROOT / "experiments" / "w3" / "never_written_manifest.json"
+    assert run(target) == 2 and not target.exists()
