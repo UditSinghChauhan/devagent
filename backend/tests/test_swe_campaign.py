@@ -226,6 +226,9 @@ class World:
         defaults.update(kwargs)
         return Campaign(**defaults)
 
+    def records_path(self):
+        return self.tmp / "records.jsonl"
+
     def records(self):
         return RecordStore(self.tmp / "records.jsonl").load()
 
@@ -548,6 +551,87 @@ def test_an_infrastructure_ending_is_kept_superseded_and_rerun_from_the_cache(wo
     assert summary["attempts"] == 1
     assert summary["reliability"]["infrastructure_endings"] == 1
     assert normalise(replay(world, records[1])) == normalise(records[1])
+
+
+def outage(status=503):
+    from devagent.llm.errors import ProviderOverloadedError, ProviderTimeoutError
+
+    if status is None:
+        return ProviderTimeoutError("timed out")
+    return ProviderOverloadedError("high demand", status_code=status)
+
+
+@BOTH
+def test_reruns_used_up_on_503s_and_timeouts_stop_as_a_resumable_outage(world, first):
+    seed = seed_with_first(world.task.instance_id, first)
+    script = script_for(first, [outage(), outage(None), outage()])
+    with pytest.raises(CampaignStop) as stop:
+        world.campaign(ScriptedModel(**script), seed=seed).run()
+    assert stop.value.reason == "provider outage"
+    assert [r["superseded"] for r in world.records()] == [True] * 3
+
+    # The next run starts a fresh attempt and scores it.
+    script = script_for(first, steps_of(first))
+    world.campaign(ScriptedModel(**script), seed=seed, conditions=[first]).run()
+    record = world.records()[-1]
+    assert record["status"] == "submitted" and record["attempt_id"].endswith("__4")
+    assert record["supersedes"] == world.records()[-2]["attempt_id"]
+
+
+def test_any_other_infrastructure_ending_among_the_reruns_still_halts(world):
+    from devagent.llm.errors import ProviderConnectionError, RateLimitError
+
+    for other in (
+        ProviderConnectionError("reset"),
+        RateLimitError("per minute", status_code=429),
+    ):
+        world.records_path().unlink(missing_ok=True)
+        model = ScriptedModel(b1=[outage(), other, outage()])
+        with pytest.raises(CampaignStop) as stop:
+            world.campaign(model, conditions=["B1"]).run()
+        assert stop.value.reason == "repeated infrastructure endings"
+
+
+def test_a_host_suspend_among_the_reruns_still_halts(world):
+    clock = SuspendingClock(at=2)
+    model = ScriptedModel(b1=[B1_STEPS[0], outage(), outage(), outage()])
+    with pytest.raises(CampaignStop) as stop:
+        world.campaign(model, conditions=["B1"], suspend_watch=clock.watch).run()
+    assert world.records()[0]["infrastructure_reason"] == "host_suspend"
+    assert stop.value.reason == "repeated infrastructure endings"
+
+
+def test_an_outage_with_nothing_scored_for_24_hours_halts(world):
+    from datetime import datetime, timedelta, timezone
+
+    def stop_after(hours):
+        now = datetime.now(timezone.utc) + timedelta(hours=hours)
+        model = ScriptedModel(b1=[outage(), outage(), outage()])
+        with pytest.raises(CampaignStop) as stop:
+            world.campaign(model, conditions=["B1"], now=lambda: now).run()
+        return stop.value.reason
+
+    assert stop_after(0) == "provider outage"
+    assert stop_after(23.9) == "provider outage"
+    assert stop_after(24.1) == "provider outage over 24 hours"
+
+
+def test_a_scored_attempt_restarts_the_24_hour_clock(world):
+    from datetime import datetime, timedelta, timezone
+
+    order = condition_order(0, world.task.instance_id)
+    old = (datetime.now(timezone.utc) - timedelta(hours=30)).isoformat(timespec="seconds")
+    failed = {"task_id": "x", "condition": "B1", "superseded": True, "finished_at": old,
+              "status": "infrastructure", "infrastructure_reason": "provider",
+              "reliability": {"provider_events": [
+                  {"error_type": "ProviderOverloadedError", "status_code": 503}]}}  # fmt: skip
+    RecordStore(world.records_path()).append(failed)
+    second = "b1" if order[1] == "B1" else "b0"
+    model = ScriptedModel(**{second: [outage(), outage(), outage()]})
+    with pytest.raises(CampaignStop) as stop:
+        world.campaign(model).run()
+    assert [r.get("status") for r in world.records()][1] == "submitted"
+    assert stop.value.reason == "provider outage"
 
 
 @BOTH

@@ -20,7 +20,9 @@ The wrapper does not run when:
   reason that needs review (an error, a grader disagreement, a grading
   failure, repeated infrastructure endings). The owner reviews, then deletes
   the status file to let cron resume;
-* the status file says ``state=done``.
+* the status file says ``state=done``;
+* the last run stopped on ``provider outage`` less than 60 minutes ago. With the
+  hourly entry above that is the first run at least an hour later.
 """
 
 from __future__ import annotations
@@ -29,11 +31,13 @@ import argparse
 import fcntl
 import importlib.util
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Optional, Sequence
 
 ROOT = Path(__file__).resolve().parents[1]
+#: How long to leave an overloaded provider alone.
+OUTAGE_COOL_DOWN = timedelta(minutes=60)
 
 
 def _now() -> str:
@@ -60,10 +64,25 @@ def status_state(path: Path) -> Optional[str]:
     return None
 
 
+def outage_wait(path: Path, now: datetime) -> Optional[timedelta]:
+    """How much of the cool-down after a provider outage is left, or ``None``."""
+    if status_state(path) != "waiting":
+        return None
+    line = path.read_text(encoding="utf-8")
+    if " last_error=provider outage:" not in line:
+        return None
+    try:
+        left = OUTAGE_COOL_DOWN - (now - datetime.fromisoformat(line.split()[0]))
+    except (ValueError, TypeError):  # not a status line this script knows: run
+        return None
+    return left if left > timedelta(0) else None
+
+
 def main(
     argv: Optional[Sequence[str]] = None,
     *,
     runner: Optional[Callable[[Sequence[str]], int]] = None,
+    now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
 ) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if "--" not in argv:
@@ -80,6 +99,12 @@ def main(
     state = status_state(status)
     if state in ("halted", "done"):
         print(f"{_now()} cron: status is {state} ({status}); not running", flush=True)
+        return 0
+    left = outage_wait(status, now())
+    if left is not None:
+        minutes = int(left.total_seconds() // 60) + 1
+        print(f"{_now()} cron: provider outage, cool-down for {minutes} more min; not running",
+              flush=True)  # fmt: skip
         return 0
 
     lock = Path(args.lock)

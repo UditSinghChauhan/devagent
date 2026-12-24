@@ -32,6 +32,10 @@ Rules (DECISIONS, 2026-12-12, "Campaign quota rules"):
   ``supersedes``); after ``server_quota`` the campaign stops until the reset;
 - a host suspend between two checkpoints (:mod:`devagent.swe.suspend`) ends
   the attempt as ``infrastructure`` (``host_suspend``), so it is re-run too;
+- when an attempt uses up its re-runs on 503s and timeouts alone, the campaign
+  stops with ``provider outage``, which a later run may resume; once nothing was
+  scored for 24 hours it halts instead. Any other mix of infrastructure endings
+  halts it (``repeated infrastructure endings``);
 - an ``error`` ending, a grader disagreement or a grading failure stops the
   campaign for review;
 - a container that does not start or stop (``SandboxError``) stops the
@@ -112,6 +116,11 @@ KNOWN_CONDITIONS = ("B0", "B1", "P")
 SLOW_TURN_MS = 60_000
 #: Infrastructure re-runs of one (task, condition) before the campaign stops.
 MAX_RERUNS = 2
+#: A provider outage halts the campaign once nothing was scored for this long.
+OUTAGE_LIMIT_S = 24 * 3600
+#: The provider errors an outage consists of: overloaded (503) and timeouts.
+OUTAGE_ERRORS = frozenset({"ProviderOverloadedError", "ProviderTimeoutError"})
+OUTAGE_STATUSES = frozenset({503, 504})
 
 State = Any  # AttemptState | B0State
 Runner = Callable[..., State]
@@ -126,6 +135,17 @@ def _now() -> str:
 def condition_order(seed: int, task_id: str, conditions: Sequence[str] = CONDITIONS) -> list[str]:
     """The seeded order of the conditions for one task (as the pools' draw order)."""
     return sorted(conditions, key=lambda c: (content_hash(f"{seed}:{task_id}:{c}"), c))
+
+
+def is_outage_ending(record: Mapping[str, Any]) -> bool:
+    """Whether a record's attempt ended on a transient provider error: a 503 or a timeout."""
+    if record.get("infrastructure_reason") != "provider":
+        return False
+    events = (record.get("reliability") or {}).get("provider_events") or []
+    if not events:
+        return False
+    last = events[-1]  # the error that ended the attempt, after the gateway's retries
+    return last["error_type"] in OUTAGE_ERRORS or last["status_code"] in OUTAGE_STATUSES
 
 
 def git_revision(root: Path) -> dict[str, Any]:
@@ -722,6 +742,8 @@ class Campaign:
     sleep: Callable[[float], None] = time.sleep
     #: The repository in the attempt's container, for the test-file capture.
     root: str = WORKDIR
+    #: The time, for how long a provider outage has lasted (injected by tests).
+    now: Callable[[], datetime] = lambda: datetime.now(timezone.utc)
     #: Why an attempt's test files were not captured in this run.
     _capture_errors: dict[str, str] = field(default_factory=dict, init=False, repr=False)
 
@@ -811,6 +833,7 @@ class Campaign:
     ) -> None:
         task_id = task.instance_id
         supersedes: Optional[str] = None
+        outage = True
         for _ in range(MAX_RERUNS + 1):
             checkpoint = self._load_checkpoint(task_id, condition)
             cache_counts: dict[str, int] = {}
@@ -833,7 +856,9 @@ class Campaign:
                 condition_order=order, started_at=started_at, supersedes=supersedes,
             )  # fmt: skip
             if state.status == "infrastructure":
-                self._append(build_record(state, grading=None, **record_args))
+                record = build_record(state, grading=None, **record_args)
+                self._append(record)
+                outage = outage and is_outage_ending(record)
                 self._retire(task_id, condition, attempt)
                 counts[(task_id, condition)] = counts.get((task_id, condition), 0) + 1
                 self.log(f"    {condition}: infrastructure ({state.infrastructure_reason})")
@@ -854,7 +879,27 @@ class Campaign:
                 f"    {condition}: {state.status} ({len(state.calls)} calls) resolved={resolved}"
             )
             return
+        if outage:
+            raise self._outage_stop(f"{task_id} {condition}")
         raise CampaignStop("repeated infrastructure endings", f"{task_id} {condition}")
+
+    def _outage_stop(self, where: str) -> CampaignStop:
+        """``provider outage`` (resumable), or a halt once nothing was scored for 24 hours.
+
+        The clock starts at the first attempt an outage ended after the last
+        scored one, so a wait for quota before the outage does not count.
+        """
+        since: Optional[str] = None
+        for record in self.records.load():
+            if not record.get("superseded"):
+                since = None
+            elif since is None and is_outage_ending(record):
+                since = record["finished_at"]
+        assert since is not None  # the attempts that just failed are recorded
+        lasted = (self.now() - datetime.fromisoformat(since)).total_seconds()
+        if lasted >= OUTAGE_LIMIT_S:
+            return CampaignStop("provider outage over 24 hours", f"{where}; since {since}")
+        return CampaignStop("provider outage", f"{where}; since {since}")
 
     def _retire(self, task_id: str, condition: str, attempt: str) -> None:
         """Keep a recorded attempt's last state (its conversation) under ``final/``."""
