@@ -11,6 +11,9 @@ of ``check_repro_tests.py`` is read if it is there. ``--rerun`` names the record
 attempts run again after a fault: they replace the first ones, which stay in their file
 and can be analysed alone by leaving the option out. The numbers go to ``.json`` beside
 the Markdown. Records from a rehearsal manifest are headed as one.
+
+No early looks: a frozen campaign gets no table until every attempt is scored or declared
+incomplete (``scripts/declare_incomplete.py``).
 """
 
 from __future__ import annotations
@@ -25,7 +28,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
 from devagent.swe.campaign import RecordStore  # noqa: E402
-from devagent.swe.evaluation import evaluate  # noqa: E402
+from devagent.swe.evaluation import evaluate, open_attempts  # noqa: E402
+from devagent.swe.incomplete import load_declared  # noqa: E402
 
 FILTER_LIMITS = (
     "**Limits.** Having no valid test may only mean that the task is hard, not that the filter "
@@ -51,6 +55,10 @@ def _counts(value: Mapping[str, int]) -> str:
     return ", ".join(f"{k} {v}" for k, v in sorted(value.items())) or "none"
 
 
+def _n(count: int) -> str:
+    return f"{count} task{'' if count == 1 else 's'}"
+
+
 def _table(head: Sequence[str], rows: Sequence[Sequence[Any]]) -> list[str]:
     return [
         "| " + " | ".join(head) + " |",
@@ -71,7 +79,8 @@ def _primary(x: Mapping[str, Any]) -> list[str]:
         *_table(["", "Wrong submissions", "Resolved", "Coverage (submitted)"], rows),
         f"- Only B1 wrong: {x['only_b1_wrong']}; only P wrong: {x['only_p_wrong']}. Exact "
         f"McNemar, two-sided: p = {_p(x['p'])}.",
-        f"- **{x['conclusion']}**",
+        f"- **{x['conclusion']}** Only B1 resolved: {_n(x['only_b1_resolved'])}; only P "
+        f"resolved: {_n(x['only_p_resolved'])}.",
         "- Abstaining alone lowers wrong submissions, so read them with the other two columns.",
         "",
     ]
@@ -91,10 +100,10 @@ def _filter(x: Mapping[str, Any]) -> list[str]:
     refused = {k: x[k]["no_valid_test"] + x[k]["rejected"] for k in ("correct", "wrong")}
     end, outside = x["at_the_end"], x["outside"]
     return lines + [
-        f"- Correct patches lost: {share('correct', refused['correct'])} at the first decision, "
-        f"{share('correct', end['correct_not_submitted'])} at the end of the attempt.",
-        f"- Wrong patches stopped: {share('wrong', refused['wrong'])} at the first decision, "
-        f"{share('wrong', end['wrong_not_submitted'])} at the end.",
+        f"- Correct patches lost: {share('correct', refused['correct'])} at the first decision; "
+        f"at the end, {share('correct', end['correct_not_resolved'])} did not end as resolved.",
+        f"- Wrong patches stopped: {share('wrong', refused['wrong'])} at the first decision; "
+        f"at the end, {share('wrong', end['wrong_not_submitted'])} were followed by no submission.",
         f"- Fisher's exact test, two-sided, accepted against not accepted (both columns): "
         f"p = {_p(x['fisher_p'])}.",
         f"- Outside the table: {outside['empty']} empty, {outside['code_generator_abstained']} "
@@ -125,6 +134,19 @@ def render(x: Mapping[str, Any]) -> str:
             f"**Incomplete:** {len(x['incomplete'])} of {x['tasks']} tasks have no scored attempt "
             "in every condition. They are left out of every table but the last: "
             + "; ".join(f"`{t}` ({', '.join(c)})" for t, c in x["incomplete"].items()),
+            "",
+        ]
+    for d in x["declared"]:
+        lines += [
+            f"- `{d['task_id']}` ({d['condition']}), declared incomplete on "
+            f"{d['declared_at'][:10]}: {d['reason']}"
+        ]
+    if x["declared"]:
+        lines.append("")
+    for c in x["code_changes"]:
+        lines += [
+            f"**Code changed during the run:** {c['from'][:7]} to {c['to'][:7]} on "
+            f"{c['at'][:10]}: {c['reason']}. Files: {', '.join(c['files'])}.",
             "",
         ]
     if x["rerun"]:
@@ -303,6 +325,17 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     ):
         print("error: a record comes from another manifest than the campaign's", file=sys.stderr)
         return 2
+    declared = load_declared(path)
+    if (wanted or {}).get("status") == "frozen":
+        waiting = open_attempts(header, [*records, *reruns], declared)
+        if waiting:
+            total = len(header["tasks"]) * len(header["conditions"])
+            print(
+                f"error: no tables before the run is done: {len(waiting)} of {total} attempts "
+                "are neither scored nor declared incomplete",
+                file=sys.stderr,
+            )
+            return 2
     files = [Path(f) for f in args.validity] or [
         found
         for f in (path, *map(Path, args.rerun))
@@ -314,7 +347,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         for f in files:
             validity["attempts"].update(json.loads(f.read_text(encoding="utf-8"))["attempts"])
     try:
-        result = evaluate(header, records, validity, reruns=reruns)
+        result = evaluate(header, records, validity, reruns=reruns, declared=declared)
     except ValueError as error:
         print(f"error: {error}", file=sys.stderr)
         return 2

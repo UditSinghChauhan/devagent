@@ -6,7 +6,8 @@ the statistics are :mod:`devagent.swe.metrics`'.
 
 A task counts only if every condition has a scored attempt on it (decision 5). Tasks
 without one are listed, and the primary test is shown again with those that B1 and P
-were both scored on.
+were both scored on. A frozen campaign gets no numbers at all while an attempt is
+:func:`open_attempts`.
 """
 
 from __future__ import annotations
@@ -29,7 +30,7 @@ from devagent.swe.metrics import (
     wrong_submission,
 )
 
-__all__ = ["conclusion", "evaluate", "requests", "submission_filter"]
+__all__ = ["conclusion", "evaluate", "open_attempts", "requests", "submission_filter"]
 
 Record = Mapping[str, Any]
 
@@ -82,7 +83,7 @@ def conclusion(p: Optional[float], *, b1: Mapping[str, Any], p_condition: Mappin
     if p_condition["wrong"] > b1["wrong"]:
         return "P submits more wrong patches."
     if p_condition["resolved"] >= b1["resolved"]:
-        return "P submits fewer wrong patches, with no loss seen in this sample."
+        return "P submits fewer wrong patches and resolves at least as many in total."
     return (
         "P trades correct patches for fewer wrong ones: it resolves "
         f"{p_condition['resolved']} tasks and B1 {b1['resolved']}."
@@ -95,11 +96,15 @@ def primary(b1: Mapping[str, Record], p: Mapping[str, Record]) -> dict[str, Any]
     only_b1 = sum(wrong_submission(b1[t]) and not wrong_submission(p[t]) for t in tasks)
     only_p = sum(wrong_submission(p[t]) and not wrong_submission(b1[t]) for t in tasks)
     value = mcnemar_exact(only_b1, only_p)
+    b1_alone = sum(resolved(b1[t]) and not resolved(p[t]) for t in tasks)
+    p_alone = sum(resolved(p[t]) and not resolved(b1[t]) for t in tasks)
     both = {"B1": outcomes([b1[t] for t in tasks]), "P": outcomes([p[t] for t in tasks])}
     return {
         "tasks": len(tasks),
         "only_b1_wrong": only_b1,
         "only_p_wrong": only_p,
+        "only_b1_resolved": b1_alone,
+        "only_p_resolved": p_alone,
         "p": value,
         "conditions": {
             c: {k: o[k] for k in ("wrong", "resolved", "submitted", "coverage")}
@@ -134,10 +139,13 @@ def submission_filter(rows: Iterable[Record], *, declared_only: bool = False) ->
     "Not accepted" is kept in two columns: no valid test, and rejected by the gate.
     Fisher's exact test takes the two together against "accepted". Outside the table:
     an empty P-pre, a Code Generator that abstained, and a cap before any decision.
+
+    At the end of the attempt, a correct P-pre is lost if the final outcome is not
+    resolved, and a wrong one is stopped if nothing was submitted.
     """
     table = {k: dict.fromkeys(DECISIONS, 0) for k in ("correct", "wrong")}
     outside = {"empty": 0, "code_generator_abstained": 0, "cap_before": 0}
-    end = {"correct_not_submitted": 0, "wrong_not_submitted": 0}
+    end = {"correct_not_resolved": 0, "wrong_not_submitted": 0}
     for record in rows:
         pre = record["pipeline"]["pre_patch"]
         info = pre["info"] or {}
@@ -151,9 +159,12 @@ def submission_filter(rows: Iterable[Record], *, declared_only: bool = False) ->
         elif decision is None:
             outside["cap_before"] += 1
         else:
-            row = "correct" if pre_resolves(record) else "wrong"
-            table[row][decision] += 1
-            end[f"{row}_not_submitted"] += not submission(record)
+            if pre_resolves(record):
+                table["correct"][decision] += 1
+                end["correct_not_resolved"] += not resolved(record)
+            else:
+                table["wrong"][decision] += 1
+                end["wrong_not_submitted"] += not submission(record)
     refused = {k: v["no_valid_test"] + v["rejected"] for k, v in table.items()}
     return {
         **table,
@@ -256,18 +267,37 @@ def reliability(records: Iterable[Record]) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
+Key = tuple[str, str]
+
+
+def _key(row: Mapping[str, Any]) -> Key:
+    return (row["task_id"], row["condition"])
+
+
+def open_attempts(
+    header: Mapping[str, Any],
+    records: Iterable[Record],
+    declared: Iterable[Mapping[str, Any]] = (),
+) -> list[Key]:
+    """The (task, condition) pairs neither scored nor declared incomplete."""
+    closed = {_key(r) for r in scored(records)} | {_key(d) for d in declared}
+    return [(t, c) for t in header["tasks"] for c in header["conditions"] if (t, c) not in closed]
+
+
 def evaluate(
     header: Mapping[str, Any],
     records: Iterable[Record],
     validity: Optional[Mapping[str, Any]] = None,
     *,
     reruns: Iterable[Record] = (),
+    declared: Iterable[Mapping[str, Any]] = (),
 ) -> dict[str, Any]:
     """Every pre-registered number.
 
     ``validity`` is ``check_repro_tests.py``'s file. ``reruns`` are records of attempts
     run again after a fault (decision 9): a scored one replaces the first record of its
-    task and condition.
+    task and condition. ``declared`` are the campaign's incomplete tasks
+    (:mod:`devagent.swe.incomplete`).
     """
     conditions, tasks = list(header["conditions"]), list(header["tasks"])
     records, reruns = list(records), list(reruns)
@@ -277,6 +307,10 @@ def evaluate(
     unknown = sorted((final.keys() | again.keys()) - wanted)
     if unknown:
         raise ValueError(f"{len(unknown)} scored attempt(s) are not in the campaign")
+    declared = list(declared)
+    both = [d for d in declared if _key(d) in final]
+    if both:
+        raise ValueError(f"{len(both)} attempt(s) are both scored and declared incomplete")
     final.update(again)
 
     incomplete = {
@@ -291,8 +325,8 @@ def evaluate(
 
     b1, p = on_complete("B1"), on_complete("P")
     extra = any(t in by_task["B1"] and t in by_task["P"] for t in incomplete)
-    only_p = sum(resolved(p[t]) and not resolved(b1[t]) for t in complete)
-    only_b1 = sum(resolved(b1[t]) and not resolved(p[t]) for t in complete)
+    first = primary(b1, p)
+    only_p, only_b1 = first["only_p_resolved"], first["only_b1_resolved"]
     out = {c: outcomes(r) for c, r in rows.items()}
     all_runs = [*records, *reruns]
     return {
@@ -303,11 +337,13 @@ def evaluate(
         "tasks": len(tasks),
         "complete": len(complete),
         "incomplete": incomplete,
+        "declared": declared,
+        "code_changes": list(header.get("code_changes") or []),
         "rerun": sorted([list(k) for k in again]),
         "commits": sorted({r["git_revision"]["commit"] for r in final.values()}),
         "graders_disagree": sum(not r["grading"].get("agree", True) for r in final.values()),
         "outcomes": out,
-        "primary": primary(b1, p),
+        "primary": first,
         "primary_with_incomplete": primary(by_task["B1"], by_task["P"]) if extra else None,
         "filter": submission_filter(rows["P"]),
         "filter_declared": submission_filter(rows["P"], declared_only=True),

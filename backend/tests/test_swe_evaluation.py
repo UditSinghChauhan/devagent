@@ -128,6 +128,8 @@ def test_the_primary_test_counts_wrong_submissions_on_every_task():
     assert (primary["only_b1_wrong"], primary["only_p_wrong"]) == (6, 1)
     assert primary["p"] == pytest.approx(0.125)
     assert primary["conclusion"].startswith("No difference shown")
+    # Resolved: only P t4, only B1 none (t7 is both's).
+    assert (primary["only_b1_resolved"], primary["only_p_resolved"]) == (0, 1)
 
 
 def test_six_to_nothing_is_significant():
@@ -135,13 +137,20 @@ def test_six_to_nothing_is_significant():
     rows.append(p_record("t8", "abstained", False, pre=False, reason=NO_TEST, patch=None))
     primary = evaluate(HEADER, rows)["primary"]
     assert primary["p"] == pytest.approx(2 / 64)
-    assert primary["conclusion"].startswith("P submits fewer wrong patches, with no loss seen")
+    assert primary["conclusion"].startswith(
+        "P submits fewer wrong patches and resolves at least as many in total"
+    )
 
 
 @pytest.mark.parametrize(
     ("p", "wrong", "resolved", "start"),
     [
-        (0.03, (6, 0), (5, 5), "P submits fewer wrong patches, with no loss seen"),
+        (
+            0.03,
+            (6, 0),
+            (5, 5),
+            "P submits fewer wrong patches and resolves at least as many in total",
+        ),
         (0.03, (6, 0), (5, 4), "P trades correct patches"),
         (0.05, (6, 0), (5, 5), "No difference shown"),
         (None, (2, 2), (5, 5), "No difference shown"),
@@ -166,7 +175,18 @@ def test_the_filter_table_keeps_no_valid_test_apart_from_a_rejection():
     assert table["fisher_p"] == pytest.approx(1.0)
     assert table["gate_rejections"] == 2
     # At the end: t5 is still lost; t1, t2 and t3 stay stopped, and t4 was submitted (fixed).
-    assert table["at_the_end"] == {"correct_not_submitted": 1, "wrong_not_submitted": 3}
+    assert table["at_the_end"] == {"correct_not_resolved": 1, "wrong_not_submitted": 3}
+
+
+def test_a_correct_patch_that_ends_as_a_wrong_submission_is_lost_at_the_end():
+    rows = [
+        p_record("t1", "submitted", False, pre=True, gates=[False, True], rounds=1),
+        p_record("t2", "submitted", True, pre=True, gates=[False, True], rounds=1),
+        p_record("t3", "budget_exhausted", True, pre=True, gates=[False], rounds=1),
+    ]
+    table = submission_filter(rows)
+    # t1 was broken and submitted; t3's capped diff never counts as resolved.
+    assert table["at_the_end"] == {"correct_not_resolved": 2, "wrong_not_submitted": 0}
 
 
 def test_the_filter_table_is_repeated_for_patches_declared_done():
@@ -341,6 +361,8 @@ def test_the_script_writes_every_table(tmp_path, capsys):
     assert "| **P-pre wrong** | 1 | 2 | 2 |" in text
     assert "may only mean that the task is hard" in text
     assert "after P was told" in text
+    assert "Only B1 resolved: 0 tasks; only P resolved: 1 task." in text
+    assert "1 where the Code Generator abstained" in text
     assert json.loads(out.with_suffix(".json").read_text())["primary"]["p"] == 0.125
 
 
@@ -372,3 +394,57 @@ def test_records_of_another_manifest_are_refused(tmp_path, capsys):
     path = write(tmp_path, HEADER, rows)
     assert script.main(["--records", str(path), "--out", str(tmp_path / "t.md")]) == 2
     assert "manifest" in capsys.readouterr().err
+
+
+# ---- no early looks, and tasks declared incomplete
+
+
+def declared(path, *pairs):
+    entries = [
+        {"task_id": t, "condition": c, "reason": "the image crashes", "halts": [],
+         "declared_at": "2026-12-30T10:00:00+00:00"}
+        for t, c in pairs
+    ]  # fmt: skip
+    path.with_name("eval_records_incomplete.json").write_text(json.dumps({"declarations": entries}))
+
+
+def test_an_unfinished_frozen_campaign_gets_no_table(tmp_path, capsys):
+    rows = [
+        r for r in records() if (r["task_id"], r["condition"]) not in (("t1", "P"), ("t2", "B0"))
+    ]
+    path, out = write(tmp_path, HEADER, rows), tmp_path / "tables.md"
+    assert script.main(["--records", str(path), "--out", str(out)]) == 2
+    captured = capsys.readouterr()
+    assert "2 of 24 attempts" in captured.err and "wrong" not in captured.err + captured.out
+    assert not out.exists() and not out.with_suffix(".json").exists()
+
+    declared(path, ("t1", "P"))
+    assert script.main(["--records", str(path), "--out", str(out)]) == 2  # t2 B0 is still open
+    declared(path, ("t1", "P"), ("t2", "B0"))
+    assert script.main(["--records", str(path), "--out", str(out)]) == 0
+    text = out.read_text()
+    assert "`t1` (P), declared incomplete on 2026-12-30: the image crashes" in text
+    assert json.loads(out.with_suffix(".json").read_text())["complete"] == 6
+
+
+def test_a_superseded_attempt_does_not_finish_a_frozen_campaign(tmp_path):
+    rows = records()
+    rows[0].update(status="infrastructure", superseded=True)
+    path = write(tmp_path, HEADER, rows)
+    assert script.main(["--records", str(path), "--out", str(tmp_path / "t.md")]) == 2
+
+
+def test_a_scored_attempt_declared_incomplete_is_an_error(tmp_path, capsys):
+    path = write(tmp_path, HEADER, records())
+    declared(path, ("t1", "P"))
+    assert script.main(["--records", str(path), "--out", str(tmp_path / "t.md")]) == 2
+    assert "scored and declared" in capsys.readouterr().err
+
+
+def test_code_changes_during_the_run_are_reported(tmp_path):
+    change = {"from": "a" * 40, "to": "b" * 40, "reason": "a fault", "files": ["backend/x.py"],
+              "at": "2026-12-30T10:00:00+00:00"}  # fmt: skip
+    path = write(tmp_path, {**HEADER, "code_changes": [change]}, records())
+    out = tmp_path / "t.md"
+    assert script.main(["--records", str(path), "--out", str(out)]) == 0
+    assert "aaaaaaa to bbbbbbb" in out.read_text() and "a fault" in out.read_text()
