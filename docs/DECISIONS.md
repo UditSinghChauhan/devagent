@@ -4661,3 +4661,32 @@ superseded attempt isn't in those.
 **Still open:** a re-run gets its first calls from the cache in almost no time, so its
 active time is too low. In the 80 stored attempts this was at most 136 s for a scored
 one. It is decision 7 in `docs/plan/PREREGISTRATION.md`.
+
+---
+
+## 2026-12-24 — The four invalid evaluation candidates so far
+
+**Status:** Findings, from the saved report and logs. Nothing was run again.
+**Milestone:** v1 W3
+
+40 of 50 candidates are done: 36 valid, 4 invalid. By position in draw order:
+
+| Position | Failed | Reason |
+|---|---|---|
+| 2 | Ours, 3 of 3 (2 of 2,585 regression tests). Official, run 3 only | **Needs a network.** Our containers have none. The official run failed because a public web API refused it for too many requests (HTTP 403). Accepted by Udit on 23 Dec |
+| 23 | Ours, 3 of 3 (71 of 72 tests). Official passed 3 of 3 | **Needs a network, by strong evidence.** The tests take 128 s with a network and 4 to 6 s without one |
+| 28 | Ours, 3 of 3 (1 regression test, always the same). Official passed 3 of 3 | **Probably needs a network; not confirmed.** The test is about reading a file argument |
+| 32 | Ours, 3 of 3 (all 54 tests). Official passed 3 of 3 | **Needs a network, by strong evidence.** On import, the package fetches a git submodule that the image lacks |
+
+- For all four, the same tests also fail in our run with the empty patch, so the failure
+  doesn't come from the patch.
+- **Sleep and network.** No sleep or network change was logged while any of the four was
+  being graded. The PC slept from 16:58 to 20:08 IST on 23 Dec, in the middle of
+  candidate 2's turn, but all its graded runs came after 20:10. Windows was in Modern
+  Standby (screen off) for all of 23 and part of 28. Both kept running at normal speed,
+  and the official runs beside them passed.
+- **No re-run is proposed.** Our runs gave the same result every time, and the network
+  is off by design. Our grader doesn't save its test output, so 28's error text is lost;
+  running that one test once would settle the cause, but not change the verdict.
+- **Batch A is already determined:** it is the first 30 valid candidates, and 36 of the
+  first 40 are valid.
