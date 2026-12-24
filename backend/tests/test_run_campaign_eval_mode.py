@@ -682,3 +682,260 @@ def test_a_condition_that_crashes_twice_can_be_declared_and_the_run_ends(eval_wo
     incomplete.declare(w.records, w.header(), batch_a_task(w), "P", "it crashes every time")
     assert w.run() == 0
     assert "done=2/2" in w.status()
+
+
+# ---- a fault's re-runs (decision 9)
+
+SHARED = {"touches_shared_code": True, "conditions": ["B0", "B1", "P"]}
+
+
+class RerunWorld:
+    """A finished main campaign whose code was then fixed; the plan is written per test."""
+
+    def __init__(self, w: EvalWorld):
+        self.w, self.main = w, w.records
+        self.records = w.records.with_name("records_rerun.jsonl")
+        self.plan_file = w.records.with_name("records_rerun_plan.json")
+
+    def finish_main(self):
+        assert self.w.run() == 0
+        self.w.commit("the main run")
+
+    def fix(self, text="two\n"):
+        """Commit a fix and declare it: the finished campaign runs nothing more."""
+        (self.w.repo / "backend" / "a.py").write_text(text)
+        self.w.commit("fix a fault")
+        asked = len(self.w.model.requests)
+        assert self.w.run("--fault-fix", "a fault") == 0
+        assert len(self.w.model.requests) == asked
+        self.fixed_at = self.w.head()
+
+    def plan(self, *, commit=True, campaign="eval-test", **changes):
+        fault = {
+            "fix_commit": self.fixed_at, "fault": "the gate read the wrong file",
+            "trigger_rule": "every P attempt", "task_derivation": "so every task",
+            "touches_shared_code": False, "confirmed_by": "Udit", "conditions": ["P"],
+            "tasks": [batch_a_task(self.w)], **changes,
+        }  # fmt: skip
+        self.plan_file.write_text(json.dumps(
+            {"schema": "devagent.swe.rerun_plan/v1", "campaign": campaign, "faults": [fault]}
+        ))  # fmt: skip
+        if commit:
+            self.w.commit("the plan")
+
+    def argv(self, *extra, conditions=("P",), name="eval-test-rerun"):
+        return [*self.w.argv(), "--name", name, "--records", str(self.records),
+                "--rerun-plan", str(self.plan_file), "--conditions", *conditions,
+                "--status-file", str(self.w.tmp / "status"), *extra]  # fmt: skip
+
+    def run(self, *extra, **kwargs):
+        return script.main(self.argv(*extra, **kwargs))
+
+    def rows(self):
+        return [json.loads(x) for x in self.records.read_text().splitlines()]
+
+    def header(self):
+        return json.loads(self.records.with_name("records_rerun_campaign.json").read_text())
+
+
+@pytest.fixture
+def rerun_world(eval_world):
+    r = RerunWorld(eval_world)
+    r.finish_main()
+    return r
+
+
+def refused(r: RerunWorld, capsys, text, *extra, **kwargs):
+    capsys.readouterr()
+    asked = len(r.w.model.requests)
+    assert r.run(*extra, **kwargs) == 2
+    assert text in capsys.readouterr().err
+    assert not r.records.exists() and len(r.w.model.requests) == asked
+
+
+def test_a_rerun_runs_only_the_planned_condition_in_its_own_files(rerun_world, capsys):
+    r = rerun_world
+    before = r.main.read_text()
+    r.fix()
+    r.plan()
+    assert r.run() == 0
+    out = capsys.readouterr().out
+    assert "backend/a.py" in out and r.fixed_at[:7] in out  # the files Udit confirms on
+    (row,) = r.rows()
+    assert row["condition"] == "P" and row["campaign_id"] == "eval-test-rerun"
+    assert row["git_revision"]["commit"] == r.w.head() and row["manifest"]["status"] == "frozen"
+    assert r.main.read_text() == before
+    header = r.header()
+    assert header["rerun"]["campaign"] == "eval-test" and header["tasks"] == [batch_a_task(r.w)]
+    assert header["rerun"]["plan_hash"].startswith("sha256:")
+    assert header["conditions"] == ["P"]
+    main = r.w.header()
+    assert all(header[k] == main[k] for k in ("model", "caps", "seed", "manifest", "dataset"))
+    assert "done=1/1" in r.w.status() and "state=done" in r.w.status()
+
+
+def test_a_rerun_gets_fresh_answers_and_keeps_the_order_rule(rerun_world):
+    r = rerun_world
+    r.fix()
+    r.plan(**SHARED)
+    r.w.model.scripts = ScriptedModel().scripts
+    asked = len(r.w.model.requests)
+    assert r.run(conditions=("B0", "B1", "P")) == 0
+    assert len(r.w.model.requests) == asked + 6
+    assert not any(c["cached"] for row in r.rows() for c in row["calls"])
+    assert [x["condition"] for x in r.rows()] == [x["condition"] for x in r.w.scored()]
+
+
+def test_a_rerun_stops_halts_and_resumes_like_the_main_run(rerun_world, monkeypatch):
+    r = rerun_world
+    r.fix()
+    r.plan()
+    monkeypatch.setitem(campaign_module.RUNNERS, "P", crash)
+    own = ["--lock", str(r.w.tmp / "lock"), "--status-file", str(r.w.tmp / "status"), "--"]
+    (r.w.tmp / "status").unlink()
+
+    def cron_run():
+        return cron.main([*own, *r.argv()], runner=script.main)
+
+    assert cron_run() == 3
+    (halt,) = incomplete.load_halts(r.records)
+    assert halt["condition"] == "P" and incomplete.load_halts(r.main) == []
+    assert cron_run() == 0  # left alone while halted
+    monkeypatch.setitem(campaign_module.RUNNERS, "P", stub_p)
+    (r.w.tmp / "status").unlink()
+    assert cron_run() == 0
+    assert len(r.rows()) == 1 and "state=done" in r.w.status()
+
+
+def test_two_tasks_and_two_faults_run_exactly_the_planned_attempts(eval_world):
+    w = eval_world
+    tasks = [e["instance_id"] for e in w.manifest["evaluation"][:2]]
+    assert len(tasks) == 2
+    w.manifest["evaluation"][1]["batch"] = "A"
+    w.rehash()
+    w.commit("two tasks")
+    w.model.scripts = {k: v * 2 for k, v in ScriptedModel().scripts.items()}
+    r = RerunWorld(w)
+    r.finish_main()
+    r.fix()
+    r.plan(commit=False, tasks=[tasks[1]])
+    plan = json.loads(r.plan_file.read_text())
+    plan["faults"].append({**plan["faults"][0], "conditions": ["B1"], "tasks": [tasks[0]]})
+    r.plan_file.write_text(json.dumps(plan))
+    w.commit("the plan")
+    w.model.scripts = ScriptedModel().scripts
+    assert r.run(conditions=("B1", "P")) == 0
+    assert {(x["task_id"], x["condition"]) for x in r.rows()} == {
+        (tasks[1], "P"), (tasks[0], "B1")}  # fmt: skip
+    assert "done=2/2" in w.status()
+
+
+def test_a_rerun_needs_a_finished_main_campaign(eval_world, capsys):
+    w = eval_world
+    started(w)  # one of three attempts
+    (w.repo / "backend" / "a.py").write_text("two\n")
+    w.commit("fix a fault")
+    w.remaining[0] = 0
+    assert w.run("--fault-fix", "a fault") == 3
+    w.remaining[0] = 450
+    r = RerunWorld(w)
+    r.fixed_at = w.head()
+    r.plan()
+    refused(r, capsys, "2 of 3 attempts")
+
+
+def test_a_rerun_needs_a_declared_fix_and_exactly_its_code(rerun_world, capsys):
+    r = rerun_world
+    r.fixed_at = r.w.head()
+    r.plan()
+    refused(r, capsys, "no declared fault fix")
+    git(r.w.repo, "rm", "-q", str(r.plan_file))
+    r.w.commit("no plan")
+
+    r.fix()
+    r.plan()
+    (r.w.repo / "scripts" / "a.py").write_text("two\n")
+    r.w.commit("one more change")
+    refused(r, capsys, "scripts/a.py")
+    refused(r, capsys, "--fault-fix", "--fault-fix", "again")
+
+
+def test_the_plan_is_committed_after_the_fix_and_outside_the_locked_paths(rerun_world, capsys):
+    r = rerun_world
+    r.fixed_at = "0" * 40
+    r.plan()  # before the fix
+    r.fix()
+    r.w.commit("the main run's header, with the fix")
+    text = r.plan_file.read_text().replace("0" * 40, r.fixed_at)
+    refused(r, capsys, "not a fix declared")
+    r.plan_file.write_text(text)
+    refused(r, capsys, "uncommitted")
+    r.w.commit("the plan")
+    assert r.run("--check-only") == 0
+
+    locked = r.w.repo / "config" / "records_rerun_plan.json"
+    git(r.w.repo, "mv", str(r.plan_file), str(locked))
+    r.w.commit("a plan inside the locked paths")
+    r.plan_file = locked
+    refused(r, capsys, "locked")
+
+
+def test_a_plan_as_it_was_at_the_fix_is_refused(rerun_world, capsys, monkeypatch):
+    r = rerun_world
+    r.fix()
+    r.plan()
+    # The same file, with a header that calls the plan's own commit the fix.
+    header = r.w.header()
+    header["code_changes"][0]["to"] = r.w.head()
+    (r.main.parent / "records_campaign.json").write_text(json.dumps(header))
+    r.fixed_at = r.w.head()
+    r.w.commit("header")
+    monkeypatch.setattr(script, "load_plan", lambda path, real=script.load_plan: _with_fix(
+        real(path), r.fixed_at))  # fmt: skip
+    refused(r, capsys, "after the fix")
+
+
+def _with_fix(plan, commit):
+    from dataclasses import replace
+
+    return replace(plan, faults=tuple({**f, "fix_commit": commit} for f in plan.faults))
+
+
+def test_a_rerun_keeps_its_own_name_records_conditions_and_batch(rerun_world, capsys):
+    r = rerun_world
+    r.fix()
+    r.plan()
+    refused(r, capsys, "name of its own", name="eval-test")
+    refused(r, capsys, "--conditions P", conditions=("B1", "P"))
+    refused(r, capsys, "--conditions P", conditions=("B0", "B1", "P"))
+    refused(r, capsys, "records_rerun.jsonl", "--records", str(r.main.with_name("x.jsonl")))
+    refused(r, capsys, "manifest", "--batch", "B")
+    refused(r, capsys, "seed", "--seed", "1")
+
+
+def test_check_only_names_the_plans_size_and_files_but_no_task(rerun_world, capsys):
+    r = rerun_world
+    r.fix()
+    r.plan()
+    capsys.readouterr()
+    assert r.run("--check-only") == 0
+    out = capsys.readouterr().out
+    assert "1 attempt" in out and "backend/a.py" in out and "confirmed by Udit" in out
+    assert batch_a_task(r.w) not in out and not r.records.exists()
+
+
+def test_the_plan_cannot_change_once_its_reruns_have_started(rerun_world, capsys):
+    r = rerun_world
+    r.fix()
+    r.plan()
+    assert r.run() == 0
+    r.plan(trigger_rule="another rule")
+    capsys.readouterr()
+    assert r.run() == 2
+    assert "rerun" in capsys.readouterr().err
+
+
+def test_a_rerun_plan_is_for_eval_mode_only(eval_world, tmp_path):
+    with pytest.raises(SystemExit):
+        script.main(["--name", "x", "--records", "r.jsonl", "--tasks", "t",
+                     "--rerun-plan", str(tmp_path / "p.json")])  # fmt: skip

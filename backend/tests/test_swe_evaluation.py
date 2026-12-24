@@ -327,12 +327,52 @@ def test_a_task_missing_a_condition_is_left_out_and_the_primary_is_shown_both_wa
 
 def test_records_run_again_after_a_fault_replace_the_first_ones():
     again = record("t8", "B1", "submitted", True)
-    again["attempt_id"] = "again"
-    result = evaluate(HEADER, records(), reruns=[again])
+    result = evaluate(HEADER, records(), reruns=[again], planned=[("t8", "B1")])
     assert result["outcomes"]["B1"]["resolved"] == 2
     assert result["rerun"] == [["t8", "B1"]]
-    with pytest.raises(ValueError, match="not in the campaign"):
-        evaluate(HEADER, records(), reruns=[record("t99", "B1", "submitted", True)])
+    stray = record("t7", "B1", "submitted", True)
+    with pytest.raises(ValueError, match="not in the re-run plan"):
+        evaluate(HEADER, records(), reruns=[again, stray], planned=[("t8", "B1")])
+
+
+def test_a_planned_attempt_never_falls_back_to_the_old_score():
+    planned = [("t8", "B1"), ("t7", "P")]
+    again = record("t8", "B1", "submitted", True)
+    with pytest.raises(ValueError, match="1 planned"):
+        evaluate(HEADER, records(), reruns=[again], planned=planned)
+    entry = {"task_id": "t7", "condition": "P", "reason": "it crashes", "declared_at": "2026"}
+    result = evaluate(HEADER, records(), reruns=[again], planned=planned, rerun_declared=[entry])
+    assert result["incomplete"] == {"t7": ["P"]} and result["declared"] == [entry]
+    assert result["outcomes"]["P"]["scored"] == 7
+    with pytest.raises(ValueError, match="scored and declared"):
+        evaluate(HEADER, records(), reruns=[again], planned=[("t8", "B1")],
+                 rerun_declared=[{**entry, "task_id": "t8", "condition": "B1"}])  # fmt: skip
+
+
+def test_a_rerun_completes_a_task_the_main_run_declared_incomplete():
+    rows = [r for r in records() if (r["task_id"], r["condition"]) != ("t8", "B1")]
+    entry = {"task_id": "t8", "condition": "B1", "reason": "it crashed", "declared_at": "2026"}
+    again = record("t8", "B1", "submitted", True)
+    result = evaluate(HEADER, rows, reruns=[again], planned=[("t8", "B1")], declared=[entry])
+    assert result["incomplete"] == {} and result["declared"] == []
+    assert evaluate(HEADER, rows, declared=[entry])["incomplete"] == {"t8": ["B1"]}
+
+
+def test_test_validity_is_read_from_the_campaign_of_the_attempt():
+    # The two campaigns give the same attempt id to different attempts.
+    def tests(result):
+        return {f"{t}__P__1": [{"version": "original", "final": True, "result": result}]
+                for t in ("t3", "t4", "t7", "t8")}  # fmt: skip
+
+    again = p_record("t7", "submitted", True, pre=True, gates=[True])
+    kwargs = {"reruns": [again], "planned": [("t7", "P")]}
+    main = {"attempts": tests("right")}
+    result = evaluate(
+        HEADER, records(), main, rerun_validity={"attempts": tests("wrong")}, **kwargs
+    )
+    assert result["test_validity"]["final"] == {"right": 3, "wrong": 1, "none": 4}
+    with pytest.raises(ValueError, match="no validity result"):  # never the old attempt's
+        evaluate(HEADER, records(), main, **kwargs)
 
 
 # ---- the script
@@ -448,3 +488,94 @@ def test_code_changes_during_the_run_are_reported(tmp_path):
     out = tmp_path / "t.md"
     assert script.main(["--records", str(path), "--out", str(out)]) == 0
     assert "aaaaaaa to bbbbbbb" in out.read_text() and "a fault" in out.read_text()
+
+
+# ---- the re-runs of a fault
+
+FIX = "b" * 40
+FIXED = {
+    **HEADER,
+    "code_changes": [{"from": "a" * 40, "to": FIX, "reason": "a fault", "files": ["backend/x.py"],
+                      "at": "2026-12-30T10:00:00+00:00"}],
+}  # fmt: skip
+
+
+def write_plan(path, tasks=("t8",), conditions=("P",)):
+    from devagent.swe.rerun import PLAN_SCHEMA, load_plan, plan_path
+
+    fault = {"fix_commit": FIX, "fault": "the gate read the wrong file", "trigger_rule": "a rule",
+             "task_derivation": "from the rule", "touches_shared_code": False,
+             "confirmed_by": "Udit", "conditions": list(conditions), "tasks": list(tasks)}  # fmt: skip
+    plan_path(path).write_text(
+        json.dumps({"schema": PLAN_SCHEMA, "campaign": "eval", "faults": [fault]})
+    )
+    return load_plan(plan_path(path))
+
+
+def write_reruns(path, plan, rows, **changes):
+    header = {**FIXED, "campaign_id": "eval-rerun", "conditions": plan.conditions,
+              "tasks": sorted(plan.tasks), "rerun": {"campaign": "eval", "plan_hash": plan.hash},
+              **changes}  # fmt: skip
+    path.with_name("eval_records_rerun.jsonl").write_text(
+        "".join(json.dumps(r) + "\n" for r in rows)
+    )
+    path.with_name("eval_records_rerun_campaign.json").write_text(json.dumps(header))
+
+
+def test_a_plan_blocks_every_table_until_its_attempts_are_closed(tmp_path, capsys):
+    path, out = write(tmp_path, FIXED, records()), tmp_path / "tables.md"
+    argv = ["--records", str(path), "--out", str(out)]
+    plan = write_plan(path, tasks=("t7", "t8"))
+    assert script.main(argv) == 2  # nothing was run again yet
+    assert "2 of 2 planned" in capsys.readouterr().err
+
+    write_reruns(path, plan, [p_record("t8", "submitted", True, pre=True, gates=[True])])
+    assert script.main(argv) == 2
+    assert "1 of 2 planned" in capsys.readouterr().err and not out.exists()
+
+    entry = {"task_id": "t7", "condition": "P", "reason": "it crashes", "halts": [],
+             "declared_at": "2026-12-31T10:00:00+00:00"}  # fmt: skip
+    path.with_name("eval_records_rerun_incomplete.json").write_text(
+        json.dumps({"declarations": [entry]})
+    )
+    assert script.main(argv) == 0
+    result = json.loads(out.with_suffix(".json").read_text())
+    assert result["incomplete"] == {"t7": ["P"]}
+    assert result["without_reruns"]["incomplete"] == {}
+
+
+def test_the_tables_are_shown_with_and_without_the_reruns(tmp_path):
+    path, out = write(tmp_path, FIXED, records()), tmp_path / "tables.md"
+    plan = write_plan(path)
+    write_reruns(path, plan, [p_record("t8", "submitted", True, pre=True, gates=[True])])
+    assert script.main(["--records", str(path), "--out", str(out)]) == 0
+    result = json.loads(out.with_suffix(".json").read_text())
+    assert result["outcomes"]["P"]["resolved"] == 3 and result["rerun"] == [["t8", "P"]]
+    first = result["without_reruns"]
+    assert first["outcomes"]["P"]["resolved"] == 2 and first["rerun"] == []
+    text = out.read_text()
+    assert text.count("## Primary analysis") == 2 and text.count("## Per task") == 2
+    assert text.startswith("# Evaluation results\n")
+    assert "# The main run alone, without the re-runs" in text
+    assert "the gate read the wrong file" in text
+
+
+def test_reruns_without_their_plan_or_from_another_plan_are_refused(tmp_path, capsys):
+    path, out = write(tmp_path, FIXED, records()), tmp_path / "tables.md"
+    argv = ["--records", str(path), "--out", str(out)]
+    plan = write_plan(path)
+    rows = [p_record("t8", "submitted", True, pre=True, gates=[True])]
+    write_reruns(path, plan, rows, rerun={"campaign": "eval", "plan_hash": "sha256:other"})
+    assert script.main(argv) == 2
+    assert "another plan" in capsys.readouterr().err
+
+    write_reruns(path, plan, rows)
+    path.with_name("eval_records_rerun_plan.json").unlink()
+    assert script.main(argv) == 2
+    assert "no plan" in capsys.readouterr().err and not out.exists()
+
+
+def test_a_rerun_is_never_evaluated_on_its_own(tmp_path, capsys):
+    path = write(tmp_path, {**FIXED, "rerun": {"campaign": "eval", "plan_hash": "x"}}, records())
+    assert script.main(["--records", str(path), "--out", str(tmp_path / "t.md")]) == 2
+    assert "main campaign" in capsys.readouterr().err

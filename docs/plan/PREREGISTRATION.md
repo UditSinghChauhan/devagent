@@ -22,7 +22,7 @@
   `experiments/w3/p_v3_check_report.md`.
 
 **Settled on 25 Dec, before any evaluation run:** the code lock, the rule for incomplete
-tasks, what "lost" and "stopped" mean at the end of an attempt (section 7), the wording in
+tasks, crashes in our own code, how a fault's re-runs are made, what "lost" and "stopped" mean at the end of an attempt (section 7), the wording in
 section 6, and the rule against early looks.
 
 ## 1. Question
@@ -80,8 +80,9 @@ a reason, and the campaign's header keeps the reason, the files and both commits
 **No early looks.**
 
 - All 30 tasks run, whatever the results. There is no early stopping.
-- No table is made until every attempt is scored or declared incomplete (decision 5). The
-  analysis script refuses before that.
+- No table is made until every attempt is scored or declared incomplete (decision 5). If a
+  fault needs re-runs (decision 9), this holds for them too. The analysis script refuses
+  before that.
 - **The run is not blind.** Its log and its records show each verdict as it is graded. No
   decision may be based on them: a fault or an incomplete task is judged by the rules in
   section 10, never by a score.
@@ -284,5 +285,22 @@ the fix:
   could trigger**, whatever the earlier results were.
 - If the fix changes code that the conditions share, all three are run again on those
   tasks.
-- Both sets of records are kept and reported. The new ones are used in the tables.
+- Both sets of records are kept and reported. The new ones are used in the tables, and
+  every table is also shown from the main run alone.
 - The change to the code is declared and saved as the code lock in section 3 says.
+
+How the re-runs are made:
+
+- **They follow a committed plan.** It states the fault, the rule for when it can trigger,
+  the conditions, every task where it could trigger, and how that list follows from the
+  rule. It never refers to a score. Udit confirms in it whether the fix touches code that
+  the conditions share.
+- **They start only when the main run is finished,** with exactly the fixed code. The plan is
+  committed after the fix and can't change once the re-runs have started.
+- They use the same manifest, settings, order rule and graders, and new answers from the
+  model.
+- **The old score never stands in for a planned attempt.** If a re-run is declared incomplete
+  (decision 5), its task is incomplete.
+
+**A fault that can only be fixed by changing the model, the prompts, the caps or the tasks
+ends this evaluation.** Another one needs a new pre-registration.

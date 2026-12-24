@@ -289,29 +289,50 @@ def evaluate(
     records: Iterable[Record],
     validity: Optional[Mapping[str, Any]] = None,
     *,
-    reruns: Iterable[Record] = (),
     declared: Iterable[Mapping[str, Any]] = (),
+    planned: Iterable[Key] = (),
+    reruns: Iterable[Record] = (),
+    rerun_declared: Iterable[Mapping[str, Any]] = (),
+    rerun_validity: Optional[Mapping[str, Any]] = None,
 ) -> dict[str, Any]:
     """Every pre-registered number.
 
-    ``validity`` is ``check_repro_tests.py``'s file. ``reruns`` are records of attempts
-    run again after a fault (decision 9): a scored one replaces the first record of its
-    task and condition. ``declared`` are the campaign's incomplete tasks
-    (:mod:`devagent.swe.incomplete`).
+    ``validity`` is ``check_repro_tests.py``'s file, and ``declared`` are the campaign's
+    incomplete tasks (:mod:`devagent.swe.incomplete`).
+
+    ``planned`` are the attempts run again after a fault (decision 9,
+    :mod:`devagent.swe.rerun`). Only their record in ``reruns`` counts. One that is in
+    ``rerun_declared`` makes its task incomplete, and one that is neither is an error:
+    the first record is never used in its place.
     """
     conditions, tasks = list(header["conditions"]), list(header["tasks"])
     records, reruns = list(records), list(reruns)
     final = {(r["task_id"], r["condition"]): r for r in scored(records)}
     again = {(r["task_id"], r["condition"]): r for r in scored(reruns)}
+    planned, rerun_declared = set(planned), list(rerun_declared)
     wanted = {(t, c) for t in tasks for c in conditions}
-    unknown = sorted((final.keys() | again.keys()) - wanted)
+    unknown = (final.keys() | planned) - wanted
     if unknown:
-        raise ValueError(f"{len(unknown)} scored attempt(s) are not in the campaign")
+        raise ValueError(f"{len(unknown)} attempt(s) are not in the campaign")
+    stray = (again.keys() | {_key(d) for d in rerun_declared}) - planned
+    if stray:
+        raise ValueError(f"{len(stray)} attempt(s) run again are not in the re-run plan")
     declared = list(declared)
     both = [d for d in declared if _key(d) in final]
+    both += [d for d in rerun_declared if _key(d) in again]
     if both:
         raise ValueError(f"{len(both)} attempt(s) are both scored and declared incomplete")
-    final.update(again)
+    unfinished = planned - again.keys() - {_key(d) for d in rerun_declared}
+    if unfinished:
+        raise ValueError(f"{len(unfinished)} planned re-run(s) are neither scored nor declared")
+    final = {k: r for k, r in final.items() if k not in planned} | again
+    declared = [d for d in declared if _key(d) not in planned] + rerun_declared
+    if validity is not None and again:
+        # Both campaigns number their attempts from 1, so the same id names two of them.
+        # Only the re-run's is in the tables.
+        found = (rerun_validity or {"attempts": {}})["attempts"]
+        ids = [r["attempt_id"] for r in again.values()]
+        validity = {"attempts": {**validity["attempts"], **{i: found.get(i, []) for i in ids}}}
 
     incomplete = {
         t: missing for t in tasks if (missing := [c for c in conditions if (t, c) not in final])

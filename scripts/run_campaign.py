@@ -27,6 +27,11 @@ commits and the reason in the campaign's header. ``--check-only`` prints what it
 hashes, no task names) and stops. A manifest with status ``rehearsal`` takes the same
 path with development tasks only, and its campaign's name must say ``rehearsal``.
 
+``--rerun-plan PLAN`` runs a fault's re-runs (pre-registration, decision 9) down the same
+path: only the attempts that the committed plan names (:mod:`devagent.swe.rerun`), once the
+main campaign is finished and with exactly its last declared fix. They have a campaign name
+of their own and go to ``<main records stem>_rerun.jsonl``.
+
 An exception that nothing handles halts the campaign (``state=halted`` and a line in
 ``<records stem>_halts.jsonl``), so cron does not repeat it. The attempt's checkpoint is
 kept. An interrupt or a kill is not one: the next start resumes.
@@ -91,6 +96,7 @@ from devagent.swe.dataset_copy import (  # noqa: E402
     open_dataset_copy,
     read_dataset_copy,
 )
+from devagent.swe.evaluation import open_attempts  # noqa: E402
 from devagent.swe.grading import OfficialGrader, grade_ours  # noqa: E402
 from devagent.swe.incomplete import (  # noqa: E402
     UNEXPECTED,
@@ -104,6 +110,13 @@ from devagent.swe.pipeline import P_BUDGETS, P_GRAPH_VERSION  # noqa: E402
 from devagent.swe.pipeline.prompts import role_prompt_fingerprints  # noqa: E402
 from devagent.swe.preflight import first_problem  # noqa: E402
 from devagent.swe.prompting import SWE_B1_SYSTEM_V2, SWE_TASK_V2  # noqa: E402
+from devagent.swe.rerun import (  # noqa: E402
+    Plan,
+    PlanError,
+    load_plan,
+    main_records,
+    rerun_records,
+)
 from devagent.swe.sandbox import (  # noqa: E402
     DockerSandbox,
     SandboxError,
@@ -195,6 +208,7 @@ FIXED = (
     "patch_rule",
     "dataset",
     "manifest",
+    "rerun",
 )
 
 
@@ -384,16 +398,93 @@ def check_header(
     tmp.replace(path)
 
 
-def manifest_in_repository(manifest: Path) -> Optional[str]:
-    """The manifest's path in HEAD, or ``None`` if git does not have it there."""
+def path_in_head(file: Path) -> Optional[str]:
+    """The file's path in HEAD, or ``None`` if git does not have it there."""
     try:
-        path = manifest.resolve().relative_to(ROOT.resolve()).as_posix()
+        path = file.resolve().relative_to(ROOT.resolve()).as_posix()
     except ValueError:
         return None
     tracked = subprocess.run(
         ["git", "cat-file", "-e", f"HEAD:{path}"], cwd=ROOT, capture_output=True, check=False
     )
     return path if tracked.returncode == 0 else None
+
+
+def locked_paths(args: argparse.Namespace) -> list[str]:
+    manifest = path_in_head(Path(args.manifest))
+    return [*LOCKED_PATHS, *([manifest] if manifest else [])]
+
+
+def check_rerun(
+    args: argparse.Namespace, manifest: dict[str, Any], batch_tasks: Sequence[str]
+) -> tuple[Plan, dict[str, Any]]:
+    """The plan and the main campaign's header, if decision 9 allows the re-runs now."""
+    file = Path(args.rerun_plan)
+    main = main_records(file)
+    plan = load_plan(file)
+    path = path_in_head(file)
+    if path is None:
+        raise PlanError(f"commit the plan first: {file} is not in HEAD")
+    locked = locked_paths(args)
+    if any(path == p or path.startswith(f"{p}/") for p in locked):
+        raise PlanError(f"the plan must lie outside the locked paths: {path}")
+    if not header_path(main).exists():
+        raise PlanError(f"no main campaign at {header_path(main)}")
+    header = json.loads(header_path(main).read_text(encoding="utf-8"))
+    if Path(args.records).resolve() != rerun_records(main).resolve():
+        raise PlanError(f"the re-runs of {main.name} go to {rerun_records(main)}")
+    if args.name == header["campaign_id"]:
+        raise PlanError("the re-runs need a campaign name of its own, not the main campaign's")
+    plan.check_against(header)
+    if header.get("manifest") != manifest or header["tasks"] != list(batch_tasks):
+        raise PlanError("the re-runs need the main campaign's manifest and batch")
+    if list(args.conditions) != plan.conditions:
+        raise PlanError(f"this plan runs only --conditions {' '.join(plan.conditions)}")
+    waiting = open_attempts(header, RecordStore(main).load(), load_declared(main))
+    if waiting:
+        total = len(header["tasks"]) * len(header["conditions"])
+        raise PlanError(
+            f"{header['campaign_id']} is not finished: {len(waiting)} of {total} attempts are "
+            "neither scored nor declared incomplete"
+        )
+    # The last fix holds the earlier ones too, so the code must equal that one.
+    last = header["code_changes"][-1]["to"]
+    changed = changed_since(ROOT, last, locked)
+    if changed:
+        raise PlanError(
+            f"locked files differ from the declared fix {last[:7]}: {', '.join(changed[:5])}"
+        )
+    for fault in plan.faults:
+        if not changed_since(ROOT, fault["fix_commit"], [path]):
+            raise PlanError(f"commit the plan after the fix {fault['fix_commit'][:7]}")
+    return plan, header
+
+
+def describe_plan(plan: Plan, header: dict[str, Any]) -> str:
+    """Counts and changed files, never a task."""
+    files = {c["to"]: c["files"] for c in header["code_changes"]}
+    n = len(plan.attempts)
+    lines = [f"re-run plan {plan.hash}: {n} attempt{'s' if n != 1 else ''} of {plan.campaign}"]
+    for fault in plan.faults:
+        shared = "touches" if fault["touches_shared_code"] else "does not touch"
+        lines += [
+            f"  fix {fault['fix_commit'][:7]}, {len(fault['tasks'])} task(s), "
+            f"{' '.join(fault['conditions'])}. It {shared} code the conditions share, "
+            f"confirmed by {fault['confirmed_by']}. Changed files:",
+            *(f"    {f}" for f in files[fault["fix_commit"]]),
+        ]
+    return "\n".join(lines)
+
+
+def check_same_settings(main: dict[str, Any], header: dict[str, Any]) -> None:
+    """The re-runs differ from the main campaign in nothing but their attempts."""
+    own = {"conditions", "tasks", "prompts", "rerun"}
+    keys = [k for k in (*FIXED, "official_harness") if k not in own]
+    changed = [k for k in keys if main.get(k) != header.get(k)]
+    if any(main["prompts"].get(c) != header["prompts"][c] for c in header["conditions"]):
+        changed.append("prompts")
+    if changed:
+        raise PlanError(f"the re-runs differ from the main campaign in: {changed}")
 
 
 def code_lock(args: argparse.Namespace, commit: str) -> Optional[dict[str, Any]]:
@@ -415,8 +506,7 @@ def code_lock(args: argparse.Namespace, commit: str) -> Optional[dict[str, Any]]
     header = json.loads(path.read_text(encoding="utf-8"))
     changes = header.get("code_changes") or []
     base = changes[-1]["to"] if changes else header["git_revision_at_start"]["commit"]
-    manifest = manifest_in_repository(Path(args.manifest))
-    files = changed_since(ROOT, base, [*LOCKED_PATHS, *([manifest] if manifest else [])])
+    files = changed_since(ROOT, base, locked_paths(args))
     if not files:
         if reason is not None:
             raise ModeError(f"--fault-fix: nothing changed in the locked files since {base[:7]}")
@@ -549,6 +639,8 @@ def run(args: argparse.Namespace, settings, ids: list[str], held: list[str], sta
     git = git_revision(ROOT)
     start.commit = git["commit"]
     change: Optional[dict[str, Any]] = None
+    plan: Optional[Plan] = None
+    main_header: dict[str, Any] = {}
     tree_check: Callable[[], Optional[str]] = no_tree_problem
     if needs_clean_tree(args):
         # Clean means HEAD with no change but this campaign's own outputs (which
@@ -574,6 +666,10 @@ def run(args: argparse.Namespace, settings, ids: list[str], held: list[str], sta
             "status": manifest["status"],
             "batch": args.batch,
         }
+        if args.rerun_plan:
+            plan, main_header = check_rerun(args, manifest_record, ids)
+            ids = [t for t in ids if t in plan.tasks]
+            print(describe_plan(plan, main_header), flush=True)
         change = code_lock(args, git["commit"])
         if args.check_only:
             print(
@@ -582,7 +678,7 @@ def run(args: argparse.Namespace, settings, ids: list[str], held: list[str], sta
                 f"{manifest['manifest_hash']}, matches its tasks"
             )
             return 0
-        if manifest_in_repository(Path(args.manifest)) is None:
+        if path_in_head(Path(args.manifest)) is None:
             raise ModeError(f"commit the manifest first: {args.manifest} is not in HEAD")
 
     official_python = Path(args.official_python)
@@ -601,7 +697,9 @@ def run(args: argparse.Namespace, settings, ids: list[str], held: list[str], sta
     declared = {(d["task_id"], d["condition"]) for d in load_declared(records)}
     for task_id, condition in sorted(declared):
         print(f"skipped, declared incomplete: {task_id} {condition}", flush=True)
-    total = len(ids) * len(args.conditions) - len(declared)
+    every_attempt = {(t, c) for t in ids for c in args.conditions}
+    unplanned = every_attempt - plan.attempts if plan else set()
+    total = len(every_attempt) - len(unplanned) - len(declared)
 
     def report(state: str) -> None:
         write_status(
@@ -653,7 +751,10 @@ def run(args: argparse.Namespace, settings, ids: list[str], held: list[str], sta
         "git_revision_at_start": git,
         "min_calls_remaining": args.min_calls,
         **({"manifest": manifest_record} if manifest_record else {}),
+        **({"rerun": {"campaign": plan.campaign, "plan_hash": plan.hash}} if plan else {}),
     }
+    if plan:
+        check_same_settings(main_header, header)
     check_header(header_path(records), header, change)
     try:
         leftovers = cleanup_campaign(args.name, ids)
@@ -698,7 +799,7 @@ def run(args: argparse.Namespace, settings, ids: list[str], held: list[str], sta
         preflight=first_problem,
         tree_check=tree_check,
         manifest=manifest_record,
-        skip=frozenset(declared),
+        skip=frozenset(declared | unplanned),
     )
     start.campaign = campaign
     try:
@@ -789,6 +890,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         "--fault-fix", metavar="REASON", help="--mode eval: resume once over a fix of a fault "
         "(pre-registration, decision 9); saved in the campaign's header"
     )  # fmt: skip
+    parser.add_argument(
+        "--rerun-plan", metavar="PLAN", help="--mode eval: run a fault's re-runs from this "
+        "committed plan, <main records stem>_rerun_plan.json"
+    )  # fmt: skip
     parser.add_argument("--min-calls", type=int, default=60)
     parser.add_argument("--no-prune", action="store_true")
     parser.add_argument("--work-dir", default=str(ROOT / ".cache" / "devagent" / "campaigns"))
@@ -826,7 +931,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             parser.error("--check-only is for --mode eval")
         if args.fault_fix is not None and args.mode != "eval":
             parser.error("--fault-fix is for --mode eval")
-        if args.mode == "eval" and args.conditions != EVAL_CONDITIONS:
+        if args.rerun_plan and args.mode != "eval":
+            parser.error("--rerun-plan is for --mode eval")
+        if args.rerun_plan and args.fault_fix is not None:
+            print("error: --fault-fix is for the main campaign, not its re-runs", file=sys.stderr)
+            return 2
+        if args.mode == "eval" and not args.rerun_plan and args.conditions != EVAL_CONDITIONS:
             print(
                 f"error: --mode eval runs only --conditions {' '.join(EVAL_CONDITIONS)}",
                 file=sys.stderr,

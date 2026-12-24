@@ -4990,6 +4990,8 @@ official grading, with a development image and no model calls:
 
 ### Open: a fault's re-runs can't be made yet
 
+*(Both points were closed the same day: see the two entries after this one.)*
+
 - Decision 9 re-runs only the affected conditions, on the affected tasks. Item 6 refuses
   that, and there is no other way to run evaluation tasks.
 - An attempt that ends in `error` (a crash in our own code) halts the campaign and is then
@@ -5030,3 +5032,64 @@ cron would have repeated it every hour.
 `error` or an unexpected exception allow a declaration for that task and condition. The
 three kinds count together. A crash outside any attempt, for example while an image is
 pulled, belongs to no condition and allows none.
+
+---
+
+## 2026-12-25 — Re-runs after a fault
+
+**Status:** Ordered by Udit, 25 Dec 2026, before any evaluation run. No re-run is planned or
+approved.
+**Milestone:** v1 W3
+
+This closes the first point of "Open" in "Rules for the main run, before the freeze".
+
+**There is no second runner.** `run_campaign.py --mode eval --rerun-plan PLAN` takes the
+main run's path: lock, cleanup, halts, resume, cron and declarations. It runs only the
+attempts that the plan names.
+
+### Files, for a main run in `eval_records.jsonl`
+
+| File | What it is |
+|---|---|
+| `eval_records_rerun_plan.json` | the plan. Its format is in `backend/devagent/swe/rerun.py` |
+| `eval_records_rerun.jsonl` | the re-runs' records, with their own header, halts and declarations |
+
+The names are fixed, so the analysis finds a plan by itself and can't be run without it.
+
+### Steps
+
+1. Commit the fix. Resume the main run once with `--fault-fix REASON`. This also works
+   when the run is already finished: it then only saves the fix.
+2. Let the main run finish. Commit its files.
+3. Write the plan and commit it. Not earlier: an uncommitted file would halt the main run.
+4. Check it with `--check-only`. It prints the number of attempts and the files that the fix
+   changed, never a task. Udit compares the files with `touches_shared_code` in the plan.
+5. Run it with the plan's conditions, a new campaign name, and the main run's manifest,
+   batch, seed and model.
+6. Run `check_repro_tests.py` on the re-runs if P is among them, then
+   `evaluate_campaign.py` on the main run's records.
+
+### It refuses to start if
+
+- the main run isn't finished, or its header has no declared fix;
+- the locked files differ from the last declared fix;
+- the plan isn't committed, is unchanged since the fix, or lies in the locked paths;
+- the plan uses the plain words for a score (`score`, `resolved`, `verdict`, `wrong
+  submission`). This is only a help: the review has to catch the rest;
+- shared code is touched and the plan doesn't list B0, B1 and P;
+- the manifest, the batch or any setting differs from the main run's;
+- the plan changed after the re-runs started.
+
+### Choices made while building it
+
+- **One plan per campaign, with one entry per fault.** Two faults can then have different
+  conditions and tasks. An attempt that both name runs once.
+- **With several fixes, the code must equal the last one,** which contains the earlier ones. A
+  crash fix made after the plan's fault would otherwise block the re-runs for good.
+- **`evaluate_campaign.py --rerun` is gone.** It replaced records without a plan.
+  `--validity` is gone too: each campaign's own file is read. The two campaigns give the
+  same attempt ID to different attempts, so one file could have hidden the other's result.
+- An attempt that the main run declared incomplete can be in the plan. If the re-run is
+  scored, the task is complete.
+- `--fault-fix` is refused for the re-runs. **A fault found while they run stops them, and
+  Udit has to decide:** neither this mode nor decision 9 covers it.

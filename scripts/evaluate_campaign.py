@@ -7,13 +7,16 @@
 
 The analysis is ``docs/plan/PREREGISTRATION.md``'s, in :mod:`devagent.swe.evaluation`. The
 campaign header beside the records gives the tasks and conditions. The test-validity file
-of ``check_repro_tests.py`` is read if it is there. ``--rerun`` names the records of
-attempts run again after a fault: they replace the first ones, which stay in their file
-and can be analysed alone by leaving the option out. The numbers go to ``.json`` beside
-the Markdown. Records from a rehearsal manifest are headed as one.
+of ``check_repro_tests.py`` is read if it is there. The numbers go to ``.json`` beside the
+Markdown. Records from a rehearsal manifest are headed as one.
 
 No early looks: a frozen campaign gets no table until every attempt is scored or declared
 incomplete (``scripts/declare_incomplete.py``).
+
+Re-runs after a fault (:mod:`devagent.swe.rerun`) are found by name beside the records. If
+there is a plan, there is no table until every planned attempt is scored or declared
+incomplete. Every table is then made twice: with the re-runs, and from the main run alone.
+Run ``check_repro_tests.py`` on ``<stem>_rerun.jsonl`` too if the plan has P in it.
 """
 
 from __future__ import annotations
@@ -30,6 +33,8 @@ sys.path.insert(0, str(ROOT / "backend"))
 from devagent.swe.campaign import RecordStore  # noqa: E402
 from devagent.swe.evaluation import evaluate, open_attempts  # noqa: E402
 from devagent.swe.incomplete import load_declared  # noqa: E402
+from devagent.swe.metrics import scored  # noqa: E402
+from devagent.swe.rerun import Plan, PlanError, load_plan, plan_path, rerun_records  # noqa: E402
 
 FILTER_LIMITS = (
     "**Limits.** Having no valid test may only mean that the task is hard, not that the filter "
@@ -112,10 +117,13 @@ def _filter(x: Mapping[str, Any]) -> list[str]:
     ]
 
 
-def render(x: Mapping[str, Any]) -> str:
+def render(x: Mapping[str, Any], *, alone: bool = False) -> str:
+    """The tables. ``alone``: the main run's own, in a report that also has re-runs."""
     names = x["conditions"]
     manifest = x["manifest"] or {}
-    if manifest.get("status") == "rehearsal":
+    if alone:
+        title = "# The main run alone, without the re-runs"
+    elif manifest.get("status") == "rehearsal":
         title = "# REHEARSAL: not a result"
     elif manifest.get("status") == "frozen":
         title = "# Evaluation results"
@@ -149,8 +157,19 @@ def render(x: Mapping[str, Any]) -> str:
             f"{c['at'][:10]}: {c['reason']}. Files: {', '.join(c['files'])}.",
             "",
         ]
-    if x["rerun"]:
-        lines += [f"**Run again after a fault:** {len(x['rerun'])} attempts, used here.", ""]
+    if x.get("rerun_plan"):
+        lines += [
+            f"**Run again after a fault:** {len(x['rerun'])} scored attempts, used here instead "
+            "of the first ones. The tables without them come after these.",
+            "",
+            *(
+                f"- Fix {f['fix_commit'][:7]}, {', '.join(f['conditions'])} on "
+                f"{_n(len(f['tasks']))}: {f['fault']}. It could trigger on: {f['trigger_rule']}. "
+                f"The tasks: {f['task_derivation']}."
+                for f in x["rerun_plan"]["faults"]
+            ),
+            "",
+        ]
     lines += [
         f"Code: {', '.join(c[:7] for c in x['commits'])}. "
         f"Grader disagreements: {x['graders_disagree']}.",
@@ -303,20 +322,56 @@ def render(x: Mapping[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _json(path: Path) -> dict[str, Any]:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _header(records: Path) -> Path:
+    return records.with_name(f"{records.stem}_campaign.json")
+
+
+def _validity(records: Path) -> Optional[dict[str, Any]]:
+    path = records.with_name(f"{records.stem}_repro_validity.json")
+    return _json(path) if path.exists() else None
+
+
+def find_plan(records: Path, header: Mapping[str, Any]) -> Optional[Plan]:
+    """The campaign's re-run plan, if it has one that fits it and the re-runs made so far."""
+    if header.get("rerun"):
+        raise PlanError(
+            f"these are the re-runs of {header['rerun']['campaign']}: evaluate the main campaign"
+        )
+    file, again = plan_path(records), rerun_records(records)
+    if not file.exists():
+        if again.exists() or _header(again).exists():
+            raise PlanError(f"there are re-runs but no plan at {file}")
+        return None
+    plan = load_plan(file)
+    plan.check_against(header)
+    made = _json(_header(again)).get("rerun") if _header(again).exists() else None
+    if made is None and again.exists():
+        raise PlanError(f"there are re-runs but no campaign header at {_header(again)}")
+    if made is not None and made != {"campaign": plan.campaign, "plan_hash": plan.hash}:
+        raise PlanError("the re-runs were made from another plan")
+    return plan
+
+
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--records", required=True)
-    parser.add_argument("--rerun", action="append", default=[], metavar="RECORDS")
-    parser.add_argument(
-        "--validity", action="append", default=[], help="default: the file beside each records file"
-    )
     parser.add_argument("--out", required=True, help="Markdown; the numbers go beside it as .json")
     args = parser.parse_args(argv)
 
     path = Path(args.records)
-    header = json.loads(path.with_name(f"{path.stem}_campaign.json").read_text(encoding="utf-8"))
+    header = _json(_header(path))
+    try:
+        plan = find_plan(path, header)
+    except PlanError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
+    again = rerun_records(path)
     records = RecordStore(path).load()
-    reruns = [r for f in args.rerun for r in RecordStore(Path(f)).load()]
+    reruns = RecordStore(again).load() if plan else []
     wanted = header.get("manifest")
     if any(
         (r.get("manifest") or {}).get(k) != (wanted or {}).get(k)
@@ -327,7 +382,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return 2
     declared = load_declared(path)
     if (wanted or {}).get("status") == "frozen":
-        waiting = open_attempts(header, [*records, *reruns], declared)
+        waiting = open_attempts(header, records, declared)
         if waiting:
             total = len(header["tasks"]) * len(header["conditions"])
             print(
@@ -336,23 +391,36 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 file=sys.stderr,
             )
             return 2
-    files = [Path(f) for f in args.validity] or [
-        found
-        for f in (path, *map(Path, args.rerun))
-        if (found := f.with_name(f"{f.stem}_repro_validity.json")).exists()
-    ]
-    validity: Optional[dict[str, Any]] = None
-    if files:
-        validity = {"attempts": {}}
-        for f in files:
-            validity["attempts"].update(json.loads(f.read_text(encoding="utf-8"))["attempts"])
+    rerun_declared = load_declared(again) if plan else []
+    if plan:
+        closed = {(r["task_id"], r["condition"]) for r in [*scored(reruns), *rerun_declared]}
+        waiting = plan.attempts - closed
+        if waiting:
+            print(
+                f"error: no tables before the re-runs are done: {len(waiting)} of "
+                f"{len(plan.attempts)} planned attempts are neither scored nor declared incomplete",
+                file=sys.stderr,
+            )
+            return 2
+    validity = _validity(path)
     try:
-        result = evaluate(header, records, validity, reruns=reruns, declared=declared)
+        result = evaluate(header, records, validity, declared=declared)
+        if plan:
+            alone = result
+            result = evaluate(
+                header, records, validity, declared=declared, planned=plan.attempts,
+                reruns=reruns, rerun_declared=rerun_declared, rerun_validity=_validity(again),
+            )  # fmt: skip
+            result["rerun_plan"] = {"hash": plan.hash, "faults": list(plan.faults)}
+            result["without_reruns"] = alone
     except ValueError as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
     out = Path(args.out)
-    out.write_text(render(result), encoding="utf-8")
+    text = render(result)
+    if plan:
+        text += "\n" + render(result["without_reruns"], alone=True)
+    out.write_text(text, encoding="utf-8")
     out.with_suffix(".json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print(f"wrote {out} and {out.with_suffix('.json')}")
     return 0

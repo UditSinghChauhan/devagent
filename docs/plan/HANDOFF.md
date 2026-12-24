@@ -13,8 +13,11 @@ here.
   `experiments/w3/p_v3_check_report.md`.
 - **Pre-registration:** all nine decisions are made, and the rules for the main run were
   added on 25 Dec. It is a draft until the freeze.
-- **Open before the freeze:** a fault's re-runs can't be made yet (DECISIONS, 2026-12-25,
-  last section).
+- **Crashes and re-runs are handled** (DECISIONS, 2026-12-25, the last two entries). A crash
+  halts the run instead of repeating every hour, and a fault's re-runs have a mode of their
+  own. Nothing is open before the freeze.
+- **Scope is closed.** Until the freeze, change code only for a fault that would break the run
+  or make a result wrong. List anything else in section 6.
 - **Validation of the 50 evaluation candidates:** finished. 46 are valid and 4 invalid
   (positions 2, 23, 28 and 32). Batch A has 30 tasks and batch B 16.
 - **Nothing is running, and no model run is approved.**
@@ -35,8 +38,20 @@ tokens, 300 s per call, 60 calls, 60 minutes of active time.
 4. **The main run,** if approved: about 3,057 requests over 7 days, or 3,400 over 8 days
    with re-runs. It must pass `--conditions B0 B1 P`; anything else is refused. Once it has
    started, don't change `backend/`, `scripts/`, `config/`, `pyproject.toml`, the manifest
-   or `PREREGISTRATION.md`: the resume would be refused.
+   or `PREREGISTRATION.md`: the resume would be refused. Don't leave any other uncommitted
+   file in the repository either: it halts the run. If a fault is found, follow DECISIONS,
+   2026-12-25, "Re-runs after a fault".
 5. **Week 3 report** (`docs/plan/W3_REPORT.md`) and the draft PR. Don't merge it.
+
+**T8 readiness, checked on 25 Dec without changing anything:**
+
+- WSL starts systemd, and cron is enabled in it. Cron therefore starts with WSL, which after
+  `wsl --shutdown` means when Udit opens Ubuntu again.
+- Docker Desktop is set to start when Udit signs in to Windows. That setting doesn't cover
+  `wsl --shutdown`, so step 4 of Udit's steps is needed.
+- The `grep -c` command counts saved checkpoints correctly on all 8 stored P logs of the v3
+  check. The number is 1 or 2 higher than the model calls, because P also saves at steps
+  without a call. At 3, at least one call is saved.
 
 ## 3. Evaluation files
 
@@ -111,8 +126,9 @@ cd /home/kaal21/Projects/DevAgent
 .venv/bin/ruff check .
 ```
 
-On 25 Dec all 2,478 non-Docker tests passed, and all 74 stored attempts that can be
-replayed were identical. The suite takes several minutes. The pipeline tests are the slow ones, so run
+On 25 Dec all 2,529 non-Docker tests passed, and all 74 stored attempts that can be
+replayed were identical. Of the 22 Docker tests, 13 passed and 9 were skipped, because their
+images aren't on this machine and the tests never pull. The suite takes several minutes. The pipeline tests are the slow ones, so run
 the files side by side. Under heavy load a test with a real-time limit can fail; run it
 alone before looking further.
 
@@ -122,3 +138,12 @@ The P v1 smoke run doesn't replay with today's code. The cause is known (DECISIO
 **Never run the Docker tests while the validation or a campaign is running.** One of
 them, `test_cleanup_removes_a_leftover_container`, removes every DevAgent container,
 including the one in use.
+
+## 6. For after v1
+
+Found on 25 Dec, harmless to the run and its results, and not changed:
+
+- A refusal (a changed file, a wrong manifest) exits with 2 and leaves the status file as it
+  was, so cron tries again every hour. No call is made.
+- A kill in the instant between writing a superseded record and putting its checkpoint away
+  would write that record twice. No score changes, but its requests would count twice.
