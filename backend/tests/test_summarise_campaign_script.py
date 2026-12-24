@@ -19,6 +19,7 @@ def record(task, condition, status, resolved, calls=10, superseded=False):
     return {
         "task_id": task,
         "condition": condition,
+        "patch": {"text": "diff"},
         "status": status,
         "cap_hit": "calls" if status == "budget_exhausted" else None,
         "superseded": superseded,

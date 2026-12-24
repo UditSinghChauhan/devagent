@@ -6,6 +6,7 @@ import pytest
 
 from devagent.swe.metrics import (
     condition_summary,
+    fisher_exact,
     mcnemar_exact,
     outcome_class,
     paired_comparison,
@@ -78,6 +79,32 @@ def test_mcnemar_with_no_discordant_pairs_is_none():
     assert mcnemar_exact(0, 0) is None
 
 
+# ---- Fisher
+
+
+@pytest.mark.parametrize(
+    ("table", "p"),
+    [
+        ((3, 0, 0, 3), 0.1),  # 2 of C(6,3) = 20
+        # Margins 10, 12 and 9, 13: ways C(10,x) * C(12,9-x) of C(22,9) = 497,420.
+        # x = 8: 45 * 12 = 540; no more likely: x = 9 (10) and x = 0 (220) -> 770.
+        ((8, 2, 1, 11), 770 / 497420),
+        ((1, 1, 1, 4), 1.0),  # 10, 10 and 1 of 21; the observed is one of the 10s
+        ((2, 0, 0, 5), 1 / 21),
+    ],
+)
+def test_fisher_exact(table, p):
+    a, b, c, d = table
+    assert fisher_exact(a, b, c, d) == pytest.approx(p)
+    assert fisher_exact(c, d, a, b) == pytest.approx(p)  # rows swapped
+    assert fisher_exact(a, c, b, d) == pytest.approx(p)  # transposed
+
+
+@pytest.mark.parametrize("table", [(0, 0, 3, 4), (3, 4, 0, 0), (0, 3, 0, 4), (3, 0, 4, 0)])
+def test_fisher_with_an_empty_row_or_column_is_none(table):
+    assert fisher_exact(*table) is None
+
+
 # ---- Wilcoxon
 
 
@@ -111,8 +138,9 @@ def test_wilcoxon_drops_zeros_and_is_none_without_differences():
 # ---- rates over records
 
 
-def record(task, status, resolved, *, tokens=(100, 10), calls=3, **extra):
+def record(task, status, resolved, *, tokens=(100, 10), calls=3, patch="diff", **extra):
     return {
+        "patch": {"text": patch},
         "task_id": task,
         "status": status,
         "grading": {"official": {"resolved": resolved}, "ours": {"resolved": resolved}},
@@ -121,7 +149,7 @@ def record(task, status, resolved, *, tokens=(100, 10), calls=3, **extra):
     }
 
 
-def test_no_decision_counts_toward_resolved_rate_but_not_precision():
+def test_only_a_submitted_patch_that_is_not_empty_can_resolve_or_be_wrong():
     rows = [
         record("a", "submitted", True),
         record("b", "submitted", False),
@@ -129,18 +157,22 @@ def test_no_decision_counts_toward_resolved_rate_but_not_precision():
         record("d", "abstained", False),
         record("e", "infrastructure", False, superseded=True),
         record("f", "infrastructure", False),
+        record("g", "submitted", False, patch=" \n"),
+        record("h", "submitted", False, patch=None),
     ]
 
     summary = condition_summary(rows)
 
-    assert summary["attempts"] == 4
-    assert summary["outcomes"] == {"submitted": 2, "abstained": 1, "no_decision": 1}
-    assert summary["resolved"] == 2
-    assert summary["resolved_rate"] == 0.5
-    assert summary["submission_rate"] == 0.5
-    assert summary["precision"] == 0.5  # 1 of 2 submissions; the no_decision is left out
+    assert summary["attempts"] == 6
+    assert summary["outcomes"] == {"submitted": 4, "abstained": 1, "no_decision": 1}
+    assert (summary["submissions"], summary["empty_submissions"]) == (2, 2)
+    assert summary["resolved"] == 1  # a; c's capped diff would resolve and is listed apart
+    assert summary["resolved_rate"] == 1 / 6
+    assert summary["submission_rate"] == 2 / 6
+    assert summary["wrong_submissions"] == 1 and summary["wrong_submission_rate"] == 1 / 6
+    assert summary["precision"] == 0.5
     assert summary["false_fix_rate"] == 0.5
-    assert summary["no_decision"] == {"attempts": 1, "resolved": 1, "caps": {"calls": 1}}
+    assert summary["no_decision"] == {"attempts": 1, "would_resolve": 1, "caps": {"calls": 1}}
     assert summary["reliability"]["infrastructure_endings"] == 2
 
 
@@ -210,6 +242,10 @@ def test_paired_comparison_uses_tasks_both_conditions_scored():
     assert result["tasks"] == 3
     assert (result["only_first_resolved"], result["only_second_resolved"]) == (1, 0)
     assert result["mcnemar_p"] == pytest.approx(1.0)  # 2 * 1/2
+    # Wrong submissions: t1 only in the second, t3 only in the first (the second ended
+    # at a cap) -> 2 * 3/4, capped.
+    assert (result["only_first_wrong"], result["only_second_wrong"]) == (1, 1)
+    assert result["wrong_mcnemar_p"] == 1.0
     # differences 50, -200, 200 -> ranks 1, 2.5, 2.5; W- = 2.5.
     assert result["tokens_wilcoxon"]["w_minus"] == 2.5
 

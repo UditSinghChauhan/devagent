@@ -13,19 +13,23 @@ attempt:
 infrastructure endings are re-run, and a record a later attempt replaces is
 marked ``superseded``.
 
-**Rates.** Every scored attempt's patch is graded, ``no_decision`` included:
+**Submissions** (``docs/plan/PREREGISTRATION.md``, section 5), the same for B0, B1 and P:
 
-- resolved rate = resolved / scored attempts (``no_decision`` counts);
-- submission rate = submitted / scored attempts;
-- precision = resolved submissions / submissions;
-- false-fix rate = unresolved submissions / submissions;
-- ``no_decision`` attempts are left out of precision and false-fix
-  denominators and reported in their own column.
+- a submission is a ``submitted`` attempt whose patch is not empty;
+- resolved = a submission the official grader resolves; wrong = one it does not;
+- every scored attempt's patch is graded, so a diff left at a cap may resolve. It is
+  counted apart (``capped_would_resolve``) and is never "resolved".
+
+W2's and W3's committed summaries were made before this rule, when such a diff counted
+as resolved and an empty patch as a submission. :func:`patch_resolves` is that verdict.
+
+**Rates:** resolved, wrong submissions and submissions, each over scored attempts;
+precision = resolved / submissions; false-fix rate = wrong / submissions.
 
 A rate with no denominator is ``None``, never 0 (paper 1's rule).
 
-**Statistics:** Wilson 95% interval, exact two-sided McNemar test, and the
-exact two-sided Wilcoxon signed-rank test, all without SciPy.
+**Statistics:** Wilson 95% interval, and the exact two-sided McNemar, Fisher and
+Wilcoxon signed-rank tests, all without SciPy.
 """
 
 from __future__ import annotations
@@ -33,20 +37,27 @@ from __future__ import annotations
 import math
 import statistics
 from collections import Counter
-from typing import Any, Iterable, Mapping, Optional, Sequence
+from typing import Any, Callable, Iterable, Mapping, Optional, Sequence
 
 __all__ = [
     "OUTCOMES",
+    "capped_would_resolve",
     "condition_summary",
+    "fisher_exact",
     "harness_summary",
     "mcnemar_exact",
     "outcome_class",
     "paired_comparison",
+    "patch_resolves",
     "rate",
     "reliability_counts",
+    "resolved",
     "scored",
+    "spread",
+    "submission",
     "wilcoxon_signed_rank",
     "wilson_interval",
+    "wrong_submission",
 ]
 
 OUTCOMES = ("submitted", "abstained", "no_decision")
@@ -78,9 +89,29 @@ def rate(numerator: int, denominator: int) -> Optional[float]:
     return None if denominator == 0 else numerator / denominator
 
 
-def resolved(record: Record) -> bool:
-    """The official grader's verdict on the uniform (T2) patch."""
+def patch_resolves(record: Record) -> bool:
+    """The official grader's verdict on the uniform (T2) patch, submitted or not."""
     return bool(record["grading"]["official"]["resolved"])
+
+
+def submission(record: Record) -> bool:
+    """The harness chose to submit, and the patch is not empty."""
+    return outcome_class(record["status"]) == "submitted" and bool(
+        (record["patch"]["text"] or "").strip()
+    )
+
+
+def resolved(record: Record) -> bool:
+    return submission(record) and patch_resolves(record)
+
+
+def wrong_submission(record: Record) -> bool:
+    return submission(record) and not patch_resolves(record)
+
+
+def capped_would_resolve(record: Record) -> bool:
+    """A diff left at a cap or a format-error exit that the official grader resolves."""
+    return outcome_class(record["status"]) == "no_decision" and patch_resolves(record)
 
 
 def wilson_interval(successes: int, n: int, z: float = Z_95) -> Optional[tuple[float, float]]:
@@ -108,6 +139,23 @@ def mcnemar_exact(b: int, c: int) -> Optional[float]:
     k = min(b, c)
     tail = sum(math.comb(n, i) for i in range(k + 1)) / 2**n
     return min(1.0, 2 * tail)
+
+
+def fisher_exact(a: int, b: int, c: int, d: int) -> Optional[float]:
+    """Two-sided Fisher's exact p-value of the table ``[[a, b], [c, d]]``.
+
+    The sum of the probabilities, with the margins fixed, of every table that is
+    no more likely than this one (compared as integers). ``None`` if a row or a
+    column is empty: the test says nothing.
+    """
+    row, other, column = a + b, c + d, a + c
+    if min(row, other, column, b + d) == 0:
+        return None
+    ways = {
+        x: math.comb(row, x) * math.comb(other, column - x)
+        for x in range(max(0, column - other), min(row, column) + 1)
+    }
+    return sum(w for w in ways.values() if w <= ways[a]) / math.comb(row + other, column)
 
 
 def wilcoxon_signed_rank(differences: Sequence[float]) -> Optional[dict[str, float]]:
@@ -171,39 +219,43 @@ def _median(values: Sequence[float]) -> Optional[float]:
     return statistics.median(values) if values else None
 
 
+def spread(values: Sequence[float]) -> dict[str, Optional[float]]:
+    return {
+        "mean": _mean(values),
+        "median": _median(values),
+        "max": max(values) if values else None,
+    }
+
+
 def condition_summary(records: Iterable[Record]) -> dict[str, Any]:
     """Every T8 metric for one condition's records (all statuses, scored or not)."""
     records = list(records)
     rows = scored(records)
     n = len(rows)
     by_outcome = {o: [r for r in rows if outcome_class(r["status"]) == o] for o in OUTCOMES}
-    submitted = by_outcome["submitted"]
+    submitted = [r for r in rows if submission(r)]
     no_decision = by_outcome["no_decision"]
     resolved_all = sum(resolved(r) for r in rows)
-    resolved_submitted = sum(resolved(r) for r in submitted)
+    wrong = sum(wrong_submission(r) for r in rows)
     tokens = [r["usage"]["input_tokens"] + r["usage"]["output_tokens"] for r in rows]
     calls = [r["usage"]["calls"] for r in rows]
     seconds = [r["elapsed_s"] for r in rows if r.get("elapsed_s") is not None]
-
-    def spread(values: Sequence[float]) -> dict[str, Optional[float]]:
-        return {
-            "mean": _mean(values),
-            "median": _median(values),
-            "max": max(values) if values else None,
-        }
-
     return {
         "attempts": n,
         "outcomes": {o: len(v) for o, v in by_outcome.items()},
         "resolved": resolved_all,
         "resolved_rate": rate(resolved_all, n),
         "resolved_rate_ci95": wilson_interval(resolved_all, n),
+        "submissions": len(submitted),
+        "empty_submissions": len(by_outcome["submitted"]) - len(submitted),
         "submission_rate": rate(len(submitted), n),
-        "precision": rate(resolved_submitted, len(submitted)),
-        "false_fix_rate": rate(len(submitted) - resolved_submitted, len(submitted)),
+        "wrong_submissions": wrong,
+        "wrong_submission_rate": rate(wrong, n),
+        "precision": rate(resolved_all, len(submitted)),
+        "false_fix_rate": rate(wrong, len(submitted)),
         "no_decision": {
             "attempts": len(no_decision),
-            "resolved": sum(resolved(r) for r in no_decision),
+            "would_resolve": sum(capped_would_resolve(r) for r in no_decision),
             "caps": dict(Counter(r.get("cap_hit") or r["status"] for r in no_decision)),
         },
         "tokens_per_attempt": spread(tokens),
@@ -247,14 +299,19 @@ def harness_summary(rows: Sequence[Record]) -> dict[str, Any]:
 def paired_comparison(a: Iterable[Record], b: Iterable[Record]) -> dict[str, Any]:
     """Condition ``a`` against ``b`` on the tasks both have a scored attempt for.
 
-    McNemar on resolved (b = only ``a`` resolved, c = only ``b`` resolved) and
-    Wilcoxon on the per-task token difference ``a - b``.
+    McNemar on resolved and on wrong submissions, per task (b = only ``a``, c =
+    only ``b``), and Wilcoxon on the per-task token difference ``a - b``.
     """
     rows_a = {r["task_id"]: r for r in scored(a)}
     rows_b = {r["task_id"]: r for r in scored(b)}
     tasks = sorted(rows_a.keys() & rows_b.keys())
-    only_a = sum(1 for t in tasks if resolved(rows_a[t]) and not resolved(rows_b[t]))
-    only_b = sum(1 for t in tasks if resolved(rows_b[t]) and not resolved(rows_a[t]))
+
+    def discordant(test: Callable[[Record], bool]) -> tuple[int, int]:
+        pairs = [(test(rows_a[t]), test(rows_b[t])) for t in tasks]
+        return pairs.count((True, False)), pairs.count((False, True))
+
+    only_a, only_b = discordant(resolved)
+    wrong_a, wrong_b = discordant(wrong_submission)
 
     def total(r: Record) -> int:
         return r["usage"]["input_tokens"] + r["usage"]["output_tokens"]
@@ -264,6 +321,9 @@ def paired_comparison(a: Iterable[Record], b: Iterable[Record]) -> dict[str, Any
         "only_first_resolved": only_a,
         "only_second_resolved": only_b,
         "mcnemar_p": mcnemar_exact(only_a, only_b),
+        "only_first_wrong": wrong_a,
+        "only_second_wrong": wrong_b,
+        "wrong_mcnemar_p": mcnemar_exact(wrong_a, wrong_b),
         "tokens_wilcoxon": wilcoxon_signed_rank(
             [total(rows_a[t]) - total(rows_b[t]) for t in tasks]
         ),
