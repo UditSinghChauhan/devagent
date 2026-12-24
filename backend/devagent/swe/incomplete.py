@@ -3,7 +3,8 @@
 A condition that cannot be completed on a task may be declared incomplete by the owner.
 Only two things allow it, and neither is a score:
 
-- the campaign halted there on ``repeated infrastructure endings`` in two separate starts;
+- in two separate starts the campaign halted there on ``repeated infrastructure endings``,
+  an ``error`` ending or an ``unexpected exception``, in any mix;
 - it halted there on a grading failure or a grader disagreement that cannot be resolved
   (the owner's judgement, stated in the reason).
 
@@ -17,6 +18,7 @@ from __future__ import annotations
 import fcntl
 import json
 import os
+import traceback
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -26,6 +28,7 @@ from devagent.swe.metrics import scored
 from devagent.utils.jsonl import json_lines
 
 __all__ = [
+    "UNEXPECTED",
     "IncompleteError",
     "campaign_lock",
     "declare",
@@ -37,9 +40,14 @@ __all__ = [
 ]
 
 REPEATED = "repeated infrastructure endings"
+#: The halt of a run that ended on an exception nothing handled.
+UNEXPECTED = "unexpected exception"
+CANNOT_RUN = frozenset({REPEATED, "error", UNEXPECTED})
 GRADING = frozenset({"grading failed", "grader disagreement"})
-#: Separate starts that must have halted on :data:`REPEATED`.
+#: Separate starts that must have halted on one of :data:`CANNOT_RUN`.
 STARTS_NEEDED = 2
+#: The innermost frames of an unexpected exception that a halt keeps.
+FRAMES = 6
 
 
 class IncompleteError(ValueError):
@@ -73,12 +81,18 @@ def record_halt(
     detail: str,
     task_id: Optional[str],
     condition: Optional[str],
+    exception: Optional[BaseException] = None,
 ) -> None:
     """One line per halt. ``started_at`` identifies the start of the runner that halted."""
     line = {
         "started_at": started_at, "halted_at": _now(), "commit": commit, "reason": reason,
         "detail": detail, "task_id": task_id, "condition": condition,
     }  # fmt: skip
+    if exception is not None:
+        frames = traceback.extract_tb(exception.__traceback__)[-FRAMES:]
+        line["exception"] = type(exception).__name__
+        line["traceback"] = [f"{f.filename}:{f.lineno} in {f.name}" for f in frames]
+    halts_path(records).parent.mkdir(parents=True, exist_ok=True)
     with halts_path(records).open("a", encoding="utf-8") as handle:
         handle.write(json.dumps(line, sort_keys=True) + "\n")
         handle.flush()
@@ -115,12 +129,12 @@ def declare(
     if any((d["task_id"], d["condition"]) == key for d in declared):
         raise IncompleteError(f"{task_id} {condition} is already declared")
     halts = [h for h in load_halts(records) if (h["task_id"], h["condition"]) == key]
-    halts = [h for h in halts if h["reason"] == REPEATED or h["reason"] in GRADING]
-    starts = {h["started_at"] for h in halts if h["reason"] == REPEATED}
+    halts = [h for h in halts if h["reason"] in CANNOT_RUN | GRADING]
+    starts = {h["started_at"] for h in halts if h["reason"] in CANNOT_RUN}
     if len(starts) < STARTS_NEEDED and not any(h["reason"] in GRADING for h in halts):
         raise IncompleteError(
-            f"it needs {REPEATED!r} halts in two separate starts ({len(starts)} so far), or a "
-            "grading failure or grader disagreement"
+            f"it needs halts on {REPEATED}, an error or an {UNEXPECTED} in two separate starts "
+            f"({len(starts)} so far), or a grading failure or grader disagreement"
         )
     entry = {
         "task_id": task_id, "condition": condition, "reason": reason.strip(),

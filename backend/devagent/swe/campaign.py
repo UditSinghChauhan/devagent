@@ -37,7 +37,9 @@ Rules (DECISIONS, 2026-12-12, "Campaign quota rules"):
   scored for 24 hours it halts instead. Any other mix of infrastructure endings
   halts it (``repeated infrastructure endings``);
 - an ``error`` ending, a grader disagreement or a grading failure stops the
-  campaign for review;
+  campaign for review. In ``--mode eval`` (a rehearsal included) the ``error``
+  attempt is recorded with ``superseded: true`` and the next start runs a new one;
+  in ``--mode dev`` it stays the condition's last attempt;
 - a container that does not start or stop (``SandboxError``) stops the
   campaign; the attempt's checkpoint is kept and the next run resumes it.
 
@@ -609,7 +611,8 @@ def build_record(
         "reliability": _reliability(state),
         "resumes": state.resumes,
         "elapsed_s": round(state.elapsed_s, 3),
-        "superseded": state.status == "infrastructure",
+        "superseded": state.status == "infrastructure"
+        or (state.status == "error" and context["mode"] == "eval"),
         "supersedes": supersedes,
         "git_revision": context["git_revision"],
         "dataset": context.get("dataset"),
@@ -791,6 +794,8 @@ class Campaign:
     skip: frozenset[tuple[str, str]] = frozenset()
     #: The time, for how long a provider outage has lasted (injected by tests).
     now: Callable[[], datetime] = lambda: datetime.now(timezone.utc)
+    #: The task and condition being worked on, for the report of an unexpected exception.
+    current: tuple[Optional[str], Optional[str]] = field(default=(None, None), init=False)
     #: Why an attempt's test files were not captured in this run.
     _capture_errors: dict[str, str] = field(default_factory=dict, init=False, repr=False)
 
@@ -860,12 +865,14 @@ class Campaign:
             pending = [c for c in order if (task_id, c) not in done]
             if not pending:
                 continue
+            self.current = (task_id, None)
             task = self.load_task(task_id)
             image = task.public.docker_image
             self._check_preflight()
             self.log(f"[{number}/{len(self.task_ids)}] {task_id}: {', '.join(pending)}")
             self._pull(image)
             for condition in pending:
+                self.current = (task_id, condition)
                 try:
                     self._run_condition(task, condition, order, counts)
                 except CampaignStop as stop:
@@ -873,6 +880,7 @@ class Campaign:
                     raise
                 done.add((task_id, condition))
                 ran += 1
+            self.current = (task_id, None)
             self.prune(image)
         return {"attempts_run": ran, "complete": True}
 

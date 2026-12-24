@@ -123,6 +123,10 @@ a reason, and the campaign's header keeps the reason, the files and both commits
 - **Infrastructure endings** (provider outage, host suspend, harness failure) are not
   outcomes. The attempt is kept as superseded and run again. Every one is reported, with
   its reason and the requests it used.
+- **Errors in our own code** are harness failures too. An attempt that ends in `error` is
+  kept as superseded, and the run halts. Once Udit has cleared the halt, it runs again as a
+  new attempt. After an unexpected exception the run also halts, and the attempt continues
+  from its last saved turn.
 
 `scripts/evaluate_campaign.py` applies these rules and produces every table below from
 the records file.
@@ -265,7 +269,8 @@ them.
 **Decision 5, when a task is incomplete.** Udit may declare one condition on one task
 incomplete if, on that attempt:
 
-- the run halted on repeated infrastructure endings in two separate starts; or
+- the run halted in two separate starts on repeated infrastructure endings, an `error` or
+  an unexpected exception. The kinds count together; or
 - grading failed, or the graders disagreed, and it can't be resolved.
 
 **The attempt's score is never a reason.** The declaration has a reason and a date, is saved

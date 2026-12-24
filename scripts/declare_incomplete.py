@@ -4,8 +4,9 @@
     python scripts/declare_incomplete.py --records experiments/w4/eval_records.jsonl \\
         --task <task> --condition P --reason "why it cannot be completed"
 
-Allowed only if the campaign halted there on repeated infrastructure endings in two
-separate starts, or on a grading failure or grader disagreement that cannot be resolved
+Allowed only if the campaign halted there in two separate starts on repeated infrastructure
+endings, an error or an unexpected exception (in any mix), or once on a grading failure or
+grader disagreement that cannot be resolved
 (docs/plan/PREREGISTRATION.md, decision 5). The attempt's score is never a reason. The
 declaration is saved beside the records; the next run skips that condition only, and the
 tables report it. To resume a halted campaign, delete its status file as usual.

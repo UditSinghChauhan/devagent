@@ -4998,3 +4998,35 @@ official grading, with a development image and no model calls:
   leave the run without tables.
 
 Proposed: a re-run mode, built and tested before the freeze.
+
+---
+
+## 2026-12-25 — Crashes in the main run
+
+**Status:** Ordered by Udit, 25 Dec 2026, before any evaluation run. P v3, its prompts, its
+budgets and the graders are unchanged.
+**Milestone:** v1 W3
+
+This closes the second point of "Open" in the entry above.
+
+**An unexpected exception halts the campaign.** Before, it left no status and no halt, so
+cron would have repeated it every hour.
+
+- `run_campaign.py` catches it at the top of the run. It writes `state=halted`, then a line
+  in `<records>_halts.jsonl` with the task, the condition, the exception's type and its six
+  innermost frames, and exits with 3. The full traceback is in cron's log.
+- The attempt's checkpoint is kept, so the next start continues it.
+- An interrupt or a kill isn't caught: the next start resumes, as before. A refusal (a
+  changed file, a wrong manifest) isn't a crash and still exits with 2.
+
+**An attempt that ends in `error` is run again** in `--mode eval`, a rehearsal included.
+
+- Its record is marked superseded and keeps the error. The campaign halts, and after Udit
+  clears the halt a new attempt runs.
+- `--mode dev` is unchanged: there, the error stays the condition's last attempt.
+- The `done` count in the status file now counts scored attempts only, in both modes.
+
+**Decision 5 is wider.** Halts in two separate starts on repeated infrastructure endings, an
+`error` or an unexpected exception allow a declaration for that task and condition. The
+three kinds count together. A crash outside any attempt, for example while an image is
+pulled, belongs to no condition and allows none.

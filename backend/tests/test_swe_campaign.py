@@ -812,6 +812,26 @@ def test_an_error_ending_is_recorded_and_stops_the_campaign(world, first):
     assert [(r["condition"], r["status"]) for r in world.records()] == [(first, "error")]
 
 
+@BOTH
+def test_in_eval_mode_an_error_ending_is_superseded_and_run_again(world, first):
+    seed = seed_with_first(world.task.instance_id, first)
+    script = script_for(first, steps_of(first)[:1] + [AuthenticationError("bad key")])
+    with pytest.raises(CampaignStop) as stop:
+        world.campaign(ScriptedModel(**script), seed=seed, mode="eval").run()
+    assert stop.value.reason == "error"
+    [failed] = world.records()
+    assert (failed["status"], failed["superseded"], failed["outcome"]) == ("error", True, None)
+    assert "bad key" in failed["error"] and failed["grading"] is None
+
+    script = script_for(first, steps_of(first)[1:])  # the first answer is in the cache
+    world.campaign(ScriptedModel(**script), seed=seed, mode="eval").run()
+    _, again, other = world.records()
+    assert again["condition"] == first and again["status"] == "submitted"
+    assert again["attempt_id"].endswith("__2") and again["supersedes"] == failed["attempt_id"]
+    assert not again["superseded"] and other["condition"] != first
+    assert normalise(replay(world, again)) == normalise(again)
+
+
 def test_a_grader_disagreement_stops_the_campaign_and_keeps_the_attempt(world):
     with pytest.raises(CampaignStop) as stop:
         world.campaign(ScriptedModel(), official=fixed_grader(resolved=False)).run()

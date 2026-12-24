@@ -113,9 +113,12 @@ def test_cron_needs_the_separator(capsys):
 
 def test_the_status_line_counts_finished_attempts_and_names_the_last_error(tmp_path):
     records = [
-        {"task_id": "a", "condition": "B1", "superseded": True},
-        {"task_id": "a", "condition": "B1", "superseded": False},
-        {"task_id": "b", "condition": "B1", "superseded": False},
+        {"task_id": "a", "condition": "B1", "status": "infrastructure", "superseded": True},
+        {"task_id": "a", "condition": "B1", "status": "submitted", "superseded": False},
+        {"task_id": "b", "condition": "B1", "status": "abstained", "superseded": False},
+        # Not scored, so never done, superseded (--mode eval) or not (--mode dev).
+        {"task_id": "c", "condition": "B1", "status": "error", "superseded": True},
+        {"task_id": "d", "condition": "B1", "status": "error", "superseded": False},
     ]
 
     line = runner.status_line(

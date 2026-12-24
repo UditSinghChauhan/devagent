@@ -25,6 +25,7 @@ from test_swe_campaign import (  # noqa: F401 - fixtures
     world,
 )
 
+from devagent.llm.errors import AuthenticationError
 from devagent.swe import campaign as campaign_module
 from devagent.swe import incomplete
 from devagent.swe.dataset_copy import write_dataset_copy
@@ -570,3 +571,114 @@ def test_a_quota_stop_is_not_a_halt(eval_world):
     stop_after_the_first_attempt(w)
     assert w.run() == 3
     assert incomplete.load_halts(w.records) == []
+
+
+# ---- crashes
+
+
+def crash(*args, **kwargs):
+    raise KeyError("no such key")
+
+
+def batch_a_task(w: EvalWorld):
+    return next(e["instance_id"] for e in w.manifest["evaluation"] if e["batch"] == "A")
+
+
+def test_an_unexpected_exception_halts_the_campaign_and_cron_leaves_it_alone(
+    eval_world, monkeypatch, capsys
+):
+    w = eval_world
+    monkeypatch.setitem(campaign_module.RUNNERS, "P", crash)
+    assert w.cron() not in (0, None)
+    assert "state=halted" in w.status() and "KeyError" in w.status()
+    (halt,) = incomplete.load_halts(w.records)
+    assert halt["reason"] == "unexpected exception" and halt["exception"] == "KeyError"
+    assert (halt["task_id"], halt["condition"]) == (batch_a_task(w), "P")
+    assert "in crash" in halt["traceback"][-1] and len(halt["traceback"]) <= 6
+    assert "no such key" in halt["detail"] and halt["commit"] == w.head()
+    assert "Traceback" in capsys.readouterr().err  # the whole one is in the log
+
+    assert w.cron() == 0
+    assert "status is halted" in capsys.readouterr().out
+    assert len(incomplete.load_halts(w.records)) == 1
+
+    monkeypatch.setitem(campaign_module.RUNNERS, "P", stub_p)
+    (w.tmp / "status").unlink()  # Udit clears the halt
+    assert w.cron() == 0
+    assert "state=done" in w.status() and "done=3/3" in w.status()
+
+
+def test_a_crash_keeps_the_attempts_checkpoint(eval_world, monkeypatch):
+    w = eval_world
+
+    def crash_after_a_turn(task, *, checkpoint, model_name, caps, **kwargs):
+        checkpoint(
+            PState(instance_id=task.instance_id, base_commit=task.base_commit, prompt={},
+                   model_name=model_name, no_tool_prompt={}, caps=caps)
+        )  # fmt: skip
+        crash()
+
+    monkeypatch.setitem(campaign_module.RUNNERS, "P", crash_after_a_turn)
+    assert w.run() == 3
+    (saved,) = (w.tmp / "work" / "eval-test" / "state").glob("*__P.json")
+    assert json.loads(saved.read_text())["state"]["status"] == "running"
+
+
+def test_a_crash_outside_any_attempt_also_halts(eval_world, monkeypatch):
+    w = eval_world
+    monkeypatch.setattr(script, "load_tasks", crash)  # before the campaign exists
+    assert w.run() == 3
+    (halt,) = incomplete.load_halts(w.records)
+    assert halt["task_id"] is halt["condition"] is None
+    assert "state=halted" in w.status() and "campaign=eval-test" in w.status()
+
+
+def test_a_crash_whose_status_cannot_be_counted_still_halts(eval_world):
+    w = eval_world
+    stop_after_the_first_attempt(w)
+    assert w.run() == 3
+    with w.records.open("a") as handle:
+        handle.write("not json\n")
+    assert w.run() == 3
+    assert "state=halted" in w.status() and "JSONDecodeError" in w.status()
+
+
+@pytest.mark.parametrize("kind", [KeyboardInterrupt, Killed])
+def test_an_interrupt_or_a_kill_is_not_a_crash(eval_world, monkeypatch, kind):
+    w = eval_world
+
+    def stop(*args, **kwargs):
+        raise kind()
+
+    monkeypatch.setitem(campaign_module.RUNNERS, "P", stop)
+    with pytest.raises(kind):
+        w.run()
+    assert "state=halted" not in (w.status() if (w.tmp / "status").exists() else "")
+    assert incomplete.load_halts(w.records) == []
+
+
+def test_an_error_ending_is_not_done_and_runs_again_once_the_halt_is_cleared(eval_world):
+    w = eval_world
+    w.model.scripts["B1"].insert(0, AuthenticationError("bad key"))
+    assert w.cron() == 3
+    assert "state=halted" in w.status()
+    scored = [r for r in w.scored() if not r["superseded"]]
+    assert f"done={len(scored)}/3" in w.status() and len(scored) == len(w.scored()) - 1
+    assert incomplete.load_halts(w.records)[0]["reason"] == "error"
+
+    (w.tmp / "status").unlink()
+    assert w.cron() == 0
+    assert "done=3/3" in w.status()
+    b1 = [r for r in w.scored() if r["condition"] == "B1"]
+    assert [(r["status"], r["superseded"]) for r in b1] == [("error", True), ("submitted", False)]
+
+
+def test_a_condition_that_crashes_twice_can_be_declared_and_the_run_ends(eval_world, monkeypatch):
+    w = eval_world
+    monkeypatch.setitem(campaign_module.RUNNERS, "P", crash)
+    for hour in ("10", "11"):
+        monkeypatch.setattr(script, "_now", lambda h=hour: f"2026-12-30T{h}:00:00+00:00")
+        assert w.run() == 3
+    incomplete.declare(w.records, w.header(), batch_a_task(w), "P", "it crashes every time")
+    assert w.run() == 0
+    assert "done=2/2" in w.status()

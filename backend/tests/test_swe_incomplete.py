@@ -63,14 +63,34 @@ def test_a_grading_halt_allows_it(records, reason):
     assert len(load_declared(records)) == 1
 
 
-@pytest.mark.parametrize(
-    "reason", ["error", "dirty tree", "provider outage over 24 hours", "image"]
-)
+@pytest.mark.parametrize("reason", ["dirty tree", "provider outage over 24 hours", "image"])
 def test_no_other_halt_does(records, reason):
     for start in ("10:00", "11:00"):
         halt(records, reason, start=start)
     with pytest.raises(IncompleteError):
         declare(records, HEADER, "t1", "P", "x")
+
+
+@pytest.mark.parametrize(
+    "reasons",
+    [
+        ("error", "error"),
+        ("unexpected exception", "unexpected exception"),
+        ("error", "unexpected exception"),
+        (REPEATED, "error"),
+        ("unexpected exception", REPEATED),
+    ],
+)
+def test_crashes_in_two_separate_starts_allow_it_in_any_mix(records, reasons):
+    halt(records, reasons[0], start="10:00")
+    halt(records, reasons[1], start="10:00")  # the same start twice is still one
+    halt(records, reasons[1], start="11:00", condition="B1")  # another condition
+    with pytest.raises(IncompleteError, match="two separate starts"):
+        declare(records, HEADER, "t1", "P", "it crashes every time")
+    halt(records, reasons[1], start="12:00")
+    declare(records, HEADER, "t1", "P", "it crashes every time")
+    (entry,) = load_declared(records)
+    assert {h["started_at"] for h in entry["halts"]} == {"10:00", "12:00"}
 
 
 def test_a_scored_attempt_is_never_declared_incomplete(records):

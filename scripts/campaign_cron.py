@@ -17,9 +17,9 @@ The wrapper does not run when:
 
 * another run holds the lock (the previous hour's run is still going);
 * the campaign's status file says ``state=halted``: the last run stopped for a
-  reason that needs review (an error, a grader disagreement, a grading
-  failure, repeated infrastructure endings). The owner reviews, then deletes
-  the status file to let cron resume;
+  reason that needs review (an error, an unexpected exception, a grader
+  disagreement, a grading failure, repeated infrastructure endings). The owner
+  reviews, then deletes the status file to let cron resume;
 * the status file says ``state=done``;
 * the last run stopped on ``provider outage`` less than 60 minutes ago. With the
   hourly entry above that is the first run at least an hour later.

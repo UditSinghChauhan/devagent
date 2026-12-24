@@ -27,6 +27,10 @@ commits and the reason in the campaign's header. ``--check-only`` prints what it
 hashes, no task names) and stops. A manifest with status ``rehearsal`` takes the same
 path with development tasks only, and its campaign's name must say ``rehearsal``.
 
+An exception that nothing handles halts the campaign (``state=halted`` and a line in
+``<records stem>_halts.jsonl``), so cron does not repeat it. The attempt's checkpoint is
+kept. An interrupt or a kill is not one: the next start resumes.
+
 Tasks are loaded, and the official grader reads them, from the verified local
 copy of the pinned dataset revision (``scripts/snapshot_dataset.py`` writes it;
 ``--dataset-dir``, default ``<state_dir>/datasets``). Neither touches the Hub
@@ -41,6 +45,8 @@ import json
 import shutil
 import subprocess
 import sys
+import traceback
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Optional, Sequence
@@ -87,10 +93,12 @@ from devagent.swe.dataset_copy import (  # noqa: E402
 )
 from devagent.swe.grading import OfficialGrader, grade_ours  # noqa: E402
 from devagent.swe.incomplete import (  # noqa: E402
+    UNEXPECTED,
     campaign_lock,
     load_declared,
     record_halt,
 )
+from devagent.swe.metrics import scored  # noqa: E402
 from devagent.swe.patch import PATCH_RULE_VERSION  # noqa: E402
 from devagent.swe.pipeline import P_BUDGETS, P_GRAPH_VERSION  # noqa: E402
 from devagent.swe.pipeline.prompts import role_prompt_fingerprints  # noqa: E402
@@ -214,6 +222,10 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+def _one_line(text: str) -> str:
+    return " ".join(text.split())[:300]
+
+
 def status_line(
     *,
     name: str,
@@ -226,13 +238,19 @@ def status_line(
     last_error: Optional[str],
 ) -> str:
     """One line: when, state, attempts done, today's room and ledger, last error."""
-    done = len({(r["task_id"], r["condition"]) for r in records if not r.get("superseded")})
-    error = " ".join((last_error or "-").split())[:300]
+    done = len({(r["task_id"], r["condition"]) for r in scored(records)})
+    error = _one_line(last_error or "-")
     return (
         f"{_now()} campaign={name} state={state} done={done}/{total} "
         f"remaining_today={remaining} ledger={model}:{usage.get('requests', 0)}req/"
         f"{usage.get('tokens', 0)}tok last_error={error}"
     )
+
+
+def status_file(args: argparse.Namespace, settings) -> Path:
+    if args.status_file:
+        return Path(args.status_file)
+    return settings.state_dir / "campaigns" / f"{args.name}.status"
 
 
 def write_status(path: Path, line: str) -> None:
@@ -481,9 +499,55 @@ def check_rehearsal(manifest: dict[str, Any], name: str) -> None:
         dev_task_ids(pools, listed)
 
 
-def run(args: argparse.Namespace, settings, ids: list[str], held: list[str]) -> int:
-    started_at = _now()
+@dataclass
+class Start:
+    """One start of the runner: what the report of an unexpected exception needs."""
+
+    started_at: str
+    commit: str = "unknown"
+    campaign: Optional[Campaign] = None
+    #: Writes the status file with a state, once everything it counts is known.
+    report: Optional[Callable[[str], None]] = None
+    last_error: Optional[str] = None
+
+
+def guarded_run(args: argparse.Namespace, settings, ids: list[str], held: list[str]) -> int:
+    """:func:`run`, with any unexpected exception turned into a halt."""
+    start = Start(started_at=_now())
+    try:
+        return run(args, settings, ids, held, start)
+    except (ModeError, DatasetCopyError):
+        raise  # a refusal, not a crash
+    except Exception as error:
+        traceback.print_exc()
+        halt_on_crash(args, settings, start, error)
+        return 3
+
+
+def halt_on_crash(args: argparse.Namespace, settings, start: Start, error: Exception) -> None:
+    """``state=halted`` first (it is what stops cron), then the halt's line."""
+    task_id, condition = start.campaign.current if start.campaign else (None, None)
+    where = f" on {task_id} {condition}" if condition else ""
+    start.last_error = f"{UNEXPECTED}{where}: {type(error).__name__}: {error}"
+    try:
+        if start.report is None:
+            raise LookupError("the run stopped before it could count its attempts")
+        start.report("halted")
+    except Exception:  # what crashed the run may break its report too
+        write_status(
+            status_file(args, settings),
+            f"{_now()} campaign={args.name} state=halted last_error={_one_line(start.last_error)}",
+        )
+    record_halt(
+        Path(args.records), started_at=start.started_at, commit=start.commit, reason=UNEXPECTED,
+        detail=str(error)[:500], task_id=task_id, condition=condition, exception=error,
+    )  # fmt: skip
+    print(f"stopped: {start.last_error}", flush=True)
+
+
+def run(args: argparse.Namespace, settings, ids: list[str], held: list[str], start: Start) -> int:
     git = git_revision(ROOT)
+    start.commit = git["commit"]
     change: Optional[dict[str, Any]] = None
     tree_check: Callable[[], Optional[str]] = no_tree_problem
     if needs_clean_tree(args):
@@ -533,16 +597,11 @@ def run(args: argparse.Namespace, settings, ids: list[str], held: list[str]) -> 
         return 2
 
     records = Path(args.records)
-    status_path = (
-        Path(args.status_file)
-        if args.status_file
-        else settings.state_dir / "campaigns" / f"{args.name}.status"
-    )
+    status_path = status_file(args, settings)
     declared = {(d["task_id"], d["condition"]) for d in load_declared(records)}
     for task_id, condition in sorted(declared):
         print(f"skipped, declared incomplete: {task_id} {condition}", flush=True)
     total = len(ids) * len(args.conditions) - len(declared)
-    last_error: dict[str, Optional[str]] = {"value": None}
 
     def report(state: str) -> None:
         write_status(
@@ -550,19 +609,21 @@ def run(args: argparse.Namespace, settings, ids: list[str], held: list[str]) -> 
             status_line(
                 name=args.name, state=state, records=RecordStore(records).load(), total=total,
                 model=args.model, remaining=limiter.remaining_today(args.model),
-                usage=limiter.usage(args.model), last_error=last_error["value"],
+                usage=limiter.usage(args.model), last_error=start.last_error,
             ),
         )  # fmt: skip
 
+    start.report = report
+
     problem = first_problem()
     if problem:
-        last_error["value"] = f"preflight: {problem}"
+        start.last_error = f"preflight: {problem}"
         report("waiting")
         print(f"error: preflight: {problem} (no call was made)", file=sys.stderr)
         return PREFLIGHT_EXIT
 
     def on_append(record: dict[str, Any]) -> None:
-        last_error["value"] = last_error_of(record) or last_error["value"]
+        start.last_error = last_error_of(record) or start.last_error
         report("running")
 
     caps = Caps()
@@ -597,7 +658,7 @@ def run(args: argparse.Namespace, settings, ids: list[str], held: list[str]) -> 
     try:
         leftovers = cleanup_campaign(args.name, ids)
     except SandboxError as error:
-        last_error["value"] = f"leftover containers: {error}"
+        start.last_error = f"leftover containers: {error}"
         report("waiting")
         print(f"error: leftover containers: {error} (no call was made)", file=sys.stderr)
         return PREFLIGHT_EXIT
@@ -639,14 +700,15 @@ def run(args: argparse.Namespace, settings, ids: list[str], held: list[str]) -> 
         manifest=manifest_record,
         skip=frozenset(declared),
     )
+    start.campaign = campaign
     try:
         result = campaign.run()
     except CampaignStop as stop:
-        last_error["value"] = f"{stop.reason}: {stop.detail}"
+        start.last_error = f"{stop.reason}: {stop.detail}"
         halted = stop.reason not in RESUMABLE_STOPS
         if halted:
             record_halt(
-                records, started_at=started_at, commit=git["commit"], reason=stop.reason,
+                records, started_at=start.started_at, commit=git["commit"], reason=stop.reason,
                 detail=stop.detail, task_id=stop.task_id, condition=stop.condition,
             )  # fmt: skip
         report("halted" if halted else "waiting")
@@ -786,12 +848,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         if args.replay:
             return replay(args, settings)
         if args.check_only:
-            return run(args, settings, ids, held)
+            return run(args, settings, ids, held, Start(started_at=_now()))
         with campaign_lock(settings.state_dir / "campaigns" / f"{args.name}.lock") as held_lock:
             if not held_lock:
                 print(f"error: another run of {args.name} is alive", file=sys.stderr)
                 return LOCKED_EXIT
-            return run(args, settings, ids, held)
+            return guarded_run(args, settings, ids, held)
     except (ModeError, DatasetCopyError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2
