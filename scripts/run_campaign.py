@@ -19,7 +19,11 @@ and a resume with a different configuration is refused.
 
 ``--mode eval`` needs a frozen manifest (``--manifest``) whose hash matches its
 tasks, and HEAD with no change but the campaign's own outputs, checked before the
-start and throughout the run. ``--check-only`` prints what it would select (counts and
+start and throughout the run. It runs B0, B1 and P together and nothing else.
+A resume also needs the locked files (``backend/``, ``scripts/``, ``config/``,
+``pyproject.toml``, the manifest and the pre-registration) as they were at the
+campaign's start commit; ``--fault-fix REASON`` allows a fix, once, and saves both
+commits and the reason in the campaign's header. ``--check-only`` prints what it would select (counts and
 hashes, no task names) and stops. A manifest with status ``rehearsal`` takes the same
 path with development tasks only, and its campaign's name must say ``rehearsal``.
 
@@ -35,6 +39,7 @@ import argparse
 import functools
 import json
 import shutil
+import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -64,6 +69,7 @@ from devagent.swe.campaign import (  # noqa: E402
     ModeError,
     RecordStore,
     ReplayDivergence,
+    changed_since,
     dev_task_ids,
     eval_task_ids,
     git_revision,
@@ -80,12 +86,23 @@ from devagent.swe.dataset_copy import (  # noqa: E402
     read_dataset_copy,
 )
 from devagent.swe.grading import OfficialGrader, grade_ours  # noqa: E402
+from devagent.swe.incomplete import (  # noqa: E402
+    campaign_lock,
+    load_declared,
+    record_halt,
+)
 from devagent.swe.patch import PATCH_RULE_VERSION  # noqa: E402
 from devagent.swe.pipeline import P_BUDGETS, P_GRAPH_VERSION  # noqa: E402
 from devagent.swe.pipeline.prompts import role_prompt_fingerprints  # noqa: E402
 from devagent.swe.preflight import first_problem  # noqa: E402
 from devagent.swe.prompting import SWE_B1_SYSTEM_V2, SWE_TASK_V2  # noqa: E402
-from devagent.swe.sandbox import DockerSandbox, pull_image, remove_image  # noqa: E402
+from devagent.swe.sandbox import (  # noqa: E402
+    DockerSandbox,
+    SandboxError,
+    cleanup_campaign,
+    pull_image,
+    remove_image,
+)
 from devagent.swe.tasks import tasks_from_splits  # noqa: E402
 
 POOLS = ROOT / "experiments" / "w1" / "swe_pools_draft.json"
@@ -144,6 +161,17 @@ CLEAN_TREE_SELECTIONS = frozenset({P_SELECT_SELECTION, CONTROL_SELECTION, P_V3_C
 W2_DEV_HEADER = ROOT / "experiments" / "w2" / "dev_records_campaign.json"
 #: The manifest status of a rehearsal of ``--mode eval`` on development tasks.
 REHEARSAL = "rehearsal"
+#: ``--mode eval`` compares these three and nothing else (pre-registration).
+EVAL_CONDITIONS = ["B0", "B1", "P"]
+#: Files a resumed ``--mode eval`` campaign needs unchanged since its start commit, with
+#: its manifest. Records and other documents may be committed in between.
+LOCKED_PATHS = (
+    "backend",
+    "scripts",
+    "config",
+    "pyproject.toml",
+    "docs/plan/PREREGISTRATION.md",
+)
 #: The keys a resumed campaign must not change.
 FIXED = (
     "mode",
@@ -178,6 +206,8 @@ RESUMABLE_STOPS = frozenset(
 )
 #: Exit code when the preflight finds DNS or Docker down before anything runs.
 PREFLIGHT_EXIT = 4
+#: Exit code when another run of the same campaign holds its lock.
+LOCKED_EXIT = 5
 
 
 def _now() -> str:
@@ -312,14 +342,74 @@ def with_report_copy(grader: OfficialGrader, reports: Path):
     return grade
 
 
-def check_header(path: Path, header: dict[str, Any]) -> None:
+def header_path(records: Path) -> Path:
+    return records.with_name(f"{records.stem}_campaign.json")
+
+
+def check_header(
+    path: Path, header: dict[str, Any], change: Optional[dict[str, Any]] = None
+) -> None:
+    """Write the header at the first start; later, refuse another configuration.
+
+    ``change`` is a fault fix that :func:`code_lock` allowed; it is added to the header.
+    """
     if path.exists():
         old = json.loads(path.read_text(encoding="utf-8"))
         changed = [k for k in FIXED if old.get(k) != header.get(k)]
         if changed:
             raise ModeError(f"the campaign's configuration changed since it started: {changed}")
-        return
-    path.write_text(json.dumps(header, indent=2) + "\n", encoding="utf-8")
+        if change is None:
+            return
+        header = {**old, "code_changes": [*old.get("code_changes", []), change]}
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(header, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(path)
+
+
+def manifest_in_repository(manifest: Path) -> Optional[str]:
+    """The manifest's path in HEAD, or ``None`` if git does not have it there."""
+    try:
+        path = manifest.resolve().relative_to(ROOT.resolve()).as_posix()
+    except ValueError:
+        return None
+    tracked = subprocess.run(
+        ["git", "cat-file", "-e", f"HEAD:{path}"], cwd=ROOT, capture_output=True, check=False
+    )
+    return path if tracked.returncode == 0 else None
+
+
+def code_lock(args: argparse.Namespace, commit: str) -> Optional[dict[str, Any]]:
+    """The fault fix to save in the header, if the locked files changed and one was declared.
+
+    The tree is already known to match ``commit`` (HEAD), so comparing commits is enough.
+    """
+    reason = args.fault_fix
+    if reason is not None and not reason.strip():
+        raise ModeError("--fault-fix needs a reason")
+    records = Path(args.records)
+    path = header_path(records)
+    if not path.exists():
+        if records.exists():
+            raise ModeError(f"there are records but no campaign header at {path}")
+        if reason is not None:
+            raise ModeError("--fault-fix is for a resume: the campaign has not started")
+        return None
+    header = json.loads(path.read_text(encoding="utf-8"))
+    changes = header.get("code_changes") or []
+    base = changes[-1]["to"] if changes else header["git_revision_at_start"]["commit"]
+    manifest = manifest_in_repository(Path(args.manifest))
+    files = changed_since(ROOT, base, [*LOCKED_PATHS, *([manifest] if manifest else [])])
+    if not files:
+        if reason is not None:
+            raise ModeError(f"--fault-fix: nothing changed in the locked files since {base[:7]}")
+        return None
+    if reason is None:
+        more = f" and {len(files) - 5} more" if len(files) > 5 else ""
+        raise ModeError(
+            f"locked files changed since commit {base[:7]}: {', '.join(files[:5])}{more}. "
+            "Only a fault fix may change them during a campaign (--fault-fix REASON)"
+        )
+    return {"from": base, "to": commit, "reason": reason.strip(), "files": files, "at": _now()}
 
 
 def gateway(settings, *, replay: bool) -> tuple[LLMGateway, Optional[RateLimiter], Any]:
@@ -361,7 +451,14 @@ def own_outputs(records: Path) -> list[str]:
     except ValueError:
         raise ModeError(f"the records must be inside the repository, not at {records}") from None
     stem = rel[: -len(".jsonl")] if rel.endswith(".jsonl") else rel
-    return [rel, f"{stem}_campaign.json", f"{stem}_official_reports/", f"{stem}_replay.json"]
+    return [
+        rel,
+        f"{stem}_campaign.json",
+        f"{stem}_official_reports/",
+        f"{stem}_replay.json",
+        f"{stem}_halts.jsonl",
+        f"{stem}_incomplete.json",
+    ]
 
 
 def check_rehearsal(manifest: dict[str, Any], name: str) -> None:
@@ -385,7 +482,9 @@ def check_rehearsal(manifest: dict[str, Any], name: str) -> None:
 
 
 def run(args: argparse.Namespace, settings, ids: list[str], held: list[str]) -> int:
+    started_at = _now()
     git = git_revision(ROOT)
+    change: Optional[dict[str, Any]] = None
     tree_check: Callable[[], Optional[str]] = no_tree_problem
     if needs_clean_tree(args):
         # Clean means HEAD with no change but this campaign's own outputs (which
@@ -411,6 +510,7 @@ def run(args: argparse.Namespace, settings, ids: list[str], held: list[str]) -> 
             "status": manifest["status"],
             "batch": args.batch,
         }
+        change = code_lock(args, git["commit"])
         if args.check_only:
             print(
                 f"--mode eval selects {len(ids)} task{'s' if len(ids) != 1 else ''}: "
@@ -418,6 +518,8 @@ def run(args: argparse.Namespace, settings, ids: list[str], held: list[str]) -> 
                 f"{manifest['manifest_hash']}, matches its tasks"
             )
             return 0
+        if manifest_in_repository(Path(args.manifest)) is None:
+            raise ModeError(f"commit the manifest first: {args.manifest} is not in HEAD")
 
     official_python = Path(args.official_python)
     if not official_python.exists():
@@ -436,7 +538,10 @@ def run(args: argparse.Namespace, settings, ids: list[str], held: list[str]) -> 
         if args.status_file
         else settings.state_dir / "campaigns" / f"{args.name}.status"
     )
-    total = len(ids) * len(args.conditions)
+    declared = {(d["task_id"], d["condition"]) for d in load_declared(records)}
+    for task_id, condition in sorted(declared):
+        print(f"skipped, declared incomplete: {task_id} {condition}", flush=True)
+    total = len(ids) * len(args.conditions) - len(declared)
     last_error: dict[str, Optional[str]] = {"value": None}
 
     def report(state: str) -> None:
@@ -488,7 +593,17 @@ def run(args: argparse.Namespace, settings, ids: list[str], held: list[str]) -> 
         "min_calls_remaining": args.min_calls,
         **({"manifest": manifest_record} if manifest_record else {}),
     }
-    check_header(records.with_name(f"{records.stem}_campaign.json"), header)
+    check_header(header_path(records), header, change)
+    try:
+        leftovers = cleanup_campaign(args.name, ids)
+    except SandboxError as error:
+        last_error["value"] = f"leftover containers: {error}"
+        report("waiting")
+        print(f"error: leftover containers: {error} (no call was made)", file=sys.stderr)
+        return PREFLIGHT_EXIT
+    if leftovers:
+        print(f"removed leftover containers: {', '.join(leftovers)}", flush=True)
+    sandbox = functools.partial(DockerSandbox, campaign=args.name)
 
     official = OfficialGrader(
         python=official_python,
@@ -505,8 +620,8 @@ def run(args: argparse.Namespace, settings, ids: list[str], held: list[str]) -> 
         task_ids=ids,
         load_task=tasks.__getitem__,
         gateway=built,
-        sandbox_factory=DockerSandbox,
-        ours=grade_ours,
+        sandbox_factory=sandbox,
+        ours=functools.partial(grade_ours, sandbox_factory=sandbox),
         official=with_report_copy(official, reports),
         records=StatusRecordStore(records, on_append),
         work_dir=Path(args.work_dir) / args.name,
@@ -522,12 +637,19 @@ def run(args: argparse.Namespace, settings, ids: list[str], held: list[str]) -> 
         preflight=first_problem,
         tree_check=tree_check,
         manifest=manifest_record,
+        skip=frozenset(declared),
     )
     try:
         result = campaign.run()
     except CampaignStop as stop:
         last_error["value"] = f"{stop.reason}: {stop.detail}"
-        report("waiting" if stop.reason in RESUMABLE_STOPS else "halted")
+        halted = stop.reason not in RESUMABLE_STOPS
+        if halted:
+            record_halt(
+                records, started_at=started_at, commit=git["commit"], reason=stop.reason,
+                detail=stop.detail, task_id=stop.task_id, condition=stop.condition,
+            )  # fmt: skip
+        report("halted" if halted else "waiting")
         print(f"stopped: {stop}", flush=True)
         print(f"ledger: {args.model} {limiter.usage(args.model)}", flush=True)
         return 3
@@ -601,6 +723,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument(
         "--check-only", action="store_true", help="--mode eval: check the selection and stop"
     )
+    parser.add_argument(
+        "--fault-fix", metavar="REASON", help="--mode eval: resume once over a fix of a fault "
+        "(pre-registration, decision 9); saved in the campaign's header"
+    )  # fmt: skip
     parser.add_argument("--min-calls", type=int, default=60)
     parser.add_argument("--no-prune", action="store_true")
     parser.add_argument("--work-dir", default=str(ROOT / ".cache" / "devagent" / "campaigns"))
@@ -636,6 +762,14 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             parser.error("--mode eval needs --manifest")
         if args.check_only and args.mode != "eval":
             parser.error("--check-only is for --mode eval")
+        if args.fault_fix is not None and args.mode != "eval":
+            parser.error("--fault-fix is for --mode eval")
+        if args.mode == "eval" and args.conditions != EVAL_CONDITIONS:
+            print(
+                f"error: --mode eval runs only --conditions {' '.join(EVAL_CONDITIONS)}",
+                file=sys.stderr,
+            )
+            return 2
     try:
         if needs_clean_tree(args) and not args.replay:
             # Refused before anything is read; run() checks again and keeps checking.
@@ -649,7 +783,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         if not (settings.cache_enabled and settings.cache_persist):
             print("error: the response cache must be on and persistent (replay)", file=sys.stderr)
             return 2
-        return replay(args, settings) if args.replay else run(args, settings, ids, held)
+        if args.replay:
+            return replay(args, settings)
+        if args.check_only:
+            return run(args, settings, ids, held)
+        with campaign_lock(settings.state_dir / "campaigns" / f"{args.name}.lock") as held_lock:
+            if not held_lock:
+                print(f"error: another run of {args.name} is alive", file=sys.stderr)
+                return LOCKED_EXIT
+            return run(args, settings, ids, held)
     except (ModeError, DatasetCopyError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 2

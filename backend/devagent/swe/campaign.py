@@ -98,6 +98,7 @@ __all__ = [
     "ReplayDivergence",
     "ReplaySandbox",
     "build_record",
+    "changed_since",
     "condition_order",
     "dev_task_ids",
     "eval_task_ids",
@@ -189,6 +190,21 @@ def tree_problem(root: Path, commit: str, own: Sequence[str] = ()) -> Optional[s
         more = f" and {len(changed) - 5} more" if len(changed) > 5 else ""
         return f"uncommitted changes: {', '.join(changed[:5])}{more}"
     return None
+
+
+def changed_since(root: Path, commit: str, paths: Sequence[str]) -> list[str]:
+    """The files under ``paths`` that differ between ``commit`` and HEAD.
+
+    Raises:
+        ModeError: ``commit`` is not in this repository.
+    """
+    done = subprocess.run(
+        ["git", "diff", "--name-only", "--no-renames", commit, "HEAD", "--", *paths],
+        cwd=root, capture_output=True, text=True, check=False,
+    )  # fmt: skip
+    if done.returncode != 0:
+        raise ModeError(f"cannot compare with commit {commit[:7]}: {done.stderr.strip()[-200:]}")
+    return done.stdout.splitlines()
 
 
 # ---------------------------------------------------------------------------
@@ -706,7 +722,13 @@ def normalise(value: Any) -> Any:
 
 
 class CampaignStop(Exception):
-    """The campaign stopped before its end; ``reason`` says why."""
+    """The campaign stopped before its end; ``reason`` says why.
+
+    ``task_id`` and ``condition`` name the attempt it stopped on, if there was one.
+    """
+
+    task_id: Optional[str] = None
+    condition: Optional[str] = None
 
     def __init__(self, reason: str, detail: str = ""):
         super().__init__(f"{reason}: {detail}" if detail else reason)
@@ -765,6 +787,8 @@ class Campaign:
     sleep: Callable[[float], None] = time.sleep
     #: The repository in the attempt's container, for the test-file capture.
     root: str = WORKDIR
+    #: (task, condition) pairs declared incomplete (:mod:`devagent.swe.incomplete`): not run.
+    skip: frozenset[tuple[str, str]] = frozenset()
     #: The time, for how long a provider outage has lasted (injected by tests).
     now: Callable[[], datetime] = lambda: datetime.now(timezone.utc)
     #: Why an attempt's test files were not captured in this run.
@@ -823,7 +847,7 @@ class Campaign:
 
     def run(self) -> dict[str, Any]:
         """Run every pending attempt. Returns a summary; raises :class:`CampaignStop`."""
-        done: set[tuple[str, str]] = set()
+        done: set[tuple[str, str]] = set(self.skip)
         counts: dict[tuple[str, str], int] = {}
         for record in self.records.load():
             key = (record["task_id"], record["condition"])
@@ -842,7 +866,11 @@ class Campaign:
             self.log(f"[{number}/{len(self.task_ids)}] {task_id}: {', '.join(pending)}")
             self._pull(image)
             for condition in pending:
-                self._run_condition(task, condition, order, counts)
+                try:
+                    self._run_condition(task, condition, order, counts)
+                except CampaignStop as stop:
+                    stop.task_id, stop.condition = task_id, condition
+                    raise
                 done.add((task_id, condition))
                 ran += 1
             self.prune(image)

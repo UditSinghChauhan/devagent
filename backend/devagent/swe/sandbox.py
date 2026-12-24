@@ -66,6 +66,7 @@ __all__ = [
     "TestPlan",
     "TestRunResult",
     "changed_files",
+    "cleanup_campaign",
     "cleanup_containers",
     "grade",
     "modified_files",
@@ -84,6 +85,8 @@ ACTIVATION_FAILED_EXIT = 97
 START_MARKER = ">>>>> Start Test Output"
 END_MARKER = ">>>>> End Test Output"
 LABEL = ("devagent", "1")
+#: Which campaign a container belongs to, so that only its own leftovers are removed.
+CAMPAIGN_LABEL = "devagent.campaign"
 GIT_APPLY_CMDS = (
     "git apply --verbose",
     "git apply --verbose --reject",
@@ -414,6 +417,38 @@ def cleanup_containers(*, runner: Runner = run_process, docker: str = "docker") 
     return ids
 
 
+def cleanup_campaign(
+    campaign: str,
+    task_ids: Sequence[str],
+    *,
+    runner: Runner = run_process,
+    docker: str = "docker",
+) -> list[str]:
+    """Remove the containers a killed run of ``campaign`` left behind. Returns their names.
+
+    Ours carry the campaign's label. The official grader makes its own, which we cannot
+    label; its name holds the run id, ``<campaign>-<task>__<condition>__...``
+    (:class:`devagent.swe.grading.OfficialGrader`), and a leftover one makes the same
+    grading fail. No other container is touched. Call it only while no run of the
+    campaign is alive.
+    """
+    fields = '{{.ID}}\t{{.Names}}\t{{.Label "' + CAMPAIGN_LABEL + '"}}'
+    proc = runner([docker, "ps", "--all", "--format", fields], timeout=60, input=None)
+    if proc.returncode != 0:
+        raise SandboxError(proc.stderr.decode("utf-8", errors="replace").strip())
+    graders = tuple(f"sweb.eval.{t.lower()}.{campaign}-{t}__" for t in task_ids)
+    found = []
+    for line in proc.stdout.decode("utf-8").splitlines():
+        container, name, label = line.split("\t")
+        if label == campaign or name.startswith(graders):
+            found.append((container, name))
+    if found:
+        removed = runner([docker, "rm", "--force", *(c for c, _ in found)], timeout=300, input=None)
+        if removed.returncode != 0:
+            raise SandboxError(removed.stderr.decode("utf-8", errors="replace").strip())
+    return [name for _, name in found]
+
+
 # --- the sandbox -------------------------------------------------------------------
 
 
@@ -435,6 +470,8 @@ class DockerSandbox:
     memory: str = DEFAULT_MEMORY
     pids_limit: int = DEFAULT_PIDS_LIMIT
     prune_image: bool = False
+    #: The campaign the container belongs to, as a label.
+    campaign: Optional[str] = None
     name: str = field(default_factory=lambda: f"devagent-swe-{uuid.uuid4().hex[:12]}")
     container_id: Optional[str] = None
 
@@ -452,6 +489,7 @@ class DockerSandbox:
             self.name,
             "--label",
             f"{LABEL[0]}={LABEL[1]}",
+            *(["--label", f"{CAMPAIGN_LABEL}={self.campaign}"] if self.campaign else []),
             "--network",
             "none",
             "--cpus",

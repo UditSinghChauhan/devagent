@@ -244,6 +244,8 @@ def test_a_campaigns_own_outputs_are_its_records_header_reports_and_replay():
         "experiments/w3/p_select_35_records_campaign.json",
         "experiments/w3/p_select_35_records_official_reports/",
         "experiments/w3/p_select_35_records_replay.json",
+        "experiments/w3/p_select_35_records_halts.jsonl",
+        "experiments/w3/p_select_35_records_incomplete.json",
     ]
 
 

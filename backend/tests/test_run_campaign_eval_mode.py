@@ -26,8 +26,11 @@ from test_swe_campaign import (  # noqa: F401 - fixtures
 )
 
 from devagent.swe import campaign as campaign_module
+from devagent.swe import incomplete
 from devagent.swe.dataset_copy import write_dataset_copy
 from devagent.swe.manifest import build_pools
+from devagent.swe.pipeline import PState
+from devagent.swe.sandbox import SandboxError
 from devagent.swe.tasks import parse_cutoff, read_rows_jsonl, tasks_from_splits
 
 FIXTURE = ROOT / "backend" / "tests" / "fixtures" / "swe_rebench_rows.jsonl"
@@ -39,12 +42,33 @@ def git(root, *args):
     ).stdout  # fmt: skip
 
 
+P_PATCH = (
+    "diff --git a/pkg/mod.py b/pkg/mod.py\n--- a/pkg/mod.py\n+++ b/pkg/mod.py\n"
+    "@@ -1,2 +1,2 @@\n def f():\n-    return 1\n+    return 2\n"
+)
+
+
+def stub_p(task, *, model_name, caps, checkpoint, **kwargs):
+    """P's place in a campaign, without its pipeline (which has its own tests)."""
+    state = PState(
+        instance_id=task.instance_id, base_commit=task.base_commit, model_name=model_name,
+        prompt={}, no_tool_prompt={}, caps=caps, status="submitted", patch=P_PATCH,
+        pre_patch=P_PATCH, pre_patch_info={"declared": True},
+    )  # fmt: skip
+    checkpoint(state)
+    return state
+
+
 class EvalWorld:
     def __init__(self, world: World, tmp_path, monkeypatch, make_settings):
         self.world, self.tmp = world, tmp_path
         self.repo = tmp_path / "project"
         self.repo.mkdir()
         (self.repo / "code.py").write_text("x = 1\n")
+        for path in ("backend/a.py", "scripts/a.py", "config/a.json", "pyproject.toml",
+                     "docs/plan/PREREGISTRATION.md", "docs/notes.md"):  # fmt: skip
+            (self.repo / path).parent.mkdir(parents=True, exist_ok=True)
+            (self.repo / path).write_text("one\n")
         (self.repo / ".gitignore").write_text("state/\n.cache/\n")
 
         rows = read_rows_jsonl(FIXTURE)
@@ -75,12 +99,24 @@ class EvalWorld:
             usage=lambda model: {"requests": 0, "tokens": 0},
         )
         monkeypatch.setattr(script, "ROOT", self.repo)
-        settings = make_settings(DEVAGENT_CACHE_PERSIST="true")
+        settings = self.settings = make_settings(
+            DEVAGENT_CACHE_PERSIST="true", DEVAGENT_STATE_DIR=str(tmp_path / "state")
+        )
         monkeypatch.setattr(script, "get_settings", lambda: settings)
         monkeypatch.setattr(
             script, "gateway", lambda settings, replay: (world.gateway(self.model), limiter, None)
         )
-        monkeypatch.setattr(script, "DockerSandbox", world.sandbox)
+        self.campaign_labels = []
+
+        def sandbox(image, campaign=None):
+            self.campaign_labels.append(campaign)
+            return world.sandbox(image)
+
+        self.cleaned = []
+        monkeypatch.setattr(script, "DockerSandbox", sandbox)
+        monkeypatch.setattr(
+            script, "cleanup_campaign", lambda name, ids: self.cleaned.append((name, ids)) or []
+        )
         monkeypatch.setattr(script, "pull_image", lambda image: SimpleNamespace(image=image))
         monkeypatch.setattr(script, "remove_image", lambda image: None)
         monkeypatch.setattr(script, "first_problem", lambda: None)
@@ -95,7 +131,11 @@ class EvalWorld:
             return {**verdict, "report_path": str(report), "run_id": label.replace("/", "_")}
 
         monkeypatch.setattr(script, "OfficialGrader", lambda **kwargs: official)
-        monkeypatch.setattr(script, "grade_ours", fixed_grader())
+        self.ours = fixed_grader()
+        monkeypatch.setattr(
+            script, "grade_ours", lambda task, patch, label="", **kw: self.ours(task, patch, label)
+        )
+        monkeypatch.setitem(campaign_module.RUNNERS, "P", stub_p)
         for name, runner in world.runners.items():
             monkeypatch.setitem(campaign_module.RUNNERS, name, self.on_the_local_commit(runner))
 
@@ -125,7 +165,7 @@ class EvalWorld:
         return [
             "--mode", "eval", "--name", "eval-test", "--records", str(self.records),
             "--manifest", str(self.repo / "manifest.json"), "--batch", "A",
-            "--conditions", "B0", "B1", "--dataset-dir", str(self.tmp / "datasets"),
+            "--conditions", "B0", "B1", "P", "--dataset-dir", str(self.tmp / "datasets"),
             "--official-python", sys.executable, "--work-dir", str(self.tmp / "work"), *extra,
         ]  # fmt: skip
 
@@ -135,6 +175,15 @@ class EvalWorld:
     def cron(self):
         own = ["--lock", str(self.tmp / "lock"), "--status-file", str(self.tmp / "status")]
         return cron.main([*own, "--", *self.argv()], runner=script.main)
+
+    def lock_path(self):
+        return self.settings.state_dir / "campaigns" / "eval-test.lock"
+
+    def header(self):
+        return json.loads((self.records.parent / "records_campaign.json").read_text())
+
+    def head(self):
+        return git(self.repo, "rev-parse", "HEAD").strip()
 
     def scored(self):
         lines = self.records.read_text().splitlines() if self.records.exists() else []
@@ -169,8 +218,8 @@ def test_an_evaluation_campaign_starts_stops_and_resumes_over_its_own_outputs(ev
     w.on_grade, w.remaining[0] = (lambda: None), 450
     assert w.run() == 0
     records = w.scored()
-    assert "state=done" in w.status() and len(records) == 2
-    assert {r["condition"] for r in records} == {"B0", "B1"}
+    assert "state=done" in w.status() and len(records) == 3
+    assert {r["condition"] for r in records} == {"B0", "B1", "P"}
     assert all(r["git_revision"]["dirty"] is False and r["mode"] == "eval" for r in records)
 
 
@@ -181,7 +230,7 @@ def test_a_resume_after_the_records_were_committed_also_works(eval_world):
     w.commit("day one")
 
     w.on_grade, w.remaining[0] = (lambda: None), 450
-    assert w.run() == 0 and len(w.scored()) == 2
+    assert w.run() == 0 and len(w.scored()) == 3
 
 
 def test_cron_resumes_a_killed_evaluation_campaign_and_then_leaves_it_alone(eval_world, capsys):
@@ -190,14 +239,14 @@ def test_cron_resumes_a_killed_evaluation_campaign_and_then_leaves_it_alone(eval
 
     with pytest.raises(Killed):
         w.cron()
-    assert len(w.scored()) < 2
+    assert len(w.scored()) < 3
 
     assert w.cron() == 0
-    assert "state=done" in w.status() and len(w.scored()) == 2
+    assert "state=done" in w.status() and len(w.scored()) == 3
     assert len(w.model.requests) == 6  # the lost turn's answer came from the cache
 
     assert w.cron() == 0
-    assert "status is done" in capsys.readouterr().out and len(w.scored()) == 2
+    assert "status is done" in capsys.readouterr().out and len(w.scored()) == 3
 
 
 @pytest.mark.parametrize("change", ["tracked", "untracked"])
@@ -233,9 +282,8 @@ def test_an_outside_change_during_the_run_halts_it_before_the_record_is_written(
 
     git(w.repo, "checkout", "-q", "code.py")  # undone: the kept attempt is recorded
     w.on_grade = lambda: None
-    asked = len(w.model.requests)
     assert w.run() == 0
-    assert len(w.scored()) == 2 and len(w.model.requests) == asked + 3
+    assert len(w.scored()) == 3 and len(w.model.requests) == 6  # none was asked twice
 
 
 def test_a_commit_during_the_run_halts_it(eval_world):
@@ -271,13 +319,16 @@ def test_the_campaign_header_names_its_manifest_and_a_resume_may_not_change_it(e
         "batch": "A",
     }
 
-    # The same batch A inside another manifest.
+    # The same batch A inside another manifest: not even a fault fix may change it.
     w.manifest["evaluation"][-1]["position"] = 99
     w.rehash()
     w.commit("another manifest")
     w.on_grade, w.remaining[0] = (lambda: None), 450
     assert w.run() == 2
     assert "manifest" in capsys.readouterr().err
+    assert w.run("--fault-fix", "a fault") == 2
+    assert "configuration changed" in capsys.readouterr().err
+    assert "code_changes" not in w.header()
 
 
 def test_check_only_selects_and_stops_before_the_gateway(eval_world, capsys, monkeypatch):
@@ -318,7 +369,7 @@ def test_a_rehearsal_manifest_runs_a_development_task_and_is_marked(eval_world, 
     assert w.run("--name", "t8-rehearsal") == 0
     header = json.loads((w.records.parent / "records_campaign.json").read_text())
     assert header["manifest"]["status"] == "rehearsal"
-    assert len(w.scored()) == 2
+    assert len(w.scored()) == 3
 
 
 def test_a_rehearsal_refuses_a_task_outside_the_development_pools(eval_world, monkeypatch, capsys):
@@ -337,3 +388,185 @@ def test_a_rehearsal_is_named_as_one_and_an_evaluation_is_not(eval_world, monkey
     assert w.run() == 2
     assert capsys.readouterr().err.count("rehearsal") >= 2
     assert not w.model.requests
+
+
+# ---- the code lock
+
+
+def started(w: EvalWorld):
+    """A campaign stopped after its first attempt, with quota again."""
+    stop_after_the_first_attempt(w)
+    assert w.run() == 3
+    w.on_grade, w.remaining[0] = (lambda: None), 450
+
+
+LOCKED = ["backend/a.py", "scripts/a.py", "config/a.json", "pyproject.toml",
+          "docs/plan/PREREGISTRATION.md"]  # fmt: skip
+
+
+@pytest.mark.parametrize("path", LOCKED)
+def test_a_resume_refuses_a_committed_change_to_the_locked_files(eval_world, capsys, path):
+    w = eval_world
+    started(w)
+    asked = len(w.model.requests)
+    (w.repo / path).write_text("two\n")
+    w.commit("a change")
+
+    assert w.run() == 2
+    error = capsys.readouterr().err
+    assert path in error and "--fault-fix" in error
+    assert len(w.scored()) == 1 and len(w.model.requests) == asked
+
+
+@pytest.mark.parametrize("how", ["added", "deleted", "renamed"])
+def test_a_new_deleted_or_moved_locked_file_also_counts(eval_world, capsys, how):
+    w = eval_world
+    started(w)
+    path = w.repo / "backend" / "a.py"
+    if how == "added":
+        (w.repo / "backend" / "b.py").write_text("one\n")
+    elif how == "deleted":
+        path.unlink()
+    else:
+        path.rename(w.repo / "code2.py")
+    w.commit("a change")
+    assert w.run() == 2 and "backend/" in capsys.readouterr().err
+
+
+def test_a_resume_after_commits_of_records_and_other_docs_works(eval_world):
+    w = eval_world
+    started(w)
+    (w.repo / "docs" / "notes.md").write_text("two\n")
+    w.commit("day one and a note")
+    assert w.run() == 0 and len(w.scored()) == 3
+    assert "code_changes" not in w.header()
+
+
+def test_a_fault_fix_needs_its_flag_and_is_saved_with_both_commits(eval_world, capsys):
+    w = eval_world
+    started(w)
+    before = w.head()
+    (w.repo / "backend" / "a.py").write_text("two\n")
+    w.commit("fix a fault")
+    after = w.head()
+
+    assert w.run("--fault-fix", "  ") == 2  # no reason
+    w.remaining[0] = 0  # stops at once, so the campaign is still open
+    assert w.run("--fault-fix", "the gate ran the wrong test") == 3
+    (change,) = w.header()["code_changes"]
+    assert (change["from"], change["to"]) == (before, after)
+    assert change["reason"] == "the gate ran the wrong test" and change["files"] == ["backend/a.py"]
+    assert w.header()["git_revision_at_start"]["commit"] == before
+
+    # Later resumes need no flag, until the code changes again.
+    w.remaining[0] = 0
+    assert w.run() == 3
+    capsys.readouterr()
+    assert w.run("--fault-fix", "again") == 2
+    assert "nothing" in capsys.readouterr().err
+    (w.repo / "backend" / "a.py").write_text("three\n")
+    w.commit("another change")
+    assert w.run() == 2
+    assert after[:7] in capsys.readouterr().err  # compared with the last approved commit
+
+
+def test_a_fault_fix_on_a_new_campaign_and_a_lost_header_are_refused(eval_world, capsys):
+    w = eval_world
+    assert w.run("--fault-fix", "x") == 2
+    assert "has not started" in capsys.readouterr().err
+    started(w)
+    (w.records.parent / "records_campaign.json").unlink()
+    assert w.run() == 2
+    assert "header" in capsys.readouterr().err
+
+
+def test_a_manifest_that_git_does_not_track_can_be_checked_but_not_run(eval_world, capsys):
+    w = eval_world
+    git(w.repo, "rm", "-q", "--cached", "manifest.json")
+    (w.repo / ".gitignore").write_text("state/\n.cache/\nmanifest.json\n")
+    w.commit("untracked manifest")
+    assert w.run("--check-only") == 0
+    assert w.run() == 2
+    assert "commit the manifest" in capsys.readouterr().err and not w.records.exists()
+
+
+# ---- conditions
+
+
+@pytest.mark.parametrize("conditions", [["B0", "B1"], ["P"], ["B1", "P"], ["B0", "P", "P"]])
+def test_eval_mode_runs_only_b0_b1_and_p_together(eval_world, capsys, conditions):
+    w = eval_world
+    for extra in ([], ["--check-only"]):
+        assert w.run("--conditions", *conditions, *extra) == 2
+        assert "B0 B1 P" in capsys.readouterr().err
+    assert not w.records.exists()
+
+
+# ---- one run at a time, and leftover containers
+
+
+def test_leftovers_are_removed_at_the_start_once_the_lock_is_held(eval_world, capsys):
+    w = eval_world
+    task = next(e["instance_id"] for e in w.manifest["evaluation"] if e["batch"] == "A")
+    held = []
+    with script.campaign_lock(w.lock_path()) as got:
+        held.append(got)
+        assert w.run() == script.LOCKED_EXIT
+    assert held == [True] and w.cleaned == [] and not w.records.exists()
+    assert "another run" in capsys.readouterr().err
+
+    assert w.run() == 0
+    assert w.cleaned == [("eval-test", [task])]
+    assert set(w.campaign_labels) == {"eval-test"}  # every agent container carries the name
+
+
+def test_a_cleanup_that_fails_waits_before_any_call(eval_world, monkeypatch):
+    w = eval_world
+
+    def fail(name, ids):
+        raise SandboxError("daemon down")
+
+    monkeypatch.setattr(script, "cleanup_campaign", fail)
+    assert w.run() == script.PREFLIGHT_EXIT
+    assert "state=waiting" in w.status() and "daemon down" in w.status()
+    assert not w.model.requests
+
+
+# ---- incomplete tasks
+
+
+def halt_on_grading(w: EvalWorld, condition):
+    """The official grader fails on one condition, every time."""
+    good = w.official
+
+    def official(task, patch, label):
+        if f"__{condition}__" in label:
+            raise RuntimeError("no official report")
+        return good(task, patch, label)
+
+    w.official = official
+
+
+def test_a_declared_condition_is_skipped_and_the_others_run(eval_world, capsys):
+    w = eval_world
+    task = next(e["instance_id"] for e in w.manifest["evaluation"] if e["batch"] == "A")
+    halt_on_grading(w, "B1")
+    assert w.run() == 3
+    assert "state=halted" in w.status()
+    (halt,) = incomplete.load_halts(w.records)
+    assert (halt["reason"], halt["task_id"], halt["condition"]) == ("grading failed", task, "B1")
+
+    incomplete.declare(w.records, w.header(), task, "B1", "the grader cannot run this image")
+    asked = len(w.model.requests)
+    assert w.run() == 0  # its own file does not make the tree dirty
+    assert {r["condition"] for r in w.scored()} == {"B0", "P"}
+    assert "state=done" in w.status() and "done=2/2" in w.status()
+    assert len(w.model.requests) <= max(asked, 6)
+    assert "declared incomplete" in capsys.readouterr().out
+
+
+def test_a_quota_stop_is_not_a_halt(eval_world):
+    w = eval_world
+    stop_after_the_first_attempt(w)
+    assert w.run() == 3
+    assert incomplete.load_halts(w.records) == []

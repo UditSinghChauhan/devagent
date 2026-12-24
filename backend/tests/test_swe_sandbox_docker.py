@@ -18,6 +18,7 @@ from devagent.swe.sandbox import (
     LABEL,
     DockerSandbox,
     TestPlan,
+    cleanup_campaign,
     cleanup_containers,
     run_process,
 )
@@ -124,3 +125,24 @@ def test_cleanup_removes_a_leftover_container(image):
     assert any(leftover.container_id.startswith(short) for short in removed)
     ps = run_process(["docker", "ps", "-aq", "--filter", f"label={LABEL[0]}={LABEL[1]}"])
     assert ps.stdout.strip() == b""
+
+
+def test_a_campaign_removes_its_own_leftovers_and_no_other_container(image):
+    names = ["devagent-test-own", "sweb.eval.org__t-1.camp-Org__t-1__B1__1-abc"]
+    others = ["devagent-test-unlabelled", "devagent-test-other"]
+    own = DockerSandbox(image, name=names[0], campaign="camp")
+    official = DockerSandbox(image, name=names[1])  # named as the official grader names its own
+    plain = DockerSandbox(image, name=others[0])
+    other = DockerSandbox(image, name=others[1], campaign="camp-2")
+    boxes = [own, official, plain, other]
+    try:
+        for box in boxes:
+            box.start()
+        run_process(["docker", "kill", names[0]])  # a stopped one, as after a shutdown
+        assert sorted(cleanup_campaign("camp", ["Org__t-1"])) == sorted(names)
+        left = run_process(["docker", "ps", "-a", "--format", "{{.Names}}"]).stdout.decode()
+        assert set(others) <= set(left.split()) and not set(names) & set(left.split())
+        assert cleanup_campaign("camp", ["Org__t-1"]) == []
+    finally:
+        for box in boxes:
+            box.stop()

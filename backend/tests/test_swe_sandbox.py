@@ -23,6 +23,7 @@ from devagent.swe.sandbox import (
     SandboxError,
     TestPlan,
     changed_files,
+    cleanup_campaign,
     cleanup_containers,
     directives_for,
     grade,
@@ -520,6 +521,43 @@ class TestCleanup:
     def test_a_docker_error_raises(self):
         with pytest.raises(SandboxError, match="daemon down"):
             cleanup_containers(runner=FakeRunner(("docker ps", ok(stderr="daemon down", code=1))))
+
+    def test_a_container_carries_its_campaigns_name(self):
+        argv = DockerSandbox(IMAGE, campaign="w4-eval").start_argv()
+        assert argv[argv.index("devagent=1") + 2] == "devagent.campaign=w4-eval"
+        assert "devagent.campaign" not in " ".join(DockerSandbox(IMAGE).start_argv())
+
+    def test_only_the_campaigns_own_leftovers_are_removed(self):
+        rows = [
+            ("a1", "devagent-swe-1", "w4-eval"),
+            ("a2", "sweb.eval.org__repo-1.w4-eval-Org__repo-1__B1__1-abc", ""),
+            ("a3", "sweb.eval.org__repo-1.w4-eval-Org__repo-1__P__2__pre-abc", ""),
+            # Not this campaign's:
+            ("b1", "devagent-swe-2", ""),
+            ("b2", "devagent-swe-3", "w4-eval-2"),
+            ("b3", "sweb.eval.org__repo-1.w4-eval-2-Org__repo-1__B1__1-abc", ""),
+            ("b4", "sweb.eval.org__repo-1.w4-evalOrg__repo-1__B1__1-abc", ""),
+            ("b5", "sweb.eval.org__repo-12.w4-eval-Org__repo-12__B1__1-abc", ""),
+            ("b6", "sweb.eval.org__repo-1.w3-validate-gold", ""),
+            ("b7", "postgres", ""),
+        ]
+        listing = "".join("\t".join(r) + "\n" for r in rows)
+        runner = FakeRunner(("docker ps", ok(listing)))
+        removed = cleanup_campaign("w4-eval", ["Org__repo-1"], runner=runner)
+        assert removed == [r[1] for r in rows[:3]]
+        assert runner.argvs("docker rm") == [["docker", "rm", "--force", "a1", "a2", "a3"]]
+
+    def test_a_campaign_without_leftovers_removes_nothing(self):
+        runner = FakeRunner(("docker ps", ok("")))
+        assert cleanup_campaign("c", ["t"], runner=runner) == [] and not runner.argvs("docker rm")
+
+    def test_a_failed_listing_or_removal_raises(self):
+        down = ok(stderr="daemon down", code=1)
+        with pytest.raises(SandboxError, match="daemon down"):
+            cleanup_campaign("c", [], runner=FakeRunner(("docker ps", down)))
+        runner = FakeRunner(("docker ps", ok("a1\tx\tc\n")), ("docker rm", down))
+        with pytest.raises(SandboxError, match="daemon down"):
+            cleanup_campaign("c", [], runner=runner)
 
     def test_the_cleanup_command(self, capsys):
         runner = FakeRunner(("docker ps", ok("a1\n")))
