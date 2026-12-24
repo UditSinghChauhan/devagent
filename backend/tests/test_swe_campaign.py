@@ -1043,6 +1043,12 @@ def test_normalise_drops_only_volatile_fields():
     assert normalise(record) == {"status": "submitted", "calls": [{"index": 0}]}
 
 
+def test_every_record_has_the_time_lost_to_failed_requests(world):
+    world.campaign(ScriptedModel()).run()
+    for record in world.records():
+        assert record["reliability"]["provider_failure_s"] == 0
+
+
 def test_records_from_the_campaign_are_json(world):
     world.campaign(ScriptedModel()).run()
     for line in (world.tmp / "records.jsonl").read_text().splitlines():

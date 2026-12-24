@@ -501,6 +501,7 @@ def _reliability(state: State) -> dict[str, Any]:
             1 for c in state.calls if c.provider_latency_ms and c.provider_latency_ms > SLOW_TURN_MS
         ),
         "limiter_wait_s": round(state.limiter_wait_s, 3),
+        "provider_failure_s": round(state.provider_failure_s, 3),
         "provider_events": [e.model_dump(mode="json") for e in events],
     }
 
@@ -663,6 +664,7 @@ VOLATILE_KEYS = frozenset(
         "cached",
         "attempts",
         "limiter_wait_s",
+        "provider_failure_s",
         "resumes",
         "provider_events",
         "http_429",

@@ -76,8 +76,8 @@ from devagent.swe.baseline import (  # noqa: E402
     ModelCall,
     ProviderEvent,
     call_record,
+    inactive_seconds,
     infrastructure_reason,
-    limiter_waited,
 )
 from devagent.swe.patch import (  # noqa: E402
     PATCH_RULE_VERSION,
@@ -150,6 +150,8 @@ class B0State(BaseModel):
     #: Rate-limiter waits, excluded from ``elapsed_s`` and from mini-swe-agent's
     #: wall-time check (the shared active-time clock).
     limiter_wait_s: float = 0.0
+    #: Failed requests and the retry waits after them, excluded in the same way.
+    provider_failure_s: float = 0.0
     messages: list[dict[str, Any]] = Field(default_factory=list)
     calls: list[ModelCall] = Field(default_factory=list)
     provider_events: list[ProviderEvent] = Field(default_factory=list)
@@ -274,13 +276,15 @@ class GatewayModel:
             model_name=self.config.model_name,
             metadata={"condition": B0_CONDITION, "instance_id": self.state.instance_id},
         )
-        waited_before = limiter_waited(self.gateway, self.config.model_name)
+        before = inactive_seconds(self.gateway, self.config.model_name)
         try:
             response = self.gateway.complete_request(request)
         finally:
-            waited = limiter_waited(self.gateway, self.config.model_name) - waited_before
+            after = inactive_seconds(self.gateway, self.config.model_name)
+            waited, failed = (now - then for now, then in zip(after, before))
             self.state.limiter_wait_s += waited
-            self.on_wait(waited)
+            self.state.provider_failure_s += failed
+            self.on_wait(waited + failed)
         record = call_record(len(self.state.calls), response, request, waited)
         self.state.calls.append(record)
         finish_reason = _finish_reason(response)
@@ -521,7 +525,8 @@ def run_b0(
     holder: dict[str, _CheckpointingAgent] = {}
 
     def on_wait(seconds: float) -> None:
-        # A limiter wait is not active time: move mini-swe-agent's clock past it.
+        # Neither a limiter wait nor a failed request is active time: move
+        # mini-swe-agent's clock past them.
         if "agent" in holder:
             holder["agent"]._start_time += seconds
 

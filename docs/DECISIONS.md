@@ -4622,3 +4622,42 @@ unreadable, for a replay and for a resume. The logs themselves are intact. Every
 now splits on `\n` only. This was why the 3.5 B0 control could not be replayed. The
 official grader's own reader has the same fault, but none of the 1,720 rows of the pinned
 dataset has such a character, and predictions are sent to it as plain JSON.
+
+---
+
+## 2026-12-24 — Active time leaves out failed requests
+
+**Status:** Requested by Udit (built on `feat/w3-metrics`; not merged while the P v3
+check runs)
+**Milestone:** v1 W3
+
+**What was wrong.** The 60-minute cap is on active time. For B0, B1 and P alike, only
+rate-limiter waits were left out. A request that failed, and the wait before its retry,
+counted, so a provider outage used up an attempt's time.
+
+**Now** the gateway adds up the wall-clock time of failed requests and of the waits after
+them. B0, B1 and P subtract it in the same way.
+
+- It includes the failure that ends an attempt. Limiter waits are still separate, and
+  nothing is subtracted twice.
+- Successful calls count in full, however slow.
+- Each record has the time lost in `reliability.provider_failure_s`. A record without
+  that field was made under the old rule.
+- Replays ignore the field, as they ignore every other timing, so earlier records still
+  replay.
+
+**Effect on earlier results: none on any outcome.** Of the 80 stored W2 and W3 attempts
+(the P v3 check not included), none ended on the time cap. Their active times do include
+failed requests, sometimes for most of the attempt:
+
+| Attempt | Active time | Of it, failed requests and retry waits |
+|---|---|---|
+| B0 control on 3.1, the largest | 669 s | 601 s |
+| P v2 on 3.1, the largest | 1,019 s | 558 s |
+
+These come from each successful call's own latencies. The failure that ended a
+superseded attempt isn't in those.
+
+**Still open:** a re-run gets its first calls from the cache in almost no time, so its
+active time is too low. In the 80 stored attempts this was at most 136 s for a scored
+one. It is decision 7 in `docs/plan/PREREGISTRATION.md`.

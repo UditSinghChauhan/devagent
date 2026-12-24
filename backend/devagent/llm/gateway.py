@@ -109,6 +109,9 @@ class LLMGateway:
         #: Set by the campaign runner around each attempt; ``None`` keeps the
         #: request-hash keying every other caller uses.
         self.cache_scope: Optional[CacheScope] = None
+        #: Wall-clock seconds spent so far on failed provider attempts and on the
+        #: backoff after them. Limiter waits and successful attempts are not in it.
+        self.failed_s = 0.0
 
         self.cache = cache if cache is not None else self._build_cache()
         builds_real_primary = primary is None
@@ -346,6 +349,7 @@ class LLMGateway:
                     error.provider = provider.name
                     error.attempts_used = attempt - 1  # nothing was sent
                     raise
+            sent = time.time()  # the clock of the conditions' active time
             try:
                 response = provider.complete(request)
             except LLMError as error:
@@ -357,8 +361,10 @@ class LLMGateway:
                 if not self.retry_policy.should_retry(error, attempt):
                     if error.retryable:
                         error.retries_exhausted = True
+                    self.failed_s += max(0.0, time.time() - sent)
                     break
                 delay = self.retry_policy.wait(attempt, error)
+                self.failed_s += max(0.0, time.time() - sent)
                 self.log.warning(
                     "llm.request.retry",
                     request_id=request.request_id,

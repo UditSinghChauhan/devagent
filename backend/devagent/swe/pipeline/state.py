@@ -206,6 +206,8 @@ class PState(BaseModel):
     cap_hit: Optional[Literal["calls", "tokens", "wall_time"]] = None
     infrastructure_reason: Optional[str] = None
     limiter_wait_s: float = 0.0
+    #: Failed requests and the retry waits after them, also excluded from ``elapsed_s``.
+    provider_failure_s: float = 0.0
     elapsed_s: float = 0.0
 
     stage: Stage = "explainer"

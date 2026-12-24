@@ -77,6 +77,7 @@ __all__ = [
     "active_clock",
     "call_record",
     "infrastructure_reason",
+    "inactive_seconds",
     "limiter_waited",
     "run_b1",
 ]
@@ -150,6 +151,15 @@ def limiter_waited(gateway: LLMGateway, model_name: str) -> float:
     """Seconds the gateway's rate limiter has waited for ``model_name`` so far."""
     limiter = getattr(gateway, "rate_limiter", None)
     return limiter.waited(model_name) if limiter is not None else 0.0
+
+
+def inactive_seconds(gateway: LLMGateway, model_name: str) -> tuple[float, float]:
+    """What the active-time clock leaves out, so far: (limiter waits, failed requests).
+
+    Failed requests include the backoff after them. The conditions take the
+    difference around their own calls, all in the same way.
+    """
+    return limiter_waited(gateway, model_name), getattr(gateway, "failed_s", 0.0)
 
 
 Status = Literal[
@@ -238,6 +248,8 @@ class AttemptState(BaseModel):
     infrastructure_reason: Optional[str] = None
     #: Rate-limiter waits, excluded from ``elapsed_s`` (the active-time clock).
     limiter_wait_s: float = 0.0
+    #: Failed requests and the retry waits after them, also excluded from ``elapsed_s``.
+    provider_failure_s: float = 0.0
     history: list[ConversationTurn] = Field(default_factory=list)
     calls: list[ModelCall] = Field(default_factory=list)
     tools: list[ToolCallRecord] = Field(default_factory=list)
@@ -448,10 +460,14 @@ def _loop(
 ) -> AttemptState:
     preexisting = toolbox.preexisting
 
-    def active(started: float, waited: float) -> None:
-        """Add a turn's time to the active clock: wall time minus limiter waits."""
-        state.elapsed_s += max(0.0, clock() - started - waited)
+    def active() -> None:
+        """Add a turn to the active clock: wall time minus limiter waits and failed requests."""
+        waited, failed = (
+            now - then for now, then in zip(inactive_seconds(gateway, model_name), before)
+        )
+        state.elapsed_s += max(0.0, clock() - started - waited - failed)
         state.limiter_wait_s += waited
+        state.provider_failure_s += failed
 
     while True:
         cap = state.cap_reached()
@@ -460,7 +476,7 @@ def _loop(
             return _finish_with_diff(state, toolbox, "budget_exhausted", checkpoint)
 
         started = clock()
-        waited_before = limiter_waited(gateway, model_name)
+        before = inactive_seconds(gateway, model_name)
         request = gateway.build_request(
             prompt.user,
             system=prompt.system,
@@ -475,24 +491,24 @@ def _loop(
         try:
             response = gateway.complete_request(request)
         except QuotaExhausted as error:
-            active(started, limiter_waited(gateway, model_name) - waited_before)
+            active()
             state.status = "quota_paused"
             state.quota_limit = error.limit
             state.quota_resets_at = error.resets_at.isoformat() if error.resets_at else None
             checkpoint(state)
             return state
         except InfrastructureError as error:
-            active(started, limiter_waited(gateway, model_name) - waited_before)
+            active()
             state.infrastructure_reason = infrastructure_reason(error)
             return _stop(state, "infrastructure", error, checkpoint)
         except LLMError as error:
-            active(started, limiter_waited(gateway, model_name) - waited_before)
+            active()
             return _stop(state, "error", error, checkpoint)
-        waited = limiter_waited(gateway, model_name) - waited_before
+        waited = limiter_waited(gateway, model_name) - before[0]
 
         state.calls.append(call_record(len(state.calls), response, request, waited))
         if response.parts is None:
-            active(started, waited)
+            active()
             state.status = "error"
             state.error = "the response carried no provider parts to continue the conversation"
             checkpoint(state)
@@ -504,7 +520,7 @@ def _loop(
         for call in response.tool_calls:
             outcome = _call_tool(toolbox, call.name, call.arguments)
             if outcome is None:  # the harness could not extract the patch
-                active(started, waited)
+                active()
                 return _harness_failure(state, "patch extraction failed at submit", checkpoint)
             state.tools.append(outcome.record)
             results.append(
@@ -521,7 +537,7 @@ def _loop(
         else:
             state.no_tool_turns += 1
             state.history += [turn, ConversationTurn(role="user", text=_no_tool_reply(response))]
-        active(started, waited)
+        active()
 
         if terminal is not None:
             if terminal.terminal == "submit":
