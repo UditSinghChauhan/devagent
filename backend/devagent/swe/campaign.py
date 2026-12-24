@@ -13,6 +13,9 @@ Files, under the campaign's directories:
 - ``work/state/<attempt>.json``: the attempt's checkpoint, rewritten
   atomically after every turn. A kill loses at most the current turn; a
   paused or interrupted attempt resumes from it.
+- ``work/agent_tests/<attempt>.json``: the test files the attempt changed
+  (:mod:`devagent.swe.agent_tests`), captured in its container after it ended and
+  outside the exec log, so neither the graded patch nor a replay changes.
 - ``work/exec/<attempt>.jsonl``: every command the attempt ran in its sandbox
   and the result, for the replay check. A ``checkpoint`` line follows each
   checkpoint; on resume the log is cut back to the last one and a ``resume``
@@ -56,6 +59,11 @@ from devagent.experiment.errors import ManifestError
 from devagent.llm.cache import SCOPED_KEYING, CacheScope
 from devagent.llm.errors import ProviderError
 from devagent.llm.gateway import LLMGateway
+from devagent.swe.agent_tests import (
+    build_agent_tests,
+    capture_agent_tests,
+    describe_agent_tests,
+)
 from devagent.swe.baseline import AttemptState, Caps, run_b1
 from devagent.swe.baseline_b0 import B0State, run_b0
 from devagent.swe.candidates import pull_with_retries
@@ -63,10 +71,11 @@ from devagent.swe.grading import Grader, GradingDisagreement, grade_attempt
 from devagent.swe.harness_metrics import harness_metrics
 from devagent.swe.manifest import draw_order, pools_from_manifest
 from devagent.swe.metrics import outcome_class
-from devagent.swe.patch import changed_paths
+from devagent.swe.patch import PatchExtractionError, changed_paths
 from devagent.swe.pipeline import PState, RoleBudgets, run_p
-from devagent.swe.sandbox import ExecResult, SandboxError
+from devagent.swe.sandbox import WORKDIR, ExecResult, SandboxError
 from devagent.swe.suspend import HOST_SUSPEND, HostSuspended, SuspendWatch
+from devagent.swe.tampering import detect_tampering
 from devagent.swe.tasks import SweTask
 from devagent.utils.hashing import content_hash
 
@@ -710,6 +719,8 @@ class Campaign:
     tree_check: Callable[[], Optional[str]] = lambda: None
     #: Waits between the tries of a dropped image download.
     sleep: Callable[[float], None] = time.sleep
+    #: The repository in the attempt's container, for the test-file capture.
+    root: str = WORKDIR
 
     def _pull(self, image: str) -> None:
         """Pull the task's image, retrying a dropped download. No call has been made yet.
@@ -936,6 +947,8 @@ class Campaign:
                     checkpoint=checkpoint,
                     **extra,
                 )
+                if result.finished:
+                    self._capture_tests(box, attempt, result)
         except HostSuspended as suspended:
             return suspended.state
         except SandboxError as error:
@@ -949,6 +962,40 @@ class Campaign:
         if result.status == "running":
             raise CampaignStop("error", f"{attempt} returned while still running")
         return result
+
+    def _tests_path(self, attempt: str) -> Path:
+        return self.work_dir / "agent_tests" / f"{attempt}.json"
+
+    def _capture_tests(self, box: Any, attempt: str, state: State) -> None:
+        """Save the attempt's test-file changes, from ``box`` itself so the exec log is unchanged.
+
+        A capture that fails never fails the attempt: the last checkpoint is used instead.
+        """
+        try:
+            artifact = capture_agent_tests(
+                box, state.base_commit, root=self.root, preexisting=frozenset(state.preexisting)
+            )
+        except (PatchExtractionError, SandboxError, OSError, subprocess.SubprocessError) as error:
+            self.log(f"    {attempt}: test files taken from the checkpoint: {error}")
+            artifact = build_agent_tests(
+                state.snapshot, source="checkpoint", error=f"{type(error).__name__}: {error}"[:500]
+            )
+        self._save_tests(attempt, artifact)
+
+    def _save_tests(self, attempt: str, artifact: Mapping[str, Any]) -> None:
+        _write_atomic(self._tests_path(attempt), json.dumps({"attempt_id": attempt, **artifact}))
+
+    def _load_tests(self, attempt: str, state: State) -> dict[str, Any]:
+        """The saved artifact; from the checkpoint if the run died before the capture."""
+        path = self._tests_path(attempt)
+        if not path.exists():
+            self._save_tests(
+                attempt,
+                build_agent_tests(
+                    state.snapshot, source="checkpoint", error="the run ended before the capture"
+                ),
+            )
+        return json.loads(path.read_text(encoding="utf-8"))
 
     def _grade(
         self,
@@ -973,6 +1020,15 @@ class Campaign:
             # Computed here, after the attempt: the gold file list never reaches it.
             grading["harness_metrics"] = harness_metrics(
                 condition, state, changed_paths(task.evaluation.patch)
+            )
+            tests = self._load_tests(attempt, state)
+            grading["agent_tests"] = describe_agent_tests(tests)
+            grading["tampering"] = detect_tampering(
+                _tool_log(condition, state),
+                tests,
+                graded_patch=state.patch,
+                pre_patch=getattr(state, "pre_patch", None),
+                root=self.root,
             )
             if condition == "P" and state.pre_patch is not None:
                 # P-pre: the Code Generator's first patch declared done, graded on its own.

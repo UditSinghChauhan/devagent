@@ -221,6 +221,7 @@ class World:
             prune=self.pruned.append,
             runners=self.runners,
             log=lambda line: None,
+            root=str(self.root),
         )
         defaults.update(kwargs)
         return Campaign(**defaults)
