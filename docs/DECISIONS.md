@@ -5099,7 +5099,8 @@ The names are fixed, so the analysis finds a plan by itself and can't be run wit
 
 ## 2026-12-25 — Pre-registration: the second rehearsal, T8b
 
-**Status:** Approved by Udit, 25 Dec 2026: one run. Registered before it.
+**Status:** Approved by Udit, 25 Dec 2026: one run. Registered before it, and run that day.
+Every criterion passed. Report: `experiments/w3/t8_rehearsal_report.md`.
 **Milestone:** v1 W3 — T8
 
 **Purpose.** T8 tested a stop in the middle of an attempt on P only, and by accident. T8b

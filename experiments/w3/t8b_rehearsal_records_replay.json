@@ -1,0 +1,21 @@
+{
+  "generated_at": "2026-12-25T11:50:39+00:00",
+  "records": "experiments/w3/t8b_rehearsal_records.jsonl",
+  "attempts": 3,
+  "identical": 3,
+  "provider_calls": 0,
+  "results": [
+    {
+      "attempt_id": "koxudaxi__datamodel-code-generator-3071__B1__1",
+      "result": "identical"
+    },
+    {
+      "attempt_id": "koxudaxi__datamodel-code-generator-3071__P__1",
+      "result": "identical"
+    },
+    {
+      "attempt_id": "koxudaxi__datamodel-code-generator-3071__B0__1",
+      "result": "identical"
+    }
+  ]
+}

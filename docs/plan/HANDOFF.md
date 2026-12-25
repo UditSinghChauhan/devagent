@@ -20,6 +20,9 @@ here.
   or make a result wrong. List anything else in section 6.
 - **Validation of the 50 evaluation candidates:** finished. 46 are valid and 4 invalid
   (positions 2, 23, 28 and 32). Batch A has 30 tasks and batch B 16.
+- **Both rehearsals, T8 and T8b, are done.** Every criterion passed, T8's as far as its records
+  show. Every condition was stopped in the middle of an attempt and resumed by cron. Report:
+  `experiments/w3/t8_rehearsal_report.md`. The crontab is empty again.
 - **Nothing is running, and no model run is approved.**
 
 **Settings for B0, B1 and P:** `gemini-3.1-flash-lite`, thinking `high`, 65,536 output
@@ -27,31 +30,21 @@ tokens, 300 s per call, 60 calls, 60 minutes of active time.
 
 ## 2. Next steps
 
-1. **Udit reviews this stage.**
-2. **T8 rehearsal,** if approved: DECISIONS, 2026-12-24, "Pre-registration: the T8
-   rehearsal", has the command, Udit's steps for the shutdown and the pass criteria.
-3. **The freeze,** if approved: build the manifest with `--status frozen
+1. **Udit reviews the rehearsals.** One thing is open: what stopped WSL at 15:53 and 15:54
+   on 25 Dec, during T8. After `wsl --shutdown` or a restart, Ubuntu has to be opened again and
+   Docker Desktop has to be running, or cron can't resume.
+2. **The freeze,** if approved: build the manifest with `--status frozen
    --freeze-in-repository` (section 3), commit it, fill in the `<...>` values of
    `PREREGISTRATION.md`, and move the evaluation-ID test
    (`backend/tests/test_swe_candidates.py`) to the new list. That test still checks the
    old one, so until then check new files against the draft by hand.
-4. **The main run,** if approved: about 3,057 requests over 7 days, or 3,400 over 8 days
+3. **The main run,** if approved: about 3,057 requests over 7 days, or 3,400 over 8 days
    with re-runs. It must pass `--conditions B0 B1 P`; anything else is refused. Once it has
    started, don't change `backend/`, `scripts/`, `config/`, `pyproject.toml`, the manifest
    or `PREREGISTRATION.md`: the resume would be refused. Don't leave any other uncommitted
    file in the repository either: it halts the run. If a fault is found, follow DECISIONS,
    2026-12-25, "Re-runs after a fault".
-5. **Week 3 report** (`docs/plan/W3_REPORT.md`) and the draft PR. Don't merge it.
-
-**T8 readiness, checked on 25 Dec without changing anything:**
-
-- WSL starts systemd, and cron is enabled in it. Cron therefore starts with WSL, which after
-  `wsl --shutdown` means when Udit opens Ubuntu again.
-- Docker Desktop is set to start when Udit signs in to Windows. That setting doesn't cover
-  `wsl --shutdown`, so step 4 of Udit's steps is needed.
-- The `grep -c` command counts saved checkpoints correctly on all 8 stored P logs of the v3
-  check. The number is 1 or 2 higher than the model calls, because P also saves at steps
-  without a call. At 3, at least one call is saved.
+4. **Week 3 report** (`docs/plan/W3_REPORT.md`) and the draft PR. Don't merge it.
 
 ## 3. Evaluation files
 
@@ -81,8 +74,7 @@ cd /home/kaal21/Projects/DevAgent
 
 **Approval**
 
-- No model run without Udit's approval. Nothing is approved now, the T8 rehearsal
-  included.
+- No model run without Udit's approval. Nothing is approved now, the freeze included.
 - A runner halt means stop and ask.
 - Stop for review after each stage. Report changes, commit hashes, tests and
   decisions needed.
@@ -147,3 +139,6 @@ Found on 25 Dec, harmless to the run and its results, and not changed:
   was, so cron tries again every hour. No call is made.
 - A kill in the instant between writing a superseded record and putting its checkpoint away
   would write that record twice. No score changes, but its requests would count twice.
+- A kill in the instant between saving an attempt's state and writing the checkpoint line in its
+  exec log would drop that turn's commands from the log. The score is right, but the attempt
+  might not replay. Found by reading the code, not seen in a run.

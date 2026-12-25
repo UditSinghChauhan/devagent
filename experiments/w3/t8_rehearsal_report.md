@@ -73,3 +73,69 @@ No provider error, no superseded attempt. A checkpoint is not the same as a mode
 B0 also save once or more without one.
 
 P v3 isn't changed for anything these scores show.
+
+# T8b: the second rehearsal
+
+**REHEARSAL: not a result.** The same task and path, with the runner killed once in the middle
+of each attempt. Registered in `docs/DECISIONS.md`, 2026-12-25, "Pre-registration: the second
+rehearsal, T8b". Run from `f03ae43`. Tables: `t8b_rehearsal_tables.md`.
+
+## Outcome
+
+**Every criterion passes, for all three attempts.** All were killed before they finished, so
+none is "not tested". No halt, no provider error, no superseded attempt. 95 requests in the
+ledger, of the 180 calls allowed.
+
+| Time | Event |
+|---|---|
+| 16:40:03 | Cron starts the run |
+| 16:40:22 | **B1 killed** |
+| 16:50:03 | Cron resumes B1. It is scored at 16:52:55, then P starts |
+| 16:53:32 | **P killed** |
+| 17:00:03 | Cron resumes P. It is scored at 17:06:32, then B0 starts |
+| 17:06:45 | **B0 killed** |
+| 17:10:04 | Cron resumes B0. Status `done` at 17:13:17 |
+| 17:20:04 | Cron runs again and does nothing |
+
+## Criteria for each killed attempt
+
+"Before" is the copy that the kill script made of the attempt's files right after the kill.
+
+| | B1 | P | B0 |
+|---|---|---|---|
+| Saved turns at the kill | 5 | 15 | 5 |
+| Model calls: before, new after the resume, total | 5 + 18 = 23 | 14 + 37 = 51 | 5 + 13 = 18 |
+| Active time: before, then at the end | 8.1 s, 59.7 s | 33.2 s, 298.9 s | 10.3 s, 46.4 s |
+| Requests lost | 1 | 1 | 1 |
+| Container left by the kill, `devagent-swe-…` | `429484a641fd` | `abe002cb42dd` | `70b29758f8d7` |
+| Ending | submitted | abstained | submitted |
+| Official and ours | both not resolved | both not resolved | both not resolved |
+
+| Criterion | Result | Evidence |
+|---|---|---|
+| Continues from its last saved turn | **Pass**, 3 of 3 | The exec log up to `{"resume": 1}` equals the copy's, and the calls from before the kill are unchanged in the final state |
+| New model calls after the resume | **Pass**, 3 of 3 | 18, 37 and 13, none from the cache. No request ID is shared with T8 |
+| At most one turn lost | **Pass**, 3 of 3 | One each: the model call that was in progress |
+| The caps still count what came before | **Pass**, 3 of 3 | The first save after each resume has one call more than at the kill, and a longer active time. Neither started again from zero |
+| The kill's container is removed at the next start | **Pass**, 3 of 3 | The cron log names each one as removed, and the script saw it disappear |
+| Scored, and the graders agree | **Pass**, 3 of 3 | 0 disagreements. P abstained, so its final patch is empty; the graders also agree on its patch from before the gate, and on B0's native submission |
+| Identical replay, 0 provider calls | **Pass**, 3 of 3 | `t8b_rehearsal_records_replay.json` |
+
+## Criteria for the run
+
+| Criterion | Result | Evidence |
+|---|---|---|
+| Requests match, apart from at most one per kill | **Pass** | 92 in the records, 95 in the ledger (72 before the run, 167 after): one per kill |
+| Status `done`, no container left | **Pass** | 3 of 3. Both `docker ps` commands print nothing |
+
+Only the runner was killed: three processes, each matched by its whole command line, folder and
+user. WSL and Docker stayed up throughout.
+
+## Limits
+
+- **Each kill came just after a save, during the next model call.** A SIGKILL while an agent's
+  command runs, or during grading, wasn't tested here. T8's second stop did interrupt B0's
+  grading.
+- A cap wasn't reached, so only the counting towards it was tested.
+
+P v3 isn't changed for anything these scores show.
