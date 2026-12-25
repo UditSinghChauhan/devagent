@@ -4805,8 +4805,9 @@ smoke run's record and result stand: they were made by the code at `c7957c3`.
 
 ## 2026-12-24 — Pre-registration: the T8 rehearsal
 
-**Status:** Prepared, and amended on 25 Dec 2026 before any run: the stop is now a real
-`wsl --shutdown` instead of a signal. **Not approved to run.**
+**Status:** Run once on 25 Dec 2026, with Udit's approval. Report:
+`experiments/w3/t8_rehearsal_report.md`. Amended that day, before the run: the stop is a real
+`wsl --shutdown` instead of a signal.
 **Milestone:** v1 W3 — T8
 
 **Purpose.** Send one development task down the evaluation's exact path, `--mode eval`
