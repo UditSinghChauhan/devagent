@@ -5094,3 +5094,64 @@ The names are fixed, so the analysis finds a plan by itself and can't be run wit
   scored, the task is complete.
 - `--fault-fix` is refused for the re-runs. **A fault found while they run stops them, and
   Udit has to decide:** neither this mode nor decision 9 covers it.
+
+---
+
+## 2026-12-25 — Pre-registration: the second rehearsal, T8b
+
+**Status:** Approved by Udit, 25 Dec 2026: one run. Registered before it.
+**Milestone:** v1 W3 — T8
+
+**Purpose.** T8 tested a stop in the middle of an attempt on P only, and by accident. T8b
+kills the runner once in the middle of each attempt. It tests the machinery. Its scores are not
+a result.
+
+### What runs
+
+As in T8 (2026-12-24, "Pre-registration: the T8 rehearsal"): the same task, manifest,
+conditions, seed, model, settings and cron path. **The new name gives it a cache of its own,
+so the model's answers are new.** At most 180 model calls, plus failed requests.
+
+```
+*/10 * * * * cd /home/kaal21/Projects/DevAgent && .venv/bin/python scripts/campaign_cron.py --lock state/devagent/cron/t8b-rehearsal.lock --status-file state/devagent/campaigns/t8b-rehearsal.status -- --mode eval --name t8b-rehearsal --manifest experiments/w3/t8_rehearsal_manifest.json --batch A --conditions B0 B1 P --seed 0 --model gemini-3.1-flash-lite --records experiments/w3/t8b_rehearsal_records.jsonl >> .cache/devagent/logs/cron-t8b-rehearsal.log 2>&1
+```
+
+### The kills
+
+A small script outside the repository sends SIGKILL to the runner once in each attempt:
+
+| Attempt | Killed at |
+|---|---|
+| B1 | 5 saved turns |
+| P | 15 saved turns |
+| B0 | 5 saved turns |
+
+- **A saved turn is one `{"checkpoint": true}` line in the attempt's exec log,** as in T8. The
+  runner writes it after the state file, so both are complete. For P it can be 1 or 2 more
+  than the model calls.
+- **Only the T8b runner is killed.** Its whole command line, folder and user must match, and
+  the signal is tied to that exact process. Docker, cron and everything else keep running.
+- Right after each kill the script copies the attempt's state and exec log, and notes the
+  ledger and the containers. The checks below compare with those copies.
+- An attempt that finishes before its kill isn't repeated. It is reported as not tested.
+- Cron resumes the run by itself. Nobody edits the repository or runs Docker tests meanwhile.
+
+### It passes if
+
+For each killed attempt:
+
+- It continues from its last saved turn, makes new model calls after the resume, and loses at
+  most one turn.
+- The caps still count the calls and the active time from before the kill.
+- The container that the kill left is removed at the next start.
+- It is scored, the graders agree, and it replays identically with 0 provider calls.
+
+For the run:
+
+- The requests in the records match the ledger, apart from at most one per kill.
+- The status is `done`, and no container is left.
+
+### Rules
+
+If anything halts or fails, it is reported. Nothing is fixed or started again. P v3 isn't
+changed for anything these scores show.
