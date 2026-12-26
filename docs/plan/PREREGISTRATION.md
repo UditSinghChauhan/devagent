@@ -1,7 +1,7 @@
 # Pre-registration: B0, B1 and P on 30 fresh GitHub issues
 
-> **DRAFT, 25 Dec 2026. Not frozen.** The choices in section 10 are decided. Values in
-> `<angle brackets>` are filled in at the freeze.
+> **FROZEN, 26 Dec 2026,** before any evaluation run. The choices in section 10 are decided,
+> and every value in section 3 is filled in.
 >
 > **The decisions were made after P v3's development check, with its results known.**
 > The first draft was written while the check ran, with four of its ten attempts scored
@@ -59,12 +59,12 @@ what does that cost in correct ones?
 | Order | task by task, all three conditions before the next task; their order is seeded per task (seed 0) |
 | Network | none, in every container |
 | Patch rule, tools, task prompt | `w2-v3`, `v2`, `swe.task@v2` |
-| B0 | mini-swe-agent 2.4.6, config fingerprint `<b0-config>` |
-| Prompt fingerprints | B1 `<b1-prompts>`, P `<p-prompts>` |
-| Official grader | SWE-rebench's SWE-bench fork, `<grader-commit>` |
-| Dataset | `nebius/SWE-rebench-leaderboard`, revision `<dataset-revision>`, local copy `<dataset-sha256>` |
-| Task manifest | `<manifest-hash>` |
-| Code | `<git-revision>`, clean tree, locked during the run (below) |
+| B0 | mini-swe-agent 2.4.6, config fingerprint `f2ec5bce3a58668a` |
+| Prompt fingerprints | B1: `swe_b1.system@v2` `f7a93a747fb95c5a`, `swe.task@v2` `064d04b105714ad3`. P: `swe_p.explainer@v2` `d43ea306f963830f`, `swe_p.testgen@v3` `bfa497a2955cd002`, `swe_p.test_review@v3` `93aae4aa3d246b14`, `swe_p.codegen@v2` `7fcd967b5bed4961`, `swe_p.debugger@v2` `1ce0585d7479f184`, `swe_p.docwriter@v1` `85fcc06a3b6acec2`, `swe_b1.system@v2` `f7a93a747fb95c5a` |
+| Official grader | SWE-rebench's SWE-bench fork, commit `e4907b7a90eafaa1f0a6428fd04fe31cdd8b4284` |
+| Dataset | `nebius/SWE-rebench-leaderboard`, revision `34d5a58864acf91613740a09ec5d205228dcfa39`, local copy `sha256:66eef490d24761523b804de04af773cfec6c26e2c70057bf5a047db9a44bce3d` |
+| Task manifest | `experiments/w4/eval_manifest.json`, `sha256:2409adb19f02bf1a56d18698dc660051c739ba354fa3d2d13b26fc92a4258825` |
+| Code | `eb6b0a202aa1c0ef65c4c6590cab73f231387341`. The freeze commit after it changes only this document. Clean tree, locked during the run (below) |
 
 **Active time** leaves out rate-limiter waits, failed requests and the waits before
 their retries, in the same way for all three conditions. Successful calls and tool runs
