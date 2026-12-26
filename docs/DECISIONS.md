@@ -5156,3 +5156,45 @@ For the run:
 
 If anything halts or fails, it is reported. Nothing is fixed or started again. P v3 isn't
 changed for anything these scores show.
+
+---
+
+## 2026-12-26 — The freeze
+
+**Status:** Ordered by Udit, 26 Dec 2026, after accepting T8 and T8b. No model calls. **The main
+run isn't approved.**
+**Milestone:** v1 W4
+
+| Frozen | Value |
+|---|---|
+| Manifest | `experiments/w4/eval_manifest.json`, `sha256:2409adb1…258825`. Byte for byte the one of 24 Dec |
+| Batch A | 30 tasks, `sha256:610677c6…06a733`, as before |
+| Code | `eb6b0a2` |
+| `PREREGISTRATION.md` | `a14cbe5`: every placeholder filled in, no rule changed |
+
+**The draft of the 50 candidates and the validation report are committed beside the manifest.**
+They hold no secret and no reference patch. The report does list the files that each reference
+patch changes, and the names of the tests, as the W3 report does. No prompt or tool reads it.
+
+**The task-name check follows the new list.** It allows everything under `experiments/w4/` and
+nothing else. The run's records, halts, tables, reports and any re-run plan name these tasks,
+and the check itself is in `backend/`, which is locked once the run starts.
+
+- The old W1 list isn't checked any more. Its four files name none of the new candidates, so
+  they need no exception.
+- **Nothing else in a locked path has to change during the run.** With simulated outputs that
+  named every task of batch A, all 2,530 non-Docker tests passed. A resume was accepted with the outputs
+  committed, and with DECISIONS and the handoff changed. It was refused with a changed test or
+  `PREREGISTRATION.md`.
+
+**The main run's cron line,** for when it is approved. It isn't installed:
+
+```
+*/10 * * * * cd /home/kaal21/Projects/DevAgent && .venv/bin/python scripts/campaign_cron.py --lock state/devagent/cron/w4-eval-a.lock --status-file state/devagent/campaigns/w4-eval-a.status -- --mode eval --name w4-eval-a --manifest experiments/w4/eval_manifest.json --batch A --conditions B0 B1 P --seed 0 --model gemini-3.1-flash-lite --records experiments/w4/eval_records.jsonl >> .cache/devagent/logs/cron-w4-eval-a.log 2>&1
+```
+
+How to follow, stop and resume it: `docs/plan/HANDOFF.md`, section 3.
+
+**Correction to the T8b entry (2026-12-25).** It says that T8 tested a stop during P "by
+accident". Udit has confirmed that this was the registered `wsl --shutdown`. The one during B0 was
+an extra one, also by Udit.
