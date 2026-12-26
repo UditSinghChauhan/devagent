@@ -30,9 +30,10 @@ tokens, 300 s per call, 60 calls, 60 minutes of active time.
 
 ## 2. Next steps
 
-1. **Udit reviews the rehearsals.** One thing is open: what stopped WSL at 15:53 and 15:54
-   on 25 Dec, during T8. After `wsl --shutdown` or a restart, Ubuntu has to be opened again and
-   Docker Desktop has to be running, or cron can't resume.
+1. **The rehearsals are reviewed and accepted.** In T8, Udit ran `wsl --shutdown` twice: at
+   about 15:53 during P, as registered, and once more during B0. What stopped WSL at 15:54 is
+   not established; no attempt was running. After `wsl --shutdown` or a restart, Ubuntu has to
+   be opened again and Docker Desktop has to be running, or cron can't resume.
 2. **The freeze,** if approved: build the manifest with `--status frozen
    --freeze-in-repository` (section 3), commit it, fill in the `<...>` values of
    `PREREGISTRATION.md`, and move the evaluation-ID test

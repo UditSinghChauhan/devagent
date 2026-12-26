@@ -8,8 +8,10 @@
 
 - **Every criterion passes,** with one limit: whether anything was done by hand beyond the
   registered steps can't be read from the records.
-- **WSL stopped during two attempts, not one.** Udit reported one shutdown, during B0. The
-  records show an earlier stop during P, which cron also resumed by itself.
+- **WSL was shut down during two attempts, not one.** Udit ran `wsl --shutdown` both times:
+  during P, as registered, and once more during B0, which was extra. Cron resumed both by
+  itself. (Confirmed by Udit on 26 Dec. This report first said that the cause of the stop
+  during P wasn't known.)
 - **"Continues from its saved turns" was therefore tested, on P only.** B0's model turns were
   already over when it was stopped.
 
@@ -18,17 +20,17 @@
 | Time | Event |
 |---|---|
 | 15:50 | Cron starts the run. B1 runs and is scored, then P starts |
-| about 15:53:30 | **WSL stops during P,** with 17 checkpoints saved |
+| about 15:53:30 | **WSL stops during P,** with 17 checkpoints saved. This is the registered shutdown, by Udit |
 | 15:53:46 to 15:54:34 | WSL is up for under a minute and stops again. No run was active |
 | 16:00:03 | Cron resumes P, after removing the container that the stop had left |
 | 16:08:53 | P is scored. B0 starts |
-| about 16:11:50 | **WSL stops during B0's grading.** This is the shutdown that Udit reported |
+| about 16:11:50 | **WSL stops during B0's grading.** This is the extra shutdown, also by Udit |
 | 16:20:02 | Cron resumes B0, after removing the official grader's leftover container |
 | 16:20:53 | Status `done`, 3 of 3 |
 | 16:30:03 | Cron runs again and does nothing |
 
 The times of the stops come from the WSL journal (last line of each boot). **What caused the
-two stops at 15:53 and 15:54 is not established.**
+stop at 15:54 is not established.** No attempt was running then.
 
 ### What was left of B0 at the restart
 
@@ -49,7 +51,7 @@ A stop before the official grader has written its report wasn't tested.
 | Criterion | Result | Evidence |
 |---|---|---|
 | Only this task is selected; hash and status are in the header and every record | **Pass** | One task in the header. Header and all 3 records: `sha256:21df4170…91fe563`, `rehearsal`, commit `14c3b0c`, clean tree |
-| Cron and Docker are back, nothing done beyond the steps | **Pass, as far as the records show** | Cron started the run at 16:00:03 and 16:20:02, and containers ran each time. No code change, halt or declaration is recorded. The extra stops above are a deviation from the plan |
+| Cron and Docker are back, nothing done beyond the steps | **Pass, as far as the records show** | Cron started the run at 16:00:03 and 16:20:02, and containers ran each time. No code change, halt or declaration is recorded. The shutdown during B0 and the stop at 15:54 weren't in the plan |
 | Cron resumes without help | **Pass** | Both resumes are in the cron log. The campaign's own files didn't stop them |
 | The stopped attempt continues from its saved turns | **Pass on P. Not tested on B0** | P's exec log has `{"resume": 1}` after 17 saved checkpoints. 24 more follow, with new model calls: 40 in all, none from the cache. B0 has no resume marker |
 | The finished attempt isn't repeated | **Pass** | One record each. B1 has 0 resumes and no call after 15:52:14 |
