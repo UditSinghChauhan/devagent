@@ -431,34 +431,70 @@ def test_the_report_renders_pending_and_finished_tasks(tmp_path):
     assert saved["batch_a"] == []
 
 
-#: The only files that may name an evaluation-pool task (working agreement;
-#: DECISIONS, 2026-12-18, "Evaluation-pool IDs"): T3's validation report, the
-#: pool definition itself, and W1's statistics, a W1 research artifact.
-EVAL_ID_FILES = (
-    "experiments/w3/validation_report.json",
-    "experiments/w3/validation_report.md",
-    "experiments/w1/swe_pools_draft.json",
-    "experiments/w1/swe_stats.json",
-)
+#: The evaluation's 50 candidates in draw order (DECISIONS, 2026-12-26, "The freeze").
+EVAL_MANIFEST = ROOT / "experiments" / "w4" / "eval_manifest.json"
+#: The only place that may name them: the manifest, the draft, the validation, and what the
+#: run writes (records, halts, reports, tables, a re-run plan). A directory and not a list
+#: of files, because this test is locked once the run has started.
+EVAL_ID_DIR = "experiments/w4/"
 
 
-def test_no_evaluation_pool_id_appears_anywhere_in_the_repository_outside_its_files():
-    pools = json.loads(script.POOLS.read_text(encoding="utf-8"))
-    evaluation = [e["instance_id"] for e in pools["evaluation"]]
+def _evaluation_ids() -> list[str]:
+    manifest = json.loads(EVAL_MANIFEST.read_text(encoding="utf-8"))
+    return [e["instance_id"] for e in manifest["evaluation"]]
+
+
+def _checked_files(root: Path) -> list[str]:
+    """Every file git lists in ``root``, tracked or not, that may not name a candidate."""
     listed = subprocess.run(
         ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-        cwd=ROOT, capture_output=True, text=True, check=True,
+        cwd=root, capture_output=True, text=True, check=True,
     ).stdout  # fmt: skip
-    files = sorted({f for f in listed.split("\0") if f} - set(EVAL_ID_FILES))
-    assert len(files) > 100  # the listing worked
+    return sorted({f for f in listed.split("\0") if f and not f.startswith(EVAL_ID_DIR)})
+
+
+def _named_in(root: Path, files: list[str], ids: list[str]) -> list[tuple[str, int]]:
+    """``(file, draw position)`` of every mention: positions, never the IDs themselves."""
     found = []
     for name in files:
-        path = ROOT / name
+        path = root / name
         if path.is_file():
             text = path.read_text(encoding="utf-8", errors="replace")
-            # Report draw positions, never the IDs themselves.
-            found += [(name, n) for n, i in enumerate(evaluation, 1) if i in text]
-    assert found == []
+            found += [(name, n) for n, i in enumerate(ids, 1) if i in text]
+    return found
+
+
+def test_no_evaluation_candidate_is_named_in_the_repository_outside_experiments_w4():
+    ids = _evaluation_ids()
+    files = _checked_files(ROOT)
+    assert len(set(ids)) == 50 and len(files) > 100  # the manifest and the listing worked
+
+    assert _named_in(ROOT, files, ids) == []
+
+
+def test_the_evaluation_id_check_allows_experiments_w4_and_nothing_else(tmp_path):
+    ids = _evaluation_ids()
+    allowed = [
+        "experiments/w4/eval_records.jsonl",
+        "experiments/w4/eval_records_halts.jsonl",
+        "experiments/w4/eval_records_rerun_plan.json",
+        "experiments/w4/eval_records_official_reports/run.json",
+        "experiments/w4/eval_tables.md",
+    ]
+    refused = [
+        "README.md",
+        "backend/tests/test_x.py",
+        "docs/DECISIONS.md",
+        "experiments/w3/report.md",
+        "experiments/w4_notes.md",
+    ]
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    for name in allowed + refused:
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(f"see {ids[2]}\n", encoding="utf-8")
+
+    assert _named_in(tmp_path, _checked_files(tmp_path), ids) == [(name, 3) for name in refused]
 
 
 class FakeCopy:
