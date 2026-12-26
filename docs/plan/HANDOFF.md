@@ -7,8 +7,9 @@ here.
 
 ## 1. Current state
 
-- **The evaluation is frozen, and the main run isn't approved.** Nothing is running, and the
-  crontab is empty.
+- **The evaluation is frozen, and Udit approved the main run on 26 Dec,** before any evaluation
+  call. It runs from cron as `w4-eval-a`: section 3. `crontab -l` and the status file show
+  whether it is on.
 - **Branch:** `feat/w4-evaluation`, from `feat/w3-harness`. `main` is untouched.
 - **Frozen on 26 Dec:** the manifest `experiments/w4/eval_manifest.json`
   (`sha256:2409adb1…258825`), the code at `eb6b0a2`, and `PREREGISTRATION.md`.
@@ -25,15 +26,20 @@ tokens, 300 s per call, 60 calls, 60 minutes of active time.
 
 ## 2. Next steps
 
-1. **The main run,** if Udit approves it: section 3. About 3,057 requests over 7 days, or 3,400
+1. **The main run,** approved: section 3. About 3,057 requests over 7 days, or 3,400
    over 8 days with re-runs.
 2. **After it:** `check_repro_tests.py`, `evaluate_campaign.py` and a replay of the records.
-3. **Week 3 report** (`docs/plan/W3_REPORT.md`) and the draft PR. Don't merge it.
+3. **Week 3 report** (`docs/plan/W3_REPORT.md`) and the draft PR. Don't merge it. While the run
+   is on, work in a separate clone with its own virtual environment, no `.env` and no model calls.
+4. **v1 report:** it must state that two evaluation candidates, the 14th in draw order (batch A)
+   and the 35th (batch B), come from repositories that P v3's development check also used, with
+   different issues. No task is shared. DECISIONS, 2026-12-26, "The main run is approved".
 
 ## 3. The main run
 
-**Not approved, and not installed.** Batch A, B0, B1 and P, 90 attempts. Run everything here
-in Ubuntu, from `/home/kaal21/Projects/DevAgent`.
+**Approved by Udit on 26 Dec 2026:** batch A, B0, B1 and P, 90 attempts, with exactly the cron
+line below. Batch B and re-runs aren't part of it. Run everything here in Ubuntu, from
+`/home/kaal21/Projects/DevAgent`.
 
 ### Start
 
@@ -86,7 +92,9 @@ changed file. The status file doesn't show this.
   flock -n state/devagent/cron/w4-eval-a.lock git commit -m "..." || echo "not committed"
   ```
 
-- Don't run the Docker tests.
+- Don't run the Docker tests, or the full test suite, on this machine: the load counts as active
+  time for the agents. Use CI for the full suite.
+- If `done=` hasn't moved for a day, stop and tell Udit. Fix nothing.
 
 ### Stop
 
@@ -135,7 +143,7 @@ the dataset copy.
 
 **Approval**
 
-- No model run without Udit's approval. Nothing is approved now, the main run included.
+- No model run without Udit's approval. Only the main run `w4-eval-a` is approved now.
 - A runner halt means stop and ask.
 - Stop for review after each stage. Report changes, commit hashes, tests and
   decisions needed.

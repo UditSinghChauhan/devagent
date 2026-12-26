@@ -5198,3 +5198,20 @@ How to follow, stop and resume it: `docs/plan/HANDOFF.md`, section 3.
 **Correction to the T8b entry (2026-12-25).** It says that T8 tested a stop during P "by
 accident". Udit has confirmed that this was the registered `wsl --shutdown`. The one during B0 was
 an extra one, also by Udit.
+
+## 2026-12-26 — The main run is approved
+
+**Status:** Approved by Udit, 26 Dec 2026, before any evaluation call. It replaces "the main run
+isn't approved" and "it isn't installed" in the entry above.
+**Milestone:** v1 W4
+
+**Approved:** the campaign `w4-eval-a`: batch A, B0, B1 and P, 90 attempts, with exactly the cron
+line in the entry above. Batch B and re-runs aren't part of this approval. The rules are those of
+`PREREGISTRATION.md`, frozen at `a14cbe5`. The tag `v1-prereg-freeze` marks that commit.
+
+**Disclosure: two evaluation candidates share a repository with P v3's development check.** They
+are the 14th in draw order, in batch A, and the 35th, in batch B. The issues are different, and no
+task is shared. The v1 report must state this.
+
+- Checked against the task lists of all 13 campaigns of weeks 2 and 3: these two are the only
+  candidates from a repository that any of them used.
