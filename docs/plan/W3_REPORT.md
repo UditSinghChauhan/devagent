@@ -269,7 +269,7 @@ No decision is needed for this report.
 | Week 2 and 3 replays pass | Yes, apart from the P v1 smoke run (section 1) |
 | The gold patch never reaches a prompt or a tool | Prompts: yes, by test (`test_swe_prompting.py`). Tools: no agent code reads it, but I found no test for that. Whether the task images hold later upstream commits has not been checked (section 10, [HISTORY_AUDIT.md](HISTORY_AUDIT.md)) |
 | No AI trailers | Yes |
-| Draft PR | Not opened yet |
+| Draft PR | Open: [#6](https://github.com/UditSinghChauhan/devagent/pull/6) |
 
 **The main run started on 26 Dec** from `feat/w4-evaluation`, with Udit's approval. This report holds
 nothing from it.
