@@ -1,0 +1,123 @@
+{
+ "schema": "devagent.viewer.index/v1",
+ "kind": "development",
+ "label": "Development run, not a result",
+ "source": {
+  "records": "experiments/w3/p_v3_check_records.jsonl",
+  "sha256": "21d775baeaef6d1ed15f39afb801387d90872220c5a85ba5a04ed1c68c7f18f8",
+  "commit": "103456576051aa90bfdd024046d89c7d2bb3058c"
+ },
+ "campaign": "w3-p-v3-check",
+ "model": "gemini-3.1-flash-lite",
+ "conditions": [
+  "B1",
+  "P"
+ ],
+ "attempts": [
+  {
+   "file": "attempts/PennyLaneAI__pennylane-7671__B1__1.json",
+   "attempt_id": "PennyLaneAI__pennylane-7671__B1__1",
+   "task_id": "PennyLaneAI__pennylane-7671",
+   "repo": "PennyLaneAI/pennylane",
+   "condition": "B1",
+   "outcome": "resolved",
+   "calls": 17,
+   "active_seconds": 117.627
+  },
+  {
+   "file": "attempts/PennyLaneAI__pennylane-7671__P__1.json",
+   "attempt_id": "PennyLaneAI__pennylane-7671__P__1",
+   "task_id": "PennyLaneAI__pennylane-7671",
+   "repo": "PennyLaneAI/pennylane",
+   "condition": "P",
+   "outcome": "resolved",
+   "calls": 29,
+   "active_seconds": 714.35
+  },
+  {
+   "file": "attempts/stfc__PSyclone-3000__B1__1.json",
+   "attempt_id": "stfc__PSyclone-3000__B1__1",
+   "task_id": "stfc__PSyclone-3000",
+   "repo": "stfc/PSyclone",
+   "condition": "B1",
+   "outcome": "capped",
+   "calls": 60,
+   "active_seconds": 569.627
+  },
+  {
+   "file": "attempts/stfc__PSyclone-3000__P__4.json",
+   "attempt_id": "stfc__PSyclone-3000__P__4",
+   "task_id": "stfc__PSyclone-3000",
+   "repo": "stfc/PSyclone",
+   "condition": "P",
+   "outcome": "abstained",
+   "calls": 43,
+   "active_seconds": 90.724
+  },
+  {
+   "file": "attempts/openai__openai-agents-python-2144__B1__1.json",
+   "attempt_id": "openai__openai-agents-python-2144__B1__1",
+   "task_id": "openai__openai-agents-python-2144",
+   "repo": "openai/openai-agents-python",
+   "condition": "B1",
+   "outcome": "wrong_submission",
+   "calls": 27,
+   "active_seconds": 229.287
+  },
+  {
+   "file": "attempts/openai__openai-agents-python-2144__P__1.json",
+   "attempt_id": "openai__openai-agents-python-2144__P__1",
+   "task_id": "openai__openai-agents-python-2144",
+   "repo": "openai/openai-agents-python",
+   "condition": "P",
+   "outcome": "abstained",
+   "calls": 42,
+   "active_seconds": 204.239
+  },
+  {
+   "file": "attempts/django-guardian__django-guardian-904__B1__1.json",
+   "attempt_id": "django-guardian__django-guardian-904__B1__1",
+   "task_id": "django-guardian__django-guardian-904",
+   "repo": "django-guardian/django-guardian",
+   "condition": "B1",
+   "outcome": "resolved",
+   "calls": 29,
+   "active_seconds": 270.847
+  },
+  {
+   "file": "attempts/django-guardian__django-guardian-904__P__1.json",
+   "attempt_id": "django-guardian__django-guardian-904__P__1",
+   "task_id": "django-guardian__django-guardian-904",
+   "repo": "django-guardian/django-guardian",
+   "condition": "P",
+   "outcome": "resolved",
+   "calls": 31,
+   "active_seconds": 699.303
+  },
+  {
+   "file": "attempts/tobymao__sqlglot-6389__B1__1.json",
+   "attempt_id": "tobymao__sqlglot-6389__B1__1",
+   "task_id": "tobymao__sqlglot-6389",
+   "repo": "tobymao/sqlglot",
+   "condition": "B1",
+   "outcome": "wrong_submission",
+   "calls": 32,
+   "active_seconds": 383.482
+  },
+  {
+   "file": "attempts/tobymao__sqlglot-6389__P__1.json",
+   "attempt_id": "tobymao__sqlglot-6389__P__1",
+   "task_id": "tobymao__sqlglot-6389",
+   "repo": "tobymao/sqlglot",
+   "condition": "P",
+   "outcome": "wrong_submission",
+   "calls": 35,
+   "active_seconds": 315.911
+  }
+ ],
+ "not_shown": {
+  "superseded": 3,
+  "unfinished": 0
+ },
+ "declared_incomplete": []
+}

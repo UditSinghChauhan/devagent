@@ -1,0 +1,731 @@
+{
+ "schema": "devagent.viewer.attempt/v1",
+ "kind": "development",
+ "label": "Development run, not a result",
+ "source": {
+  "records": "experiments/w3/p_v3_check_records.jsonl",
+  "sha256": "21d775baeaef6d1ed15f39afb801387d90872220c5a85ba5a04ed1c68c7f18f8",
+  "commit": "103456576051aa90bfdd024046d89c7d2bb3058c"
+ },
+ "attempt_id": "stfc__PSyclone-3000__B1__1",
+ "task_id": "stfc__PSyclone-3000",
+ "repo": "stfc/PSyclone",
+ "condition": "B1",
+ "model": "gemini-3.1-flash-lite",
+ "thinking_level": "high",
+ "started_at": "2026-12-24T10:47:39+00:00",
+ "outcome": "capped",
+ "abstain_reason": null,
+ "cap_hit": "calls",
+ "capped_would_resolve": false,
+ "usage": {
+  "calls": 60,
+  "call_cap": 60,
+  "tokens": {
+   "input": 1637207,
+   "output": 9048,
+   "thought": 8873
+  },
+  "active_seconds": 569.627
+ },
+ "patch": {
+  "diff": "diff --git a/dummy.txt b/dummy.txt\nnew file mode 100644\nindex 000000000..ec342baf8\n--- /dev/null\n+++ b/dummy.txt\n@@ -0,0 +1,11 @@\n+\n+_compute_forward_uses\n+NEW CODE\n+                    if defs_out is not None:\n+    pass\n+\n+_compute_backward_uses\n+NEW CODE\n+                    if defs_out is not None:\n+    pass\n+\ndiff --git a/fix_file.py b/fix_file.py\nnew file mode 100644\nindex 000000000..ae70cf82e\n--- /dev/null\n+++ b/fix_file.py\n@@ -0,0 +1,22 @@\n+\n+with open(\"src/psyclone/psyir/tools/definition_use_chains.py\", \"r\") as f:\n+    lines = f.readlines()\n+\n+new_lines = []\n+in_forward = False\n+for line in lines:\n+    if \"_compute_forward_uses\" in line:\n+        in_forward = True\n+    if \"_compute_backward_uses\" in line:\n+        in_forward = False\n+    \n+    if in_forward and \"if defs_out is not None:\" in line and \"self._killed.append(defs_out)\" in lines[lines.index(line)+1]:\n+         # This is the line in forward uses\n+         new_lines.append(\"                    if isinstance(reference, Call) and reference.is_pure is True:\\n\")\n+         new_lines.append(\"                        continue\\n\")\n+         new_lines.append(line)\n+    else:\n+        new_lines.append(line)\n+\n+with open(\"src/psyclone/psyir/tools/definition_use_chains.py\", \"w\") as f:\n+    f.writelines(new_lines)\ndiff --git a/reproduce_issue.py b/reproduce_issue.py\nnew file mode 100644\nindex 000000000..ca4ec1de0\n--- /dev/null\n+++ b/reproduce_issue.py\n@@ -0,0 +1,53 @@\n+from psyclone.psyir.nodes import Reference, Call, Routine, Assignment, Literal, BinaryOperation\n+from psyclone.psyir.symbols import RoutineSymbol, DataSymbol, INTEGER_TYPE, SymbolTable\n+from psyclone.psyir.tools.definition_use_chains import DefinitionUseChain\n+\n+# Create a simple PSyIR\n+# subroutine test(a)\n+#   integer :: a\n+#   a = 1\n+#   call my_pure_routine()\n+#   b = a + 1\n+# end subroutine\n+\n+a = DataSymbol(\"a\", INTEGER_TYPE)\n+b = DataSymbol(\"b\", INTEGER_TYPE)\n+my_pure_routine_sym = RoutineSymbol(\"my_pure_routine\", is_pure=False)\n+test_sym = RoutineSymbol(\"test\")\n+\n+routine = Routine(symbol=test_sym)\n+routine.symbol_table.add(a)\n+routine.symbol_table.add(b)\n+routine.symbol_table.add(my_pure_routine_sym)\n+\n+# a = 1\n+assignment1 = Assignment.create(Reference(a), Literal(\"1\", INTEGER_TYPE))\n+routine.addchild(assignment1)\n+\n+# call my_pure_routine()\n+call = Call.create(my_pure_routine_sym)\n+routine.addchild(call)\n+\n+# b = a + 1\n+assignment2 = Assignment.create(Reference(b), \n+                                BinaryOperation.create(BinaryOperation.Operator.ADD, \n+                                                       Reference(a), \n+                                                       Literal(\"1\", INTEGER_TYPE)))\n+routine.addchild(assignment2)\n+\n+# Now check dependency of 'a' in 'a=1' on 'a' in 'b = a + 1'\n+a_def = assignment1.lhs\n+print(\"a_def:\", a_def)\n+\n+print(\"Call is_pure:\", call.is_pure)\n+print(\"Routine children:\", routine.children)\n+for child in routine.walk((Assignment, Call)):\n+    print(f\"Node: {type(child)}, pos: {child.abs_position}\")\n+print(\"a_def pos:\", a_def.abs_position)\n+duc = DefinitionUseChain(a_def)\n+# Find forward accesses\n+forward_accesses = duc.find_forward_accesses()\n+print(\"Forward accesses for a_def:\", [f for f in forward_accesses])\n+for f in forward_accesses:\n+    print(f\"  Access: {type(f)} at {f.abs_position}\")\n+print(\"Defsout:\", [d for d in duc.defsout])\n",
+  "files": [
+   "dummy.txt",
+   "fix_file.py",
+   "reproduce_issue.py"
+  ],
+  "left_out_files": []
+ },
+ "graders": {
+  "official": false,
+  "ours": false,
+  "agree": true,
+  "hidden_tests": {
+   "target": {
+    "passed": 0,
+    "failed": 2
+   },
+   "regression": {
+    "passed": 46,
+    "failed": 0
+   }
+  }
+ },
+ "timeline": [
+  {
+   "role": "agent",
+   "round": null,
+   "status": null,
+   "calls": 60,
+   "budget": null,
+   "tokens": {
+    "input": 1637207,
+    "output": 9048,
+    "thought": 8873
+   },
+   "steps": [
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "find . -maxdepth 2 -not -path '*/.*'"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.188
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "grep -rn \"def.*use\" src/psyclone | head -n 20"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.174
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "grep -rn \"def-use\" src/psyclone"
+     },
+     "ok": true,
+     "exit_code": 1,
+     "error": null,
+     "seconds": 0.181
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "grep -rn \"RoutineSymbol\" src/psyclone | head -n 20"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.89
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "ls src/psyclone/psyir/symbols/"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.284
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "grep -rnE \"def.*use\" src/psyclone/psyir | grep -v \".pyc\" | head -n 20"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.211
+    },
+    {
+     "tool": "view",
+     "arguments": {
+      "path": "src/psyclone/psyir/tools/definition_use_chains.py",
+      "start_line": 1
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.122
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "grep -n \"def find_forward_accesses\" src/psyclone/psyir/tools/definition_use_chains.py"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.208
+    },
+    {
+     "tool": "view",
+     "arguments": {
+      "path": "src/psyclone/psyir/tools/definition_use_chains.py",
+      "start_line": 192,
+      "end_line": 272
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.104
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "grep -n \"def \" src/psyclone/psyir/tools/definition_use_chains.py | grep -E \"access|process\""
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.202
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "grep -rnE \"_uses| _defsout| _killed\" src/psyclone/psyir/tools/definition_use_chains.py | head -n 20"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.225
+    },
+    {
+     "tool": "view",
+     "arguments": {
+      "path": "src/psyclone/psyir/tools/definition_use_chains.py",
+      "start_line": 425,
+      "end_line": 550
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.107
+    },
+    {
+     "tool": "view",
+     "arguments": {
+      "path": "src/psyclone/psyir/symbols/routinesymbol.py"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.106
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "grep -rn \"class Call\" src/psyclone/psyir/nodes/"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.196
+    },
+    {
+     "tool": "view",
+     "arguments": {
+      "path": "src/psyclone/psyir/nodes/call.py",
+      "start_line": 71,
+      "end_line": 150
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.097
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "grep -n \"@property\" src/psyclone/psyir/nodes/call.py | grep routine"
+     },
+     "ok": true,
+     "exit_code": 1,
+     "error": null,
+     "seconds": 0.18
+    },
+    {
+     "tool": "view",
+     "arguments": {
+      "path": "src/psyclone/psyir/nodes/call.py",
+      "start_line": 160,
+      "end_line": 250
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.103
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "grep -n \"routine\" src/psyclone/psyir/nodes/call.py | head -n 20"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.18
+    },
+    {
+     "tool": "view",
+     "arguments": {
+      "path": "src/psyclone/psyir/nodes/call.py",
+      "start_line": 310,
+      "end_line": 330
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.111
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "ls src/psyclone/tests/psyir/tools/definition_use_chains_test.py"
+     },
+     "ok": true,
+     "exit_code": 2,
+     "error": null,
+     "seconds": 0.367
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "find src/psyclone/tests -name \"*definition_use_chains*\""
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.185
+    },
+    {
+     "tool": "view",
+     "arguments": {
+      "path": "src/psyclone/tests/psyir/tools/definition_use_chains_forward_dependence_test.py",
+      "start_line": 1,
+      "end_line": 100
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.097
+    },
+    {
+     "tool": "create",
+     "arguments": {
+      "path": "reproduce_issue.py",
+      "content": "from psyclone.psyir.nodes import Reference, Call, Routine, Assignment\nfrom psyclone.psyir.symbols import RoutineSymbol, DataSymbol, INTEGER_TYPE\nfrom psyclone.psyir.tools.definition_use_chains import DefinitionUseChain\n\n# Create a simple PSyIR\n# subroutine test(a)\n#   integer :: a\n#   a = 1\n#   call my_pure_routine()\n#   b = a + 1\n# end subroutine\n\na = DataSymbol(\"a\", INTEGER_TYPE)\nb = DataSymbol(\"b\", INTEGER_TYPE)\nmy_pure_routine_sym = RoutineSymbol(\"my_pure_routine\", is_pure=True)\nmy_impure_routine_sym = RoutineSymbol(\"my_impure_routine\", is_pure=False)\n\n# This is a bit manual, but should work for testing\nroutine = Routine(\"test\")\nroutine.symbol_table.add(a)\nroutine.symbol_table.add(b)\nroutine.symbol_table.add(my_pure_routine_sym)\nroutine.symbol_table.add(my_impure_routine_sym)\n\n# a = 1\n# call my_pure_routine()\n# b = a + 1\n\n# Manually construct the nodes if needed or use fortran_reader,\n# but for manual construction:\n# ... actually, fortran_reader is easier.\n\nfrom psyclone.psyir.frontend.fortran import FortranReader\nreader = FortranReader()\ncode = \"\"\"subroutine test(a)\n    use my_mod, only: my_pure_routine, my_impure_routine\n    Integer :: a, b\n    a = 1\n    call my_pure_routine()\n    b = a + 1\n    end subroutine test\"\"\"\npsyir = reader.psyir_from_source(code)\nroutine = psyir.walk(Routine)[0]\n\n# Set is_pure\nmy_pure_routine_sym = routine.symbol_table.lookup(\"my_pure_routine\")\nmy_pure_routine_sym.is_pure = True\nmy_impure_routine_sym = routine.symbol_table.lookup(\"my_impure_routine\")\nmy_impure_routine_sym.is_pure = False\n\n# Now check dependency of 'a' in 'a=1' on 'a' in 'b = a + 1'\n# 'a = 1' is line 4, 'call' is line 5, 'b = a + 1' is line 6\nreferences = psyir.walk(Reference)\na_def = references[0] # a = 1 (LHS)\n# Actually, references[0] will be a_def in a=1, references[1] might be nothing if it's the RHS\n# Wait, let's list references\nprint(\"References:\", [r.name for r in references])\n# References should be a, my_pure_routine, b, a\n# a_def = references[0]\n# a_use = references[3]\n\n# This is not quite right.\n# a = 1, Call(), b = a + 1\n# References in 'a=1' are 'a'\n# References in 'b=a+1' are 'b', 'a'\n# References in 'call' might have references inside\n\na_1 = [r for r in references if r.name == 'a'][0]\nprint(\"a_1:\", a_1)\n\nduc = DefinitionUseChain(a_1)\n# Find forward accesses\nforward_accesses = duc.find_forward_accesses()\nprint(\"Forward accesses for a_1:\", forward_accesses)\nprint(\"Defsout:\", duc.defsout)\n"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.104
+    },
+    {
+     "tool": "edit",
+     "arguments": {
+      "path": "reproduce_issue.py",
+      "old": "from psyclone.psyir.nodes import Reference, Call, Routine, Assignment\nfrom psyclone.psyir.symbols import RoutineSymbol, DataSymbol, INTEGER_TYPE\nfrom psyclone.psyir.tools.definition_use_chains import DefinitionUseChain\n\n# Create a simple PSyIR\n# subroutine test(a)\n#   integer :: a\n#   a = 1\n#   call my_pure_routine()\n#   b = a + 1\n# end subroutine\n\na = DataSymbol(\"a\", INTEGER_TYPE)\nb = DataSymbol(\"b\", INTEGER_TYPE)\nmy_pure_routine_sym = RoutineSymbol(\"my_pure_routine\", is_pure=True)\nmy_impure_routine_sym = RoutineSymbol(\"my_impure_routine\", is_pure=False)\n\n# This is a bit manual, but should work for testing\nroutine = Routine(\"test\")\nroutine.symbol_table.add(a)\nroutine.symbol_table.add(b)\nroutine.symbol_table.add(my_pure_routine_sym)\nroutine.symbol_table.add(my_impure_routine_sym)\n\n# a = 1\n# call my_pure_routine()\n# b = a + 1\n\n# Manually construct the nodes if needed or use fortran_reader,\n# but for manual construction:\n# ... actually, fortran_reader is easier.\n\nfrom psyclone.psyir.frontend.fortran import FortranReader\nreader = FortranReader()\ncode = \"\"\"subroutine test(a)\n    use my_mod, only: my_pure_routine, my_impure_routine\n    Integer :: a, b\n    a = 1\n    call my_pure_routine()\n    b = a + 1\n    end subroutine test\"\"\"\npsyir = reader.psyir_from_source(code)\nroutine = psyir.walk(Routine)[0]\n\n# Set is_pure\nmy_pure_routine_sym = routine.symbol_table.lookup(\"my_pure_routine\")\nmy_pure_routine_sym.is_pure = True\nmy_impure_routine_sym = routine.symbol_table.lookup(\"my_impure_routine\")\nmy_impure_routine_sym.is_pure = False\n\n# Now check dependency of 'a' in 'a=1' on 'a' in 'b = a + 1'\n# 'a = 1' is line 4, 'call' is line 5, 'b = a + 1' is line 6\nreferences = psyir.walk(Reference)\na_def = references[0] # a = 1 (LHS)\n# Actually, references[0] will be a_def in a=1, references[1] might be nothing if it's the RHS\n# Wait, let's list references\nprint(\"References:\", [r.name for r in references])\n# References should be a, my_pure_routine, b, a\n# a_def = references[0]\n# a_use = references[3]\n\n# This is not quite right.\n# a = 1, Call(), b = a + 1\n# References in 'a=1' are 'a'\n# References in 'b=a+1' are 'b', 'a'\n# References in 'call' might have references inside\n\na_1 = [r for r in references if r.name == 'a'][0]\nprint(\"a_1:\", a_1)\n\nduc = DefinitionUseChain(a_1)\n# Find forward accesses\nforward_accesses = duc.find_forward_accesses()\nprint(\"Forward accesses for a_1:\", forward_accesses)\nprint(\"Defsout:\", duc.defsout)\n",
+      "new": "from psyclone.psyir.nodes import Reference, Call, Routine, Assignment, Literal\nfrom psyclone.psyir.symbols import RoutineSymbol, DataSymbol, INTEGER_TYPE, SymbolTable\nfrom psyclone.psyir.tools.definition_use_chains import DefinitionUseChain\n\n# Create a simple PSyIR\n# subroutine test(a)\n#   integer :: a\n#   a = 1\n#   call my_pure_routine()\n#   b = a + 1\n# end subroutine\n\na = DataSymbol(\"a\", INTEGER_TYPE)\nb = DataSymbol(\"b\", INTEGER_TYPE)\nmy_pure_routine_sym = RoutineSymbol(\"my_pure_routine\", is_pure=True)\n\nroutine = Routine(\"test\")\ntable = SymbolTable()\ntable.add(a)\ntable.add(b)\ntable.add(my_pure_routine_sym)\nroutine.symbol_table = table\n\n# a = 1\nassignment1 = Assignment.create(Reference(a), Literal(\"1\", INTEGER_TYPE))\nroutine.addchild(assignment1)\n\n# call my_pure_routine()\ncall = Call.create(my_pure_routine_sym)\nroutine.addchild(call)\n\n# b = a + 1\nassignment2 = Assignment.create(Reference(b), \n                                BinaryOperation.create(BinaryOperation.Operator.ADD, \n                                                       Reference(a), \n                                                       Literal(\"1\", INTEGER_TYPE)))\nroutine.addchild(assignment2)\n\n# Now check dependency of 'a' in 'a=1' on 'a' in 'b = a + 1'\na_def = assignment1.lhs\nprint(\"a_def:\", a_def)\n\nduc = DefinitionUseChain(a_def)\n# Find forward accesses\nforward_accesses = duc.find_forward_accesses()\nprint(\"Forward accesses for a_def:\", forward_accesses)\nprint(\"Defsout:\", duc.defsout)\n"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.212
+    },
+    {
+     "tool": "edit",
+     "arguments": {
+      "path": "reproduce_issue.py",
+      "old": "from psyclone.psyir.nodes import Reference, Call, Routine, Assignment, Literal\n",
+      "new": "from psyclone.psyir.nodes import Reference, Call, Routine, Assignment, Literal, BinaryOperation\n"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.213
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "python3 reproduce_issue.py"
+     },
+     "ok": true,
+     "exit_code": 1,
+     "error": null,
+     "seconds": 2.934
+    },
+    {
+     "tool": "edit",
+     "arguments": {
+      "path": "reproduce_issue.py",
+      "old": "routine = Routine(\"test\")\n",
+      "new": "from psyclone.psyir.symbols import RoutineSymbol, DataSymbol, INTEGER_TYPE, SymbolTable\n# ...\nroutine_sym = RoutineSymbol(\"test\")\nroutine = Routine(\"test\", symbol=routine_sym)\n"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.19
+    },
+    {
+     "tool": "create",
+     "arguments": {
+      "path": "reproduce_issue.py",
+      "content": "from psyclone.psyir.nodes import Reference, Call, Routine, Assignment, Literal, BinaryOperation\nfrom psyclone.psyir.symbols import RoutineSymbol, DataSymbol, INTEGER_TYPE, SymbolTable\nfrom psyclone.psyir.tools.definition_use_chains import DefinitionUseChain\n\n# Create a simple PSyIR\n# subroutine test(a)\n#   integer :: a\n#   a = 1\n#   call my_pure_routine()\n#   b = a + 1\n# end subroutine\n\na = DataSymbol(\"a\", INTEGER_TYPE)\nb = DataSymbol(\"b\", INTEGER_TYPE)\nmy_pure_routine_sym = RoutineSymbol(\"my_pure_routine\", is_pure=True)\ntest_sym = RoutineSymbol(\"test\")\n\nroutine = Routine(\"test\", symbol=test_sym)\ntable = SymbolTable()\ntable.add(a)\ntable.add(b)\ntable.add(my_pure_routine_sym)\ntable.add(test_sym)\nroutine.symbol_table = table\n\n# a = 1\nassignment1 = Assignment.create(Reference(a), Literal(\"1\", INTEGER_TYPE))\nroutine.addchild(assignment1)\n\n# call my_pure_routine()\ncall = Call.create(my_pure_routine_sym)\nroutine.addchild(call)\n\n# b = a + 1\nassignment2 = Assignment.create(Reference(b), \n                                BinaryOperation.create(BinaryOperation.Operator.ADD, \n                                                       Reference(a), \n                                                       Literal(\"1\", INTEGER_TYPE)))\nroutine.addchild(assignment2)\n\n# Now check dependency of 'a' in 'a=1' on 'a' in 'b = a + 1'\na_def = assignment1.lhs\nprint(\"a_def:\", a_def)\n\nduc = DefinitionUseChain(a_def)\n# Find forward accesses\nforward_accesses = duc.find_forward_accesses()\nprint(\"Forward accesses for a_def:\", [f.name for f in forward_accesses if hasattr(f, 'name')])\nprint(\"Defsout:\", [d for d in duc.defsout])\n"
+     },
+     "ok": false,
+     "exit_code": 4,
+     "error": "create failed: file already exists: reproduce_issue.py",
+     "seconds": 0.096
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "rm reproduce_issue.py"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.166
+    },
+    {
+     "tool": "create",
+     "arguments": {
+      "path": "reproduce_issue.py",
+      "content": "from psyclone.psyir.nodes import Reference, Call, Routine, Assignment, Literal, BinaryOperation\nfrom psyclone.psyir.symbols import RoutineSymbol, DataSymbol, INTEGER_TYPE, SymbolTable\nfrom psyclone.psyir.tools.definition_use_chains import DefinitionUseChain\n\n# Create a simple PSyIR\n# subroutine test(a)\n#   integer :: a\n#   a = 1\n#   call my_pure_routine()\n#   b = a + 1\n# end subroutine\n\na = DataSymbol(\"a\", INTEGER_TYPE)\nb = DataSymbol(\"b\", INTEGER_TYPE)\nmy_pure_routine_sym = RoutineSymbol(\"my_pure_routine\", is_pure=True)\ntest_sym = RoutineSymbol(\"test\")\n\nroutine = Routine(\"test\", symbol=test_sym)\ntable = SymbolTable()\ntable.add(a)\ntable.add(b)\ntable.add(my_pure_routine_sym)\ntable.add(test_sym)\nroutine.symbol_table = table\n\n# a = 1\nassignment1 = Assignment.create(Reference(a), Literal(\"1\", INTEGER_TYPE))\nroutine.addchild(assignment1)\n\n# call my_pure_routine()\ncall = Call.create(my_pure_routine_sym)\nroutine.addchild(call)\n\n# b = a + 1\nassignment2 = Assignment.create(Reference(b), \n                                BinaryOperation.create(BinaryOperation.Operator.ADD, \n                                                       Reference(a), \n                                                       Literal(\"1\", INTEGER_TYPE)))\nroutine.addchild(assignment2)\n\n# Now check dependency of 'a' in 'a=1' on 'a' in 'b = a + 1'\na_def = assignment1.lhs\nprint(\"a_def:\", a_def)\n\nduc = DefinitionUseChain(a_def)\n# Find forward accesses\nforward_accesses = duc.find_forward_accesses()\nprint(\"Forward accesses for a_def:\", forward_accesses)\nprint(\"Defsout:\", duc.defsout)\n"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.094
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "python3 reproduce_issue.py"
+     },
+     "ok": true,
+     "exit_code": 1,
+     "error": null,
+     "seconds": 0.59
+    },
+    {
+     "tool": "view",
+     "arguments": {
+      "path": "src/psyclone/psyir/nodes/routine.py",
+      "start_line": 50,
+      "end_line": 100
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.09
+    },
+    {
+     "tool": "edit",
+     "arguments": {
+      "path": "reproduce_issue.py",
+      "old": "routine = Routine(\"test\", symbol=test_sym)\n",
+      "new": "routine = Routine(symbol=test_sym)\n"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.274
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "python3 reproduce_issue.py"
+     },
+     "ok": true,
+     "exit_code": 1,
+     "error": null,
+     "seconds": 1.013
+    },
+    {
+     "tool": "edit",
+     "arguments": {
+      "path": "reproduce_issue.py",
+      "old": "test_sym = RoutineSymbol(\"test\")\nroutine = Routine(symbol=test_sym)\ntable = SymbolTable()\ntable.add(a)\ntable.add(b)\ntable.add(my_pure_routine_sym)\ntable.add(test_sym)\nroutine.symbol_table = table\n",
+      "new": "test_sym = RoutineSymbol(\"test\")\nroutine = Routine(symbol=test_sym)\nroutine.symbol_table.add(a)\nroutine.symbol_table.add(b)\nroutine.symbol_table.add(my_pure_routine_sym)\n# routine.symbol_table.add(test_sym) # test_sym is added automatically by Routine constructor\n"
+     },
+     "ok": false,
+     "exit_code": null,
+     "error": "`old` was not found in reproduce_issue.py; nothing was changed",
+     "seconds": 0.144
+    },
+    {
+     "tool": "view",
+     "arguments": {
+      "path": "reproduce_issue.py"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.313
+    },
+    {
+     "tool": "edit",
+     "arguments": {
+      "path": "reproduce_issue.py",
+      "old": "table = SymbolTable()\ntable.add(a)\ntable.add(b)\ntable.add(my_pure_routine_sym)\ntable.add(test_sym)\nroutine.symbol_table = table\n",
+      "new": "routine.symbol_table.add(a)\nroutine.symbol_table.add(b)\nroutine.symbol_table.add(my_pure_routine_sym)\n"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.217
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "python3 reproduce_issue.py"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.683
+    },
+    {
+     "tool": "edit",
+     "arguments": {
+      "path": "reproduce_issue.py",
+      "old": "# Find forward accesses\nforward_accesses = duc.find_forward_accesses()\nprint(\"Forward accesses for a_def:\", forward_accesses)\nprint(\"Defsout:\", duc.defsout)\n",
+      "new": "# Find forward accesses\nforward_accesses = duc.find_forward_accesses()\nprint(\"Forward accesses for a_def:\", [f for f in forward_accesses])\nfor f in forward_accesses:\n    print(f\"  Access: {type(f)} at {f.abs_position}\")\nprint(\"Defsout:\", [d for d in duc.defsout])\n"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.86
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "python3 reproduce_issue.py"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.766
+    },
+    {
+     "tool": "edit",
+     "arguments": {
+      "path": "reproduce_issue.py",
+      "old": "my_pure_routine_sym = RoutineSymbol(\"my_pure_routine\", is_pure=True)\n",
+      "new": "my_pure_routine_sym = RoutineSymbol(\"my_pure_routine\", is_pure=False)\n"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.252
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "python3 reproduce_issue.py"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.603
+    },
+    {
+     "tool": "edit",
+     "arguments": {
+      "path": "reproduce_issue.py",
+      "old": "duc = DefinitionUseChain(a_def)\n",
+      "new": "print(\"Call is_pure:\", call.is_pure)\nduc = DefinitionUseChain(a_def)\n"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.362
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "python3 reproduce_issue.py"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 1.238
+    },
+    {
+     "tool": "edit",
+     "arguments": {
+      "path": "reproduce_issue.py",
+      "old": "duc = DefinitionUseChain(a_def)\n",
+      "new": "print(\"Routine children:\", routine.children)\nduc = DefinitionUseChain(a_def)\n"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 1.666
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "python3 reproduce_issue.py"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 1.527
+    },
+    {
+     "tool": "edit",
+     "arguments": {
+      "path": "reproduce_issue.py",
+      "old": "duc = DefinitionUseChain(a_def)\n",
+      "new": "for child in routine.walk((Assignment, Call)):\n    print(f\"Node: {type(child)}, pos: {child.abs_position}\")\nduc = DefinitionUseChain(a_def)\n"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.31
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "python3 reproduce_issue.py"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 1.722
+    },
+    {
+     "tool": "edit",
+     "arguments": {
+      "path": "reproduce_issue.py",
+      "old": "duc = DefinitionUseChain(a_def)\n",
+      "new": "print(\"a_def pos:\", a_def.abs_position)\nduc = DefinitionUseChain(a_def)\n"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.296
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "python3 reproduce_issue.py"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.551
+    },
+    {
+     "tool": "edit",
+     "arguments": {
+      "path": "src/psyclone/psyir/tools/definition_use_chains.py",
+      "old": "                    # For now just assume calls are bad if we have a non-local\n                    # variable and we treat them as though they were a write.\n                    if defs_out is not None:\n                        self._killed.append(defs_out)\n                    defs_out = reference\n                    continue\n",
+      "new": "                    # For now just assume calls are bad if we have a non-local\n                    # variable and we treat them as though they were a write.\n                    if isinstance(reference, Call) and reference.is_pure is True:\n                        continue\n                    if defs_out is not None:\n                        self._killed.append(defs_out)\n                    defs_out = reference\n                    continue\n"
+     },
+     "ok": false,
+     "exit_code": null,
+     "error": "`old` occurs 2 times in src/psyclone/psyir/tools/definition_use_chains.py; include more surrounding text so it occurs exactly once. Nothing was changed.",
+     "seconds": 0.268
+    },
+    {
+     "tool": "edit",
+     "arguments": {
+      "path": "src/psyclone/psyir/tools/definition_use_chains.py",
+      "old": "                    # For now just assume calls are bad if we have a non-local\n                    # variable and we treat them as though they were a write.\n                    if defs_out is not None:\n                        self._killed.append(defs_out)\n                    defs_out = reference\n                    continue\n                elif reference.get_signature_and_indices()[0] == sig:\n",
+      "new": "                    # For now just assume calls are bad if we have a non-local\n                    # variable and we treat them as though they were a write.\n                    if isinstance(reference, Call) and reference.is_pure is True:\n                        continue\n                    if defs_out is not None:\n                        self._killed.append(defs_out)\n                    defs_out = reference\n                    continue\n                elif reference.get_signature_and_indices()[0] == sig:\n"
+     },
+     "ok": false,
+     "exit_code": null,
+     "error": "`old` occurs 2 times in src/psyclone/psyir/tools/definition_use_chains.py; include more surrounding text so it occurs exactly once. Nothing was changed.",
+     "seconds": 0.204
+    },
+    {
+     "tool": "view",
+     "arguments": {
+      "path": "src/psyclone/psyir/tools/definition_use_chains.py",
+      "start_line": 780,
+      "end_line": 820
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.172
+    },
+    {
+     "tool": "view",
+     "arguments": {
+      "path": "src/psyclone/psyir/tools/definition_use_chains.py",
+      "start_line": 700,
+      "end_line": 740
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.176
+    },
+    {
+     "tool": "edit",
+     "arguments": {
+      "path": "src/psyclone/psyir/tools/definition_use_chains.py",
+      "old": "                    # For now just assume calls are bad if we have a non-local\n                    # variable and we treat them as though they were a write.\n                    if defs_out is not None:\n                        self._killed.append(defs_out)\n                    defs_out = reference\n                    continue\n",
+      "new": "                    # For now just assume calls are bad if we have a non-local\n                    # variable and we treat them as though they were a write.\n                    if isinstance(reference, Call) and reference.is_pure is True:\n                        continue\n                    if defs_out is not None:\n                        self._killed.append(defs_out)\n                    defs_out = reference\n                    continue\n"
+     },
+     "ok": false,
+     "exit_code": null,
+     "error": "`old` occurs 2 times in src/psyclone/psyir/tools/definition_use_chains.py; include more surrounding text so it occurs exactly once. Nothing was changed.",
+     "seconds": 0.146
+    },
+    {
+     "tool": "edit",
+     "arguments": {
+      "path": "src/psyclone/psyir/tools/definition_use_chains.py",
+      "old": "                elif isinstance(reference, Call):\n                    # If its a local variable we can ignore it as we'll catch\n                    # the Reference later if its passed into the Call.\n                    if self._reference.symbol.is_automatic:\n                        continue\n                    if isinstance(reference, IntrinsicCall):\n                        # IntrinsicCall can only do stuff to arguments, these\n                        # will be caught by Reference walk already.\n                        # Note that this assumes two symbols are not\n                        # aliases of each other.\n                        continue\n                    # For now just assume calls are bad if we have a non-local\n                    # variable and we treat them as though they were a write.\n                    if defs_out is not None:\n                        self._killed.append(defs_out)\n                    defs_out = reference\n                    continue\n",
+      "new": "                elif isinstance(reference, Call):\n                    # If its a local variable we can ignore it as we'll catch\n                    # the Reference later if its passed into the Call.\n                    if self._reference.symbol.is_automatic:\n                        continue\n                    if isinstance(reference, IntrinsicCall):\n                        # IntrinsicCall can only do stuff to arguments, these\n                        # will be caught by Reference walk already.\n                        # Note that this assumes two symbols are not\n                        # aliases of each other.\n                        continue\n                    # For now just assume calls are bad if we have a non-local\n                    # variable and we treat them as though they were a write.\n                    if isinstance(reference, Call) and reference.is_pure is True:\n                        continue\n                    if defs_out is not None:\n                        self._killed.append(defs_out)\n                    defs_out = reference\n                    continue\n"
+     },
+     "ok": false,
+     "exit_code": null,
+     "error": "`old` occurs 2 times in src/psyclone/psyir/tools/definition_use_chains.py; include more surrounding text so it occurs exactly once. Nothing was changed.",
+     "seconds": 0.108
+    },
+    {
+     "tool": "edit",
+     "arguments": {
+      "path": "src/psyclone/psyir/tools/definition_use_chains.py",
+      "old": "                        continue\n                elif isinstance(reference, Call):\n                    # If its a local variable we can ignore it as we'll catch\n                    # the Reference later if its passed into the Call.\n                    if self._reference.symbol.is_automatic:\n                        continue\n                    if isinstance(reference, IntrinsicCall):\n                        # IntrinsicCall can only do stuff to arguments, these\n                        # will be caught by Reference walk already.\n                        # Note that this assumes two symbols are not\n                        # aliases of each other.\n                        continue\n                    # For now just assume calls are bad if we have a non-local\n                    # variable and we treat them as though they were a write.\n                    if defs_out is not None:\n                        self._killed.append(defs_out)\n                    defs_out = reference\n                    continue\n                elif reference.get_signature_and_indices()[0] == sig:\n",
+      "new": "                        continue\n                elif isinstance(reference, Call):\n                    # If its a local variable we can ignore it as we'll catch\n                    # the Reference later if its passed into the Call.\n                    if self._reference.symbol.is_automatic:\n                        continue\n                    if isinstance(reference, IntrinsicCall):\n                        # IntrinsicCall can only do stuff to arguments, these\n                        # will be caught by Reference walk already.\n                        # Note that this assumes two symbols are not\n                        # aliases of each other.\n                        continue\n                    # For now just assume calls are bad if we have a non-local\n                    # variable and we treat them as though they were a write.\n                    if isinstance(reference, Call) and reference.is_pure is True:\n                        continue\n                    if defs_out is not None:\n                        self._killed.append(defs_out)\n                    defs_out = reference\n                    continue\n                elif reference.get_signature_and_indices()[0] == sig:\n"
+     },
+     "ok": false,
+     "exit_code": null,
+     "error": "`old` occurs 2 times in src/psyclone/psyir/tools/definition_use_chains.py; include more surrounding text so it occurs exactly once. Nothing was changed.",
+     "seconds": 0.16
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "echo \"\n_compute_forward_uses\nif defs_out is not None:\n    pass\n\n_compute_backward_uses\nif defs_out is not None:\n    pass\n\" > dummy.txt\nsed -i '/_compute_forward_uses/,/defs_out = reference/ s/if defs_out is not None:/NEW CODE\\n                    if defs_out is not None:/' dummy.txt\ncat dummy.txt"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 1.004
+    },
+    {
+     "tool": "create",
+     "arguments": {
+      "path": "fix_file.py",
+      "content": "\nwith open(\"src/psyclone/psyir/tools/definition_use_chains.py\", \"r\") as f:\n    lines = f.readlines()\n\nnew_lines = []\nin_forward = False\nfor line in lines:\n    if \"_compute_forward_uses\" in line:\n        in_forward = True\n    if \"_compute_backward_uses\" in line:\n        in_forward = False\n    \n    if in_forward and \"if defs_out is not None:\" in line and \"self._killed.append(defs_out)\" in lines[lines.index(line)+1]:\n         # This is the line in forward uses\n         new_lines.append(\"                    if isinstance(reference, Call) and reference.is_pure is True:\\n\")\n         new_lines.append(\"                        continue\\n\")\n         new_lines.append(line)\n    else:\n        new_lines.append(line)\n\nwith open(\"src/psyclone/psyir/tools/definition_use_chains.py\", \"w\") as f:\n    f.writelines(new_lines)\n"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.7
+    },
+    {
+     "tool": "view",
+     "arguments": {
+      "path": "src/psyclone/psyir/tools/definition_use_chains.py",
+      "start_line": 491,
+      "end_line": 508
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.22
+    }
+   ]
+  }
+ ],
+ "pipeline": null
+}

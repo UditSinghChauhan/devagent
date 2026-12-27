@@ -1,0 +1,348 @@
+{
+ "schema": "devagent.viewer.attempt/v1",
+ "kind": "development",
+ "label": "Development run, not a result",
+ "source": {
+  "records": "experiments/w3/p_v3_check_records.jsonl",
+  "sha256": "21d775baeaef6d1ed15f39afb801387d90872220c5a85ba5a04ed1c68c7f18f8",
+  "commit": "103456576051aa90bfdd024046d89c7d2bb3058c"
+ },
+ "attempt_id": "openai__openai-agents-python-2144__B1__1",
+ "task_id": "openai__openai-agents-python-2144",
+ "repo": "openai/openai-agents-python",
+ "condition": "B1",
+ "model": "gemini-3.1-flash-lite",
+ "thinking_level": "high",
+ "started_at": "2026-12-24T11:05:47+00:00",
+ "outcome": "wrong_submission",
+ "abstain_reason": null,
+ "cap_hit": null,
+ "capped_would_resolve": false,
+ "usage": {
+  "calls": 27,
+  "call_cap": 60,
+  "tokens": {
+   "input": 437672,
+   "output": 3220,
+   "thought": 8837
+  },
+  "active_seconds": 229.287
+ },
+ "patch": {
+  "diff": "diff --git a/src/agents/extensions/models/litellm_model.py b/src/agents/extensions/models/litellm_model.py\nindex 6389b38..dc277db 100644\n--- a/src/agents/extensions/models/litellm_model.py\n+++ b/src/agents/extensions/models/litellm_model.py\n@@ -340,6 +340,11 @@ class LitellmModel(Model):\n             )\n \n         reasoning_effort = model_settings.reasoning.effort if model_settings.reasoning else None\n+        reasoning = (\n+            model_settings.reasoning.model_dump(mode=\"json\")\n+            if model_settings.reasoning and hasattr(model_settings.reasoning, \"model_dump\")\n+            else None\n+        )\n         # Enable developers to pass non-OpenAI compatible reasoning_effort data like \"none\"\n         # Priority order:\n         #  1. model_settings.reasoning.effort\n@@ -376,6 +381,8 @@ class LitellmModel(Model):\n \n         # Prevent duplicate reasoning_effort kwargs when it was promoted to a top-level argument.\n         extra_kwargs.pop(\"reasoning_effort\", None)\n+        # Prevent duplicate reasoning kwargs when it was promoted to a top-level argument.\n+        extra_kwargs.pop(\"reasoning\", None)\n \n         ret = await litellm.acompletion(\n             model=self.model,\n@@ -391,6 +398,7 @@ class LitellmModel(Model):\n             parallel_tool_calls=parallel_tool_calls,\n             stream=stream,\n             stream_options=stream_options,\n+            reasoning=reasoning,\n             reasoning_effort=reasoning_effort,\n             top_logprobs=model_settings.top_logprobs,\n             extra_headers=self._merge_headers(model_settings),\n",
+  "files": [
+   "src/agents/extensions/models/litellm_model.py"
+  ],
+  "left_out_files": []
+ },
+ "graders": {
+  "official": false,
+  "ours": false,
+  "agree": true,
+  "hidden_tests": {
+   "target": {
+    "passed": 0,
+    "failed": 1
+   },
+   "regression": {
+    "passed": 4,
+    "failed": 0
+   }
+  }
+ },
+ "timeline": [
+  {
+   "role": "agent",
+   "round": null,
+   "status": null,
+   "calls": 27,
+   "budget": null,
+   "tokens": {
+    "input": 437672,
+    "output": 3220,
+    "thought": 8837
+   },
+   "steps": [
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "find . -name \"*litellm_model.py*\""
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.721
+    },
+    {
+     "tool": "view",
+     "arguments": {
+      "path": "src/agents/extensions/models/litellm_model.py"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.27
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "find src/agents -name \"model_settings.py\""
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.635
+    },
+    {
+     "tool": "view",
+     "arguments": {
+      "path": "src/agents/model_settings.py"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.184
+    },
+    {
+     "tool": "create",
+     "arguments": {
+      "path": "reproduce_issue.py",
+      "content": "\nimport asyncio\nfrom agents import Agent, ModelSettings, Runner\nfrom agents.extensions.models.litellm_model import LitellmModel\nimport os\n\n# Ensure API keys are set for testing (using dummy if needed, but the reproduction might fail if it tries to call the API)\n# Actually, the reproduction example needs actual API access to work if it hits the real OpenAI API via LiteLLM\n# Let's assume the user has the environment set up as they claim they have it working with direct OpenAI calls.\n\nasync def main():\n    # Works – returns reasoning summary\n    # NOTE: I cannot easily run this part without an actual OpenAI key.\n    # The user claims it works directly. I'll focus on the LiteLLM part.\n    \n    # Fails – summary missing\n    reasoning_agent_with_litellm = Agent(\n        name=\"Reasoning Agent with Litellm\",\n        instructions=\"Largest city in the 3rd largest country in the world?\",\n        model=LitellmModel(model=\"gpt-4o\"), # I'll use gpt-4o as it supports reasoning in some cases, or similar. The user mentioned gpt-5 (likely gpt-4.5 or similar, but the point is it's a reasoning model)\n        # Using a model that supports reasoning is crucial.\n        model_settings=ModelSettings(reasoning={\"summary\": \"auto\"}),\n    )\n\n    print(\"Running agent with Litellm...\")\n    result_litellm = await Runner.run(\n        reasoning_agent_with_litellm,\n        \"Largest city in the 3rd largest country in the world?\"\n    )\n\n    print(\"Result items:\")\n    for item in result_litellm.new_items:\n        print(item)\n\nif __name__ == \"__main__\":\n    # This might fail if no API key is set, but the environment should handle it or fail explicitly\n    # I assume it's running in an environment where it can try to call the API\n    try:\n        asyncio.run(main())\n    except Exception as e:\n        print(f\"Error: {e}\")\n"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.838
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "pip list | grep -E \"agents|litellm|openai\""
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 4.718
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "python reproduce_issue.py"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 18.116
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "find src/agents/util -name \"_json.py\""
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.36
+    },
+    {
+     "tool": "view",
+     "arguments": {
+      "path": "src/agents/util/_json.py"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.149
+    },
+    {
+     "tool": "create",
+     "arguments": {
+      "path": "test_json.py",
+      "content": "\nfrom typing import TypedDict\nfrom agents.util._json import _to_dump_compatible\n\nclass MyDict(TypedDict):\n    a: str\n    b: int\n\nd = MyDict(a=\"hello\", b=1)\nprint(f\"Is it a dict? {isinstance(d, dict)}\")\nprint(f\"Converted: {_to_dump_compatible(d)}\")\n"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.119
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "python test_json.py"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 1.34
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "python -c \"from typing import TypedDict; class T(TypedDict): a: int; t = T(a=1); print(t.a)\""
+     },
+     "ok": true,
+     "exit_code": 1,
+     "error": null,
+     "seconds": 0.238
+    },
+    {
+     "tool": "create",
+     "arguments": {
+      "path": "test_dot_access.py",
+      "content": "\nfrom typing import TypedDict\ntry:\n    class T(TypedDict):\n        a: int\n    t = T(a=1)\n    print(t.a)\nexcept Exception as e:\n    print(f\"Error: {e}\")\n"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.204
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "python test_dot_access.py"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.342
+    },
+    {
+     "tool": "create",
+     "arguments": {
+      "path": "test_dataclass.py",
+      "content": "\nfrom dataclasses import dataclass\nfrom agents.util._json import _to_dump_compatible\n\n@dataclass\nclass MyData:\n    a: int\n\nd = MyData(a=1)\nprint(f\"Converted: {_to_dump_compatible(d)}\")\n"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.138
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "python test_dataclass.py"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 1.997
+    },
+    {
+     "tool": "create",
+     "arguments": {
+      "path": "test_asdict.py",
+      "content": "\nfrom dataclasses import dataclass, asdict\n\n@dataclass\nclass MyData:\n    a: int\n\nd = MyData(a=1)\nprint(f\"Converted: {asdict(d)}\")\n"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.11
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "python test_asdict.py"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.199
+    },
+    {
+     "tool": "create",
+     "arguments": {
+      "path": "check_reasoning_type.py",
+      "content": "\nfrom agents import ModelSettings\nm = ModelSettings(reasoning={\"summary\": \"auto\"})\nprint(f\"Type of reasoning: {type(m.reasoning)}\")\ntry:\n    print(f\"Dot access: {m.reasoning.summary}\")\nexcept Exception as e:\n    print(f\"Dot access error: {e}\")\n"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.117
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "python check_reasoning_type.py"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 1.197
+    },
+    {
+     "tool": "create",
+     "arguments": {
+      "path": "check_reasoning_conversion.py",
+      "content": "\nfrom agents import ModelSettings\nfrom dataclasses import asdict\nm = ModelSettings(reasoning={\"summary\": \"auto\"})\ntry:\n    print(f\"Asdict: {asdict(m.reasoning)}\")\nexcept Exception as e:\n    print(f\"Asdict error: {e}\")\ntry:\n    print(f\"Model dump: {m.reasoning.model_dump(mode='json')}\")\nexcept Exception as e:\n    print(f\"Model dump error: {e}\")\n"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.134
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "python check_reasoning_conversion.py"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 1.27
+    },
+    {
+     "tool": "create",
+     "arguments": {
+      "path": "test_dump.py",
+      "content": "\nfrom agents.util._json import _to_dump_compatible\nfrom agents import ModelSettings\nm = ModelSettings(reasoning={\"summary\": \"auto\"})\nprint(_to_dump_compatible(m.reasoning))\n"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.103
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "python test_dump.py"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 1.11
+    },
+    {
+     "tool": "edit",
+     "arguments": {
+      "path": "src/agents/extensions/models/litellm_model.py",
+      "old": "        reasoning_effort = model_settings.reasoning.effort if model_settings.reasoning else None\n        # Enable developers to pass non-OpenAI compatible reasoning_effort data like \"none\"\n        # Priority order:\n        #  1. model_settings.reasoning.effort\n        #  2. model_settings.extra_body[\"reasoning_effort\"]\n        #  3. model_settings.extra_args[\"reasoning_effort\"]\n        if (\n            reasoning_effort is None  # Unset in model_settings\n            and isinstance(model_settings.extra_body, dict)\n            and \"reasoning_effort\" in model_settings.extra_body\n        ):\n            reasoning_effort = model_settings.extra_body[\"reasoning_effort\"]\n        if (\n            reasoning_effort is None  # Unset in both model_settings and model_settings.extra_body\n            and model_settings.extra_args\n            and \"reasoning_effort\" in model_settings.extra_args\n        ):\n            reasoning_effort = model_settings.extra_args[\"reasoning_effort\"]\n\n        stream_options = None\n        if stream and model_settings.include_usage is not None:\n            stream_options = {\"include_usage\": model_settings.include_usage}\n\n        extra_kwargs = {}\n        if model_settings.extra_query:\n            extra_kwargs[\"extra_query\"] = copy(model_settings.extra_query)\n        if model_settings.metadata:\n            extra_kwargs[\"metadata\"] = copy(model_settings.metadata)\n        if model_settings.extra_body and isinstance(model_settings.extra_body, dict):\n            extra_kwargs.update(model_settings.extra_body)\n\n        # Add kwargs from model_settings.extra_args, filtering out None values\n        if model_settings.extra_args:\n            extra_kwargs.update(model_settings.extra_args)\n\n        # Prevent duplicate reasoning_effort kwargs when it was promoted to a top-level argument.\n        extra_kwargs.pop(\"reasoning_effort\", None)\n\n        ret = await litellm.acompletion(\n            model=self.model,\n            messages=converted_messages,\n            tools=converted_tools or None,\n            temperature=model_settings.temperature,\n            top_p=model_settings.top_p,\n            frequency_penalty=model_settings.frequency_penalty,\n            presence_penalty=model_settings.presence_penalty,\n            max_tokens=model_settings.max_tokens,\n            tool_choice=self._remove_not_given(tool_choice),\n            response_format=self._remove_not_given(response_format),\n            parallel_tool_calls=parallel_tool_calls,\n            stream=stream,\n            stream_options=stream_options,\n            reasoning_effort=reasoning_effort,\n            top_logprobs=model_settings.top_logprobs,\n            extra_headers=self._merge_headers(model_settings),\n            api_key=self.api_key,\n            base_url=self.base_url,\n            **extra_kwargs,\n        )",
+      "new": "        reasoning_effort = model_settings.reasoning.effort if model_settings.reasoning else None\n        reasoning = (\n            model_settings.reasoning.model_dump(mode=\"json\")\n            if model_settings.reasoning and hasattr(model_settings.reasoning, \"model_dump\")\n            else None\n        )\n        # Enable developers to pass non-OpenAI compatible reasoning_effort data like \"none\"\n        # Priority order:\n        #  1. model_settings.reasoning.effort\n        #  2. model_settings.extra_body[\"reasoning_effort\"]\n        #  3. model_settings.extra_args[\"reasoning_effort\"]\n        if (\n            reasoning_effort is None  # Unset in model_settings\n            and isinstance(model_settings.extra_body, dict)\n            and \"reasoning_effort\" in model_settings.extra_body\n        ):\n            reasoning_effort = model_settings.extra_body[\"reasoning_effort\"]\n        if (\n            reasoning_effort is None  # Unset in both model_settings and model_settings.extra_body\n            and model_settings.extra_args\n            and \"reasoning_effort\" in model_settings.extra_args\n        ):\n            reasoning_effort = model_settings.extra_args[\"reasoning_effort\"]\n\n        stream_options = None\n        if stream and model_settings.include_usage is not None:\n            stream_options = {\"include_usage\": model_settings.include_usage}\n\n        extra_kwargs = {}\n        if model_settings.extra_query:\n            extra_kwargs[\"extra_query\"] = copy(model_settings.extra_query)\n        if model_settings.metadata:\n            extra_kwargs[\"metadata\"] = copy(model_settings.metadata)\n        if model_settings.extra_body and isinstance(model_settings.extra_body, dict):\n            extra_kwargs.update(model_settings.extra_body)\n\n        # Add kwargs from model_settings.extra_args, filtering out None values\n        if model_settings.extra_args:\n            extra_kwargs.update(model_settings.extra_args)\n\n        # Prevent duplicate reasoning_effort kwargs when it was promoted to a top-level argument.\n        extra_kwargs.pop(\"reasoning_effort\", None)\n        # Prevent duplicate reasoning kwargs when it was promoted to a top-level argument.\n        extra_kwargs.pop(\"reasoning\", None)\n\n        ret = await litellm.acompletion(\n            model=self.model,\n            messages=converted_messages,\n            tools=converted_tools or None,\n            temperature=model_settings.temperature,\n            top_p=model_settings.top_p,\n            frequency_penalty=model_settings.frequency_penalty,\n            presence_penalty=model_settings.presence_penalty,\n            max_tokens=model_settings.max_tokens,\n            tool_choice=self._remove_not_given(tool_choice),\n            response_format=self._remove_not_given(response_format),\n            parallel_tool_calls=parallel_tool_calls,\n            stream=stream,\n            stream_options=stream_options,\n            reasoning=reasoning,\n            reasoning_effort=reasoning_effort,\n            top_logprobs=model_settings.top_logprobs,\n            extra_headers=self._merge_headers(model_settings),\n            api_key=self.api_key,\n            base_url=self.base_url,\n            **extra_kwargs,\n        )"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.227
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "rm reproduce_issue.py test_json.py test_dot_access.py test_dataclass.py test_asdict.py check_reasoning_type.py check_reasoning_conversion.py test_dump.py"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.269
+    },
+    {
+     "tool": "submit",
+     "arguments": {},
+     "ok": true,
+     "exit_code": null,
+     "error": null,
+     "seconds": 0.271
+    }
+   ]
+  }
+ ],
+ "pipeline": null
+}
