@@ -19,8 +19,11 @@ The study compares three harnesses:
   DevAgent's sandbox ([`baseline_b0.py`](https://github.com/UditSinghChauhan/devagent/blob/1431b3ff4debe92a5087fa3105fdef6780800745/backend/devagent/swe/baseline_b0.py)).
 - **B1, minimal tool loop (merged):** one model calling a small tool set under
   the same caps ([`baseline.py`](https://github.com/UditSinghChauhan/devagent/blob/1431b3ff4debe92a5087fa3105fdef6780800745/backend/devagent/swe/baseline.py)).
-- **Engineered pipeline (study design, not built yet):** it will accept a
-  patch only when its own reproduction test flips from failing to passing.
+- **P, engineered pipeline (built):** a pipeline of roles that first writes a
+  test reproducing the issue ([`graph.py`](https://github.com/UditSinghChauhan/devagent/blob/6285cda2240adb58db20c5aa2d6187943067a67e/backend/devagent/swe/pipeline/graph.py)).
+  It submits a patch only when that test flips from failing to passing and no
+  related existing test breaks ([`gate.py`](https://github.com/UditSinghChauhan/devagent/blob/6285cda2240adb58db20c5aa2d6187943067a67e/backend/devagent/swe/pipeline/gate.py)).
+  Without a valid test, it abstains.
 
 What is merged into `main`, with the files to check (pinned to commit
 [`1431b3f`](https://github.com/UditSinghChauhan/devagent/commit/1431b3ff4debe92a5087fa3105fdef6780800745)):
