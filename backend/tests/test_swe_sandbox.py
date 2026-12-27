@@ -14,6 +14,7 @@ import pytest
 from devagent.swe import sandbox as sb
 from devagent.swe.sandbox import (
     ACTIVATE,
+    ACTIVATION_FAILED_EXIT,
     END_MARKER,
     GIT_APPLY_CMDS,
     START_MARKER,
@@ -22,6 +23,7 @@ from devagent.swe.sandbox import (
     SandboxError,
     TestPlan,
     changed_files,
+    cleanup_campaign,
     cleanup_containers,
     directives_for,
     grade,
@@ -330,14 +332,24 @@ class TestRunTests:
         runner = FakeRunner(("docker run", ok("c")))
         started(runner).run_tests(TestPlan.from_task(task), [])
         script = runner.argvs("docker exec")[0][-1]
-        assert script.startswith(f"echo '{START_MARKER}'; pytest")
+        assert f"\necho '{START_MARKER}'; pytest" in script
         assert script.endswith(f"; echo '{END_MARKER}'")
 
-    def test_tests_run_in_the_images_own_environment(self, task):
-        # As the official harness effectively does: its activation is a no-op.
+    def test_tests_run_with_testbed_activated(self, task):
+        # As the official eval.sh does (DECISIONS, 2026-12-23). Some images have
+        # no testbed on their own PATH, so pytest is not found without it.
         runner = FakeRunner(("docker run", ok("c")))
         started(runner).run_tests(TestPlan.from_task(task), [])
-        assert "activate" not in runner.argvs("docker exec")[0][-1]
+        script = runner.argvs("docker exec")[0][-1]
+        assert script.startswith(ACTIVATE)
+        assert script.index(ACTIVATE) < script.index(START_MARKER)
+
+    def test_a_failed_activation_is_an_error_not_a_verdict(self, task):
+        runner = FakeRunner(
+            ("docker run", ok("c")), ("docker exec", ok("", code=ACTIVATION_FAILED_EXIT))
+        )
+        with pytest.raises(SandboxError, match="activation"):
+            started(runner).run_tests(TestPlan.from_task(task), ["a::b"])
 
     def test_install_is_off_by_default_and_runs_when_asked(self, task):
         runner = FakeRunner(("docker run", ok("c")))
@@ -509,6 +521,43 @@ class TestCleanup:
     def test_a_docker_error_raises(self):
         with pytest.raises(SandboxError, match="daemon down"):
             cleanup_containers(runner=FakeRunner(("docker ps", ok(stderr="daemon down", code=1))))
+
+    def test_a_container_carries_its_campaigns_name(self):
+        argv = DockerSandbox(IMAGE, campaign="w4-eval").start_argv()
+        assert argv[argv.index("devagent=1") + 2] == "devagent.campaign=w4-eval"
+        assert "devagent.campaign" not in " ".join(DockerSandbox(IMAGE).start_argv())
+
+    def test_only_the_campaigns_own_leftovers_are_removed(self):
+        rows = [
+            ("a1", "devagent-swe-1", "w4-eval"),
+            ("a2", "sweb.eval.org__repo-1.w4-eval-Org__repo-1__B1__1-abc", ""),
+            ("a3", "sweb.eval.org__repo-1.w4-eval-Org__repo-1__P__2__pre-abc", ""),
+            # Not this campaign's:
+            ("b1", "devagent-swe-2", ""),
+            ("b2", "devagent-swe-3", "w4-eval-2"),
+            ("b3", "sweb.eval.org__repo-1.w4-eval-2-Org__repo-1__B1__1-abc", ""),
+            ("b4", "sweb.eval.org__repo-1.w4-evalOrg__repo-1__B1__1-abc", ""),
+            ("b5", "sweb.eval.org__repo-12.w4-eval-Org__repo-12__B1__1-abc", ""),
+            ("b6", "sweb.eval.org__repo-1.w3-validate-gold", ""),
+            ("b7", "postgres", ""),
+        ]
+        listing = "".join("\t".join(r) + "\n" for r in rows)
+        runner = FakeRunner(("docker ps", ok(listing)))
+        removed = cleanup_campaign("w4-eval", ["Org__repo-1"], runner=runner)
+        assert removed == [r[1] for r in rows[:3]]
+        assert runner.argvs("docker rm") == [["docker", "rm", "--force", "a1", "a2", "a3"]]
+
+    def test_a_campaign_without_leftovers_removes_nothing(self):
+        runner = FakeRunner(("docker ps", ok("")))
+        assert cleanup_campaign("c", ["t"], runner=runner) == [] and not runner.argvs("docker rm")
+
+    def test_a_failed_listing_or_removal_raises(self):
+        down = ok(stderr="daemon down", code=1)
+        with pytest.raises(SandboxError, match="daemon down"):
+            cleanup_campaign("c", [], runner=FakeRunner(("docker ps", down)))
+        runner = FakeRunner(("docker ps", ok("a1\tx\tc\n")), ("docker rm", down))
+        with pytest.raises(SandboxError, match="daemon down"):
+            cleanup_campaign("c", [], runner=runner)
 
     def test_the_cleanup_command(self, capsys):
         runner = FakeRunner(("docker ps", ok("a1\n")))

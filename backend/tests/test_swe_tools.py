@@ -31,9 +31,10 @@ FILES = {
 
 @pytest.fixture
 def box(tmp_path):
+    """v1's tools: the tests below document W2's behaviour, which must not change."""
     root = (tmp_path / "testbed").resolve()
     base = make_repo(root, FILES)
-    return ToolBox(LocalShellSandbox(root), base, root=str(root))
+    return ToolBox(LocalShellSandbox(root), base, root=str(root), version="v1")
 
 
 def out(outcome):
@@ -74,7 +75,7 @@ def test_truncate_keeps_head_and_tail_with_a_marker():
 
 
 def test_specs_cover_every_tool_with_plain_schemas():
-    specs = {s.name: s for s in ToolBox.specs()}
+    specs = {s.name: s for s in ToolBox(None, "base", version="v1").specs()}
     assert tuple(specs) == TOOL_NAMES
     allowed = {"type", "description", "properties", "required", "minimum", "maximum"}
 

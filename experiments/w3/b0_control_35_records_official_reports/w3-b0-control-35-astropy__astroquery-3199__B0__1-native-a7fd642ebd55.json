@@ -1,0 +1,72 @@
+{
+    "astropy__astroquery-3199": {
+        "patch_is_None": false,
+        "patch_exists": true,
+        "patch_successfully_applied": true,
+        "resolved": true,
+        "tests_status": {
+            "FAIL_TO_PASS": {
+                "success": [
+                    "astroquery/simbad/tests/test_simbad.py::test_add_table_to_output"
+                ],
+                "failure": []
+            },
+            "PASS_TO_PASS": {
+                "success": [
+                    "astroquery/simbad/tests/test_simbad.py::test_adql_parameter",
+                    "astroquery/simbad/tests/test_simbad.py::test_simbad_mirror",
+                    "astroquery/simbad/tests/test_simbad.py::test_simbad_row_limit",
+                    "astroquery/simbad/tests/test_simbad.py::test_simbad_create_tap_service",
+                    "astroquery/simbad/tests/test_simbad.py::test_simbad_hardlimit",
+                    "astroquery/simbad/tests/test_simbad.py::test_initcolumns_in_output",
+                    "astroquery/simbad/tests/test_simbad.py::test_mocked_simbad",
+                    "astroquery/simbad/tests/test_simbad.py::test_votable_fields_utils",
+                    "astroquery/simbad/tests/test_simbad.py::test_reset_votable_fields",
+                    "astroquery/simbad/tests/test_simbad.py::test_get_bundle_columns[coordinates-column0]",
+                    "astroquery/simbad/tests/test_simbad.py::test_get_bundle_columns[coordinates-column1]",
+                    "astroquery/simbad/tests/test_simbad.py::test_get_bundle_columns[dim-column2]",
+                    "astroquery/simbad/tests/test_simbad.py::test_add_votable_fields",
+                    "astroquery/simbad/tests/test_simbad.py::test_add_votable_fields_errors",
+                    "astroquery/simbad/tests/test_simbad.py::test_add_list_of_fluxes",
+                    "astroquery/simbad/tests/test_simbad.py::test_list_wildcards",
+                    "astroquery/simbad/tests/test_simbad.py::test_query_bibcode_class",
+                    "astroquery/simbad/tests/test_simbad.py::test_query_objectids",
+                    "astroquery/simbad/tests/test_simbad.py::test_query_bibobj",
+                    "astroquery/simbad/tests/test_simbad.py::test_query_catalog",
+                    "astroquery/simbad/tests/test_simbad.py::test_query_hierarchy",
+                    "astroquery/simbad/tests/test_simbad.py::test_query_region[coordinates0-radius0-WHERE",
+                    "astroquery/simbad/tests/test_simbad.py::test_query_region[coordinates1-radius1-WHERE",
+                    "astroquery/simbad/tests/test_simbad.py::test_query_region[coordinates2-5d0m0s-WHERE",
+                    "astroquery/simbad/tests/test_simbad.py::test_query_region[coordinates3-radius3-WHERE",
+                    "astroquery/simbad/tests/test_simbad.py::test_query_region_with_criteria",
+                    "astroquery/simbad/tests/test_simbad.py::test_query_objects",
+                    "astroquery/simbad/tests/test_simbad.py::test_query_object",
+                    "astroquery/simbad/tests/test_simbad.py::test_query_criteria",
+                    "astroquery/simbad/tests/test_simbad.py::test_query_tap_errors",
+                    "astroquery/simbad/tests/test_simbad.py::test_query_tap_cache_call",
+                    "astroquery/simbad/tests/test_simbad.py::test_empty_response_warns",
+                    "astroquery/simbad/tests/test_simbad.py::test_simbad_list_tables",
+                    "astroquery/simbad/tests/test_simbad.py::test_simbad_list_columns",
+                    "astroquery/simbad/tests/test_simbad.py::test_list_linked_tables",
+                    "astroquery/simbad/tests/test_simbad.py::test_query",
+                    "astroquery/simbad/tests/test_simbad.py::test_deprecated_arguments[query_objectids-args0-deprecated_kwargs0]",
+                    "astroquery/simbad/tests/test_simbad.py::test_deprecated_arguments[query_bibcode-args1-deprecated_kwargs1]",
+                    "astroquery/simbad/tests/test_simbad.py::test_deprecated_arguments[query_bibobj-args2-deprecated_kwargs2]",
+                    "astroquery/simbad/tests/test_simbad.py::test_deprecated_arguments[query_catalog-args3-deprecated_kwargs3]",
+                    "astroquery/simbad/tests/test_simbad.py::test_deprecated_arguments[query_region-args4-deprecated_kwargs4]",
+                    "astroquery/simbad/tests/test_simbad.py::test_deprecated_arguments[query_objects-args5-deprecated_kwargs5]",
+                    "astroquery/simbad/tests/test_simbad.py::test_deprecated_arguments[query_object-args6-deprecated_kwargs6]"
+                ],
+                "failure": []
+            },
+            "FAIL_TO_FAIL": {
+                "success": [],
+                "failure": []
+            },
+            "PASS_TO_FAIL": {
+                "success": [],
+                "failure": []
+            }
+        }
+    }
+}

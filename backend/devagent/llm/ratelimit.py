@@ -20,6 +20,8 @@ and, for RPD, the rest of the day. This module keeps DevAgent under them:
   (e.g. "at most 10 evaluation-model requests this week"). Usage is summed from
   the same daily ledger, so a budget survives the daily reset and process
   restarts, and is enforced by code rather than by hand.
+* **Daily overrides.** A model's daily limit may differ on named Pacific dates
+  (e.g. a pre-registered probe day); every other date keeps ``requests_per_day``.
 
 When a daily limit or budget is spent, :class:`~devagent.llm.errors.QuotaExhausted`
 is raised *before* anything is sent. It is an ``InfrastructureError``: a
@@ -57,6 +59,7 @@ except ImportError:  # pragma: no cover - not reachable on Linux
 
 __all__ = [
     "DEFAULT_LIMITS",
+    "DailyOverride",
     "QUOTA_TIMEZONE",
     "LEDGER_VERSION",
     "ModelLimits",
@@ -113,16 +116,40 @@ class RequestBudget:
 
 
 @dataclass(frozen=True)
+class DailyOverride:
+    """A different daily request limit on one Pacific date (e.g. a pre-registered probe)."""
+
+    name: str
+    day: date
+    requests_per_day: int
+
+    def __post_init__(self) -> None:
+        if self.requests_per_day <= 0:
+            raise ValueError(f"daily override {self.name!r}: requests_per_day must be positive")
+
+
+@dataclass(frozen=True)
 class ModelLimits:
     requests_per_minute: int = 15
     tokens_per_minute: int = 250_000
     requests_per_day: int = 500
     budgets: tuple[RequestBudget, ...] = ()
+    daily_overrides: tuple[DailyOverride, ...] = ()
 
     def __post_init__(self) -> None:
         for name in ("requests_per_minute", "tokens_per_minute", "requests_per_day"):
             if getattr(self, name) <= 0:
                 raise ValueError(f"{name} must be positive")
+        days = [o.day for o in self.daily_overrides]
+        if len(days) != len(set(days)):
+            raise ValueError("two daily overrides for the same date")
+
+    def daily_limit(self, day: date) -> int:
+        """The daily request limit on ``day``: its override if it has one."""
+        for override in self.daily_overrides:
+            if override.day == day:
+                return override.requests_per_day
+        return self.requests_per_day
 
 
 #: The free-tier limits measured on the DevAgent project (11 Dec 2026).
@@ -172,7 +199,15 @@ def _limits_from(spec: Mapping[str, Any], base: ModelLimits) -> ModelLimits:
         )
         for item in spec.get("budgets") or ()
     )
-    return ModelLimits(**values, budgets=budgets)
+    overrides = tuple(
+        DailyOverride(
+            name=str(item["name"]),
+            day=date.fromisoformat(item["date"]),
+            requests_per_day=int(item["requests_per_day"]),
+        )
+        for item in spec.get("daily_overrides") or ()
+    )
+    return ModelLimits(**values, budgets=budgets, daily_overrides=overrides)
 
 
 # ---------------------------------------------------------------------------
@@ -380,7 +415,7 @@ class RateLimiter:
         room: list[int] = []
         if limits.requests_per_day is not None:
             used = _day_record(data, model, day, create=False).get("requests", 0)
-            room.append(limits.requests_per_day - used)
+            room.append(limits.daily_limit(day) - used)
         for budget in limits.budgets:
             if budget.covers(day):
                 room.append(budget.max_requests - _sum_requests(data, model, budget))
@@ -397,14 +432,15 @@ class RateLimiter:
         self, data: dict[str, Any], model: str, limits: ModelLimits, day: date
     ) -> None:
         used_today = _day_record(data, model, day, create=False).get("requests", 0)
-        if used_today >= limits.requests_per_day:
+        allowed_today = limits.daily_limit(day)
+        if used_today >= allowed_today:
             raise QuotaExhausted(
-                f"{model}: daily request limit reached ({used_today}/{limits.requests_per_day} "
+                f"{model}: daily request limit reached ({used_today}/{allowed_today} "
                 f"on {day.isoformat()} Pacific)",
                 model_name=model,
                 limit="requests_per_day",
                 used=used_today,
-                allowed=limits.requests_per_day,
+                allowed=allowed_today,
                 resets_at=_next_reset(day),
             )
         for budget in limits.budgets:

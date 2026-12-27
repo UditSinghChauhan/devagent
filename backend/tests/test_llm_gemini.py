@@ -158,6 +158,23 @@ class TestTemperature:
         assert response.metadata["temperature_requested"] == 0.0
         assert response.metadata["temperature_applied"] is True
 
+    def test_the_thinking_level_is_sent_and_recorded(self):
+        adapter, transport = provider()
+
+        response = adapter.complete(request(thinking_level="high"))
+
+        config = transport.payloads[0]["generationConfig"]
+        assert config["thinkingConfig"] == {"thinkingLevel": "HIGH"}
+        assert response.metadata["thinking_level_applied"] is True
+
+    def test_no_thinking_level_sends_no_thinking_config(self):
+        adapter, transport = provider()
+
+        response = adapter.complete(request())
+
+        assert "thinkingConfig" not in transport.payloads[0]["generationConfig"]
+        assert response.metadata["thinking_level_applied"] is False
+
     def test_omitted_temperature_is_not_sent(self):
         adapter, transport = provider()
 

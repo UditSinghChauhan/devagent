@@ -114,7 +114,7 @@ def test_the_config_is_swebench_yaml_with_only_the_three_cap_changes():
     added = set(used["agent"]) - set(shipped["agent"])
     assert changed | added == {"step_limit", "cost_limit", "wall_time_limit_seconds"}
     assert (used["agent"]["step_limit"], used["agent"]["cost_limit"]) == (60, 0)
-    assert used["agent"]["wall_time_limit_seconds"] == 1800
+    assert used["agent"]["wall_time_limit_seconds"] == 3600
     for section in ("environment", "model"):
         assert used[section] == shipped[section]
     assert used["agent"]["instance_template"] == shipped["agent"]["instance_template"]
@@ -227,12 +227,12 @@ def test_a_long_limiter_wait_does_not_end_the_attempt(make_settings, whole_task,
     gateway = gateway_for(make_settings, [bash(EDIT), bash(MAKE_PATCH), bash(SUBMIT)])
     gateway.rate_limiter = SleepingLimiter(1.2)
 
-    # 3.6 s of limiter waiting against a 1 s time cap: only active time counts.
-    state, _ = attempt(whole_task, repo, gateway, caps=Caps(wall_time_s=1))
+    # 3.6 s of limiter waiting against a 3 s time cap: only active time counts.
+    state, _ = attempt(whole_task, repo, gateway, caps=Caps(wall_time_s=3))
 
     assert state.status == "submitted", state.native_exit_status
     assert state.limiter_wait_s == pytest.approx(3.6)
-    assert state.elapsed_s < 1
+    assert state.elapsed_s < 3
     assert [c.limiter_wait_s for c in state.calls] == [1.2, 1.2, 1.2]
 
 

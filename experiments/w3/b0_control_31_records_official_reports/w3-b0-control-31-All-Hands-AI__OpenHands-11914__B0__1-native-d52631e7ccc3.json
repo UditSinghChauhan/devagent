@@ -1,0 +1,54 @@
+{
+    "All-Hands-AI__OpenHands-11914": {
+        "patch_is_None": false,
+        "patch_exists": true,
+        "patch_successfully_applied": true,
+        "resolved": false,
+        "tests_status": {
+            "FAIL_TO_PASS": {
+                "success": [],
+                "failure": [
+                    "tests/unit/app_server/test_live_status_app_conversation_service.py::TestLiveStatusAppConversationService::test_build_start_conversation_request_for_user_integration"
+                ]
+            },
+            "PASS_TO_PASS": {
+                "success": [
+                    "tests/unit/app_server/test_live_status_app_conversation_service.py::TestLiveStatusAppConversationService::test_setup_secrets_for_git_providers_no_provider_tokens",
+                    "tests/unit/app_server/test_live_status_app_conversation_service.py::TestLiveStatusAppConversationService::test_setup_secrets_for_git_providers_with_web_url",
+                    "tests/unit/app_server/test_live_status_app_conversation_service.py::TestLiveStatusAppConversationService::test_setup_secrets_for_git_providers_with_saas_mode",
+                    "tests/unit/app_server/test_live_status_app_conversation_service.py::TestLiveStatusAppConversationService::test_setup_secrets_for_git_providers_without_web_url",
+                    "tests/unit/app_server/test_live_status_app_conversation_service.py::TestLiveStatusAppConversationService::test_setup_secrets_for_git_providers_no_static_token",
+                    "tests/unit/app_server/test_live_status_app_conversation_service.py::TestLiveStatusAppConversationService::test_configure_llm_and_mcp_with_custom_model",
+                    "tests/unit/app_server/test_live_status_app_conversation_service.py::TestLiveStatusAppConversationService::test_configure_llm_and_mcp_openhands_model_prefers_user_base_url",
+                    "tests/unit/app_server/test_live_status_app_conversation_service.py::TestLiveStatusAppConversationService::test_configure_llm_and_mcp_openhands_model_uses_provider_default",
+                    "tests/unit/app_server/test_live_status_app_conversation_service.py::TestLiveStatusAppConversationService::test_configure_llm_and_mcp_openhands_model_no_base_urls",
+                    "tests/unit/app_server/test_live_status_app_conversation_service.py::TestLiveStatusAppConversationService::test_configure_llm_and_mcp_non_openhands_model_ignores_provider",
+                    "tests/unit/app_server/test_live_status_app_conversation_service.py::TestLiveStatusAppConversationService::test_configure_llm_and_mcp_with_user_default_model",
+                    "tests/unit/app_server/test_live_status_app_conversation_service.py::TestLiveStatusAppConversationService::test_configure_llm_and_mcp_without_web_url",
+                    "tests/unit/app_server/test_live_status_app_conversation_service.py::TestLiveStatusAppConversationService::test_configure_llm_and_mcp_tavily_with_user_search_api_key",
+                    "tests/unit/app_server/test_live_status_app_conversation_service.py::TestLiveStatusAppConversationService::test_configure_llm_and_mcp_tavily_with_env_tavily_key",
+                    "tests/unit/app_server/test_live_status_app_conversation_service.py::TestLiveStatusAppConversationService::test_configure_llm_and_mcp_tavily_user_key_takes_precedence",
+                    "tests/unit/app_server/test_live_status_app_conversation_service.py::TestLiveStatusAppConversationService::test_configure_llm_and_mcp_no_tavily_without_keys",
+                    "tests/unit/app_server/test_live_status_app_conversation_service.py::TestLiveStatusAppConversationService::test_configure_llm_and_mcp_saas_mode_no_tavily_without_user_key",
+                    "tests/unit/app_server/test_live_status_app_conversation_service.py::TestLiveStatusAppConversationService::test_configure_llm_and_mcp_saas_mode_with_user_search_key",
+                    "tests/unit/app_server/test_live_status_app_conversation_service.py::TestLiveStatusAppConversationService::test_configure_llm_and_mcp_tavily_with_empty_user_search_key",
+                    "tests/unit/app_server/test_live_status_app_conversation_service.py::TestLiveStatusAppConversationService::test_configure_llm_and_mcp_tavily_with_whitespace_user_search_key",
+                    "tests/unit/app_server/test_live_status_app_conversation_service.py::TestLiveStatusAppConversationService::test_create_agent_with_context_planning_agent",
+                    "tests/unit/app_server/test_live_status_app_conversation_service.py::TestLiveStatusAppConversationService::test_create_agent_with_context_default_agent",
+                    "tests/unit/app_server/test_live_status_app_conversation_service.py::TestLiveStatusAppConversationService::test_finalize_conversation_request_with_skills",
+                    "tests/unit/app_server/test_live_status_app_conversation_service.py::TestLiveStatusAppConversationService::test_finalize_conversation_request_without_skills",
+                    "tests/unit/app_server/test_live_status_app_conversation_service.py::TestLiveStatusAppConversationService::test_finalize_conversation_request_skills_loading_fails"
+                ],
+                "failure": []
+            },
+            "FAIL_TO_FAIL": {
+                "success": [],
+                "failure": []
+            },
+            "PASS_TO_FAIL": {
+                "success": [],
+                "failure": []
+            }
+        }
+    }
+}

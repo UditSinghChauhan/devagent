@@ -9,14 +9,11 @@ The conventions mirror the official SWE-rebench harness
 against it task by task:
 
 * the repository lives at ``/testbed``;
-* tests and patches run in the image's own environment. The official eval
-  script sources ``/opt/miniconda3/bin/activate``, which does not exist in the
-  SWE-rebench images (they use ``/opt/conda``), so its activation silently
-  fails and the image's ``ENV`` decides: ``CONDA_DEFAULT_ENV=testbed`` with
-  ``envs/testbed/bin`` on ``PATH``, but *after* ``/opt/conda/bin``. Grading
-  does the same, so verdicts stay comparable. :meth:`DockerSandbox.exec`
-  activates ``testbed`` properly by default (for agents, where a bare
-  ``python`` must be the repo's interpreter) and fails fast if it cannot;
+* the tests run with conda's ``testbed`` activated, as the official
+  ``eval.sh`` does (it sources ``/opt/conda/etc/profile.d/conda.sh``). Some
+  images have no ``testbed`` on their own ``PATH``, so their tests cannot run
+  without it (DECISIONS, 2026-12-23). :meth:`DockerSandbox.exec` activates it
+  by default and fails fast if it cannot;
 * a candidate patch is applied with ``git apply --verbose``, then
   ``git apply --verbose --reject``, then ``patch --batch --fuzz=5 -p1 -i``;
 * before the test patch is applied, the files it modifies are reset to the
@@ -69,6 +66,7 @@ __all__ = [
     "TestPlan",
     "TestRunResult",
     "changed_files",
+    "cleanup_campaign",
     "cleanup_containers",
     "grade",
     "modified_files",
@@ -87,6 +85,8 @@ ACTIVATION_FAILED_EXIT = 97
 START_MARKER = ">>>>> Start Test Output"
 END_MARKER = ">>>>> End Test Output"
 LABEL = ("devagent", "1")
+#: Which campaign a container belongs to, so that only its own leftovers are removed.
+CAMPAIGN_LABEL = "devagent.campaign"
 GIT_APPLY_CMDS = (
     "git apply --verbose",
     "git apply --verbose --reject",
@@ -417,6 +417,38 @@ def cleanup_containers(*, runner: Runner = run_process, docker: str = "docker") 
     return ids
 
 
+def cleanup_campaign(
+    campaign: str,
+    task_ids: Sequence[str],
+    *,
+    runner: Runner = run_process,
+    docker: str = "docker",
+) -> list[str]:
+    """Remove the containers a killed run of ``campaign`` left behind. Returns their names.
+
+    Ours carry the campaign's label. The official grader makes its own, which we cannot
+    label; its name holds the run id, ``<campaign>-<task>__<condition>__...``
+    (:class:`devagent.swe.grading.OfficialGrader`), and a leftover one makes the same
+    grading fail. No other container is touched. Call it only while no run of the
+    campaign is alive.
+    """
+    fields = '{{.ID}}\t{{.Names}}\t{{.Label "' + CAMPAIGN_LABEL + '"}}'
+    proc = runner([docker, "ps", "--all", "--format", fields], timeout=60, input=None)
+    if proc.returncode != 0:
+        raise SandboxError(proc.stderr.decode("utf-8", errors="replace").strip())
+    graders = tuple(f"sweb.eval.{t.lower()}.{campaign}-{t}__" for t in task_ids)
+    found = []
+    for line in proc.stdout.decode("utf-8").splitlines():
+        container, name, label = line.split("\t")
+        if label == campaign or name.startswith(graders):
+            found.append((container, name))
+    if found:
+        removed = runner([docker, "rm", "--force", *(c for c, _ in found)], timeout=300, input=None)
+        if removed.returncode != 0:
+            raise SandboxError(removed.stderr.decode("utf-8", errors="replace").strip())
+    return [name for _, name in found]
+
+
 # --- the sandbox -------------------------------------------------------------------
 
 
@@ -438,6 +470,8 @@ class DockerSandbox:
     memory: str = DEFAULT_MEMORY
     pids_limit: int = DEFAULT_PIDS_LIMIT
     prune_image: bool = False
+    #: The campaign the container belongs to, as a label.
+    campaign: Optional[str] = None
     name: str = field(default_factory=lambda: f"devagent-swe-{uuid.uuid4().hex[:12]}")
     container_id: Optional[str] = None
 
@@ -455,6 +489,7 @@ class DockerSandbox:
             self.name,
             "--label",
             f"{LABEL[0]}={LABEL[1]}",
+            *(["--label", f"{CAMPAIGN_LABEL}={self.campaign}"] if self.campaign else []),
             "--network",
             "none",
             "--cpus",
@@ -609,15 +644,16 @@ class DockerSandbox:
             f"echo '{END_MARKER}'",
         ]
         # `;` not `&&`: failing tests exit non-zero and the end marker must print.
-        # The image's own environment, as the official harness effectively uses.
         result = self.exec(
             "; ".join(steps),
             timeout=timeout,
             max_output_bytes=max_output_bytes,
             keep="tail",
-            activate=False,
         )
         section, markers = _test_section(result.stdout)
+        if result.exit_code == ACTIVATION_FAILED_EXIT and not markers:
+            # No test ran: an error, never a "not resolved" verdict.
+            raise SandboxError(f"environment activation failed: {result.stderr.strip()[-300:]}")
         parsed = LOG_PARSERS[plan.log_parser](section)
         return TestRunResult(
             statuses={t: parsed.get(t, "MISSING") for t in test_ids},

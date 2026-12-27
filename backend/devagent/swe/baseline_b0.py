@@ -5,7 +5,7 @@ its ``swebench.yaml`` config run **unchanged**, except:
 
 - ``agent.step_limit`` is 60, B1's call cap; ``agent.cost_limit`` is 0
   (disabled: calls are capped instead); and
-  ``agent.wall_time_limit_seconds`` is 1800, B1's time cap. B1's token safety
+  ``agent.wall_time_limit_seconds`` is 3600, B1's time cap. B1's token safety
   ceiling is enforced by the model class, which ends the run with
   mini-swe-agent's own ``LimitsExceeded``.
 
@@ -61,15 +61,23 @@ from pydantic import BaseModel, Field  # noqa: E402
 
 from devagent.llm.errors import InfrastructureError, LLMError, QuotaExhausted  # noqa: E402
 from devagent.llm.gateway import LLMGateway  # noqa: E402
-from devagent.schemas import ConversationTurn, LLMResponse, ToolResult, ToolSpec  # noqa: E402
+from devagent.schemas import (  # noqa: E402
+    ConversationTurn,
+    LLMResponse,
+    ThinkingLevel,
+    ToolResult,
+    ToolSpec,
+)
 from devagent.swe.baseline import (  # noqa: E402
+    OUTPUT_TOKEN_CAP,
     TEMPERATURE_SETTING,
+    THINKING_LEVEL,
     Caps,
     ModelCall,
     ProviderEvent,
     call_record,
+    clock_corrections,
     infrastructure_reason,
-    limiter_waited,
 )
 from devagent.swe.patch import (  # noqa: E402
     PATCH_RULE_VERSION,
@@ -133,6 +141,8 @@ class B0State(BaseModel):
     #: The T2 rule version the attempt's patch is extracted under.
     patch_rule: str = PATCH_RULE_VERSION
     temperature: str = TEMPERATURE_SETTING
+    thinking_level: Optional[ThinkingLevel] = None
+    max_output_tokens: Optional[int] = None
     status: Status = "running"
     cap_hit: Optional[Literal["calls", "tokens", "wall_time"]] = None
     #: As B1's: ``server_quota``, ``provider`` or ``harness``.
@@ -140,6 +150,10 @@ class B0State(BaseModel):
     #: Rate-limiter waits, excluded from ``elapsed_s`` and from mini-swe-agent's
     #: wall-time check (the shared active-time clock).
     limiter_wait_s: float = 0.0
+    #: Failed requests and the retry waits after them, excluded in the same way.
+    provider_failure_s: float = 0.0
+    #: The original durations of calls the cache answered, included in ``elapsed_s``.
+    cached_call_s: float = 0.0
     messages: list[dict[str, Any]] = Field(default_factory=list)
     calls: list[ModelCall] = Field(default_factory=list)
     provider_events: list[ProviderEvent] = Field(default_factory=list)
@@ -231,11 +245,11 @@ class GatewayModel:
         model_name: str,
         observation_template: str,
         format_error_template: str,
-        on_wait: Callable[[float], None] = lambda seconds: None,
+        on_correction: Callable[[float], None] = lambda seconds: None,
     ):
         self.gateway = gateway
         self.state = state
-        self.on_wait = on_wait
+        self.on_correction = on_correction
         self.config = _ModelConfig(
             model_name=model_name,
             observation_template=observation_template,
@@ -257,19 +271,24 @@ class GatewayModel:
             prompt,
             system=system,
             temperature=None,
+            thinking_level=self.state.thinking_level,
+            max_tokens=self.state.max_output_tokens,
             tools=[_BASH],
             history=history,
             model_name=self.config.model_name,
             metadata={"condition": B0_CONDITION, "instance_id": self.state.instance_id},
         )
-        waited_before = limiter_waited(self.gateway, self.config.model_name)
+        before = clock_corrections(self.gateway, self.config.model_name)
         try:
             response = self.gateway.complete_request(request)
         finally:
-            waited = limiter_waited(self.gateway, self.config.model_name) - waited_before
+            after = clock_corrections(self.gateway, self.config.model_name)
+            waited, failed, cached = (now - then for now, then in zip(after, before))
             self.state.limiter_wait_s += waited
-            self.on_wait(waited)
-        record = call_record(len(self.state.calls), response, request.temperature, waited)
+            self.state.provider_failure_s += failed
+            self.state.cached_call_s += cached
+            self.on_correction(waited + failed - cached)
+        record = call_record(len(self.state.calls), response, request, waited)
         self.state.calls.append(record)
         finish_reason = _finish_reason(response)
         shim = [
@@ -453,12 +472,14 @@ def run_b0(
     checkpoint: Callable[[B0State], None] = lambda state: None,
     root: str = WORKDIR,
     patch_rule: str = PATCH_RULE_VERSION,
+    thinking_level: Optional[ThinkingLevel] = THINKING_LEVEL,
+    max_output_tokens: Optional[int] = OUTPUT_TOKEN_CAP,
 ) -> B0State:
     """Run (or resume) one B0 attempt in ``sandbox``, a freshly started container.
 
     ``task`` is the public half only: mini-swe-agent sees ``problem_statement``,
-    as its SWE-bench runner gives it. ``patch_rule`` applies to a new attempt;
-    a resumed one keeps its own.
+    as its SWE-bench runner gives it. ``patch_rule``, ``thinking_level`` and
+    ``max_output_tokens`` apply to a new attempt; a resumed one keeps its own.
     """
     if type(task) is not SweTaskPublic:
         raise TypeError(f"run_b0 takes SweTaskPublic only, not {type(task).__name__}")
@@ -474,6 +495,8 @@ def run_b0(
             config_fingerprint=fingerprint,
             caps=caps or Caps(),
             patch_rule=patch_rule,
+            thinking_level=thinking_level,
+            max_output_tokens=max_output_tokens,
         )
         state.preexisting = sorted(untracked_files(sandbox, root=root))
         resume_messages = None
@@ -504,15 +527,16 @@ def run_b0(
     )
     holder: dict[str, _CheckpointingAgent] = {}
 
-    def on_wait(seconds: float) -> None:
-        # A limiter wait is not active time: move mini-swe-agent's clock past it.
+    def on_correction(seconds: float) -> None:
+        # Neither a limiter wait nor a failed request is active time: move
+        # mini-swe-agent's clock past them, and back by a cached call's original time.
         if "agent" in holder:
             holder["agent"]._start_time += seconds
 
     model = GatewayModel(
         gateway,
         state,
-        on_wait=on_wait,
+        on_correction=on_correction,
         model_name=model_name,
         observation_template=config["model"]["observation_template"],
         format_error_template=config["model"]["format_error_template"],

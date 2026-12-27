@@ -257,13 +257,23 @@ def _changed(sandbox: _Exec, base_commit: str, *, root: str, timeout: float) -> 
     return [n for n in names.stdout.split("\x00") if n]
 
 
-def _diff(sandbox: _Exec, base_commit: str, paths: list[str], *, root: str, timeout: float) -> str:
+def _diff(
+    sandbox: _Exec,
+    base_commit: str,
+    paths: list[str],
+    *,
+    root: str,
+    timeout: float,
+    context: Optional[int] = None,
+) -> str:
     quoted = " ".join(shlex.quote(p) for p in paths)
+    # Only when asked for: the commands of recorded attempts must not change.
+    unified = "" if context is None else f"--unified={context} "
     diff = sandbox.exec(
         f"cd {shlex.quote(root)}\n"
         + _staged(base_commit)
         + "git --literal-pathspecs diff --cached --no-renames --binary "
-        + f"{shlex.quote(base_commit)} -- {quoted}\n",
+        + f"{unified}{shlex.quote(base_commit)} -- {quoted}\n",
         timeout=timeout,
         max_output_bytes=50_000_000,
         activate=False,

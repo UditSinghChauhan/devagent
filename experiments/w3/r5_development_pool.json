@@ -1,0 +1,2536 @@
+{
+  "schema": "devagent.swe.pools/v1",
+  "status": "draft",
+  "manifest_hash": "sha256:b287f28f9f5bd665e91dbec537ec1ded3976e7bdc3508005727e0fbfb2c31303",
+  "dataset": "nebius/SWE-rebench-leaderboard",
+  "revision": "34d5a58864acf91613740a09ec5d205228dcfa39",
+  "cutoff": {
+    "value": "2025-01",
+    "eligible_from": "2025-02-01T00:00:00+00:00",
+    "rule": "created_at >= eligible_from (UTC)",
+    "source": "https://storage.googleapis.com/deepmind-media/Model-Cards/Gemini-3-Pro-Model-Card.pdf (via the Gemini 3.1 Flash-Lite card, Updated May 2026)"
+  },
+  "seed": 0,
+  "draw_order": "ascending sha256('<seed>:<instance_id>')",
+  "eligible_count": 362,
+  "required": {
+    "evaluation": 50,
+    "development_min": 15
+  },
+  "shortfall": 0,
+  "counts": {
+    "evaluation": 50,
+    "batch_A": 30,
+    "batch_B": 20,
+    "development": 312
+  },
+  "development": [
+    {
+      "position": 1,
+      "batch": null,
+      "instance_id": "pab1it0__prometheus-mcp-server-76",
+      "repo": "pab1it0/prometheus-mcp-server",
+      "created_at": "2025-09-21T09:23:33+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.pab1it0_1776_prometheus-mcp-server-76:latest"
+    },
+    {
+      "position": 2,
+      "batch": null,
+      "instance_id": "yt-project__unyt-560",
+      "repo": "yt-project/unyt",
+      "created_at": "2025-02-06T18:24:16+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.yt-project_1776_unyt-560:latest"
+    },
+    {
+      "position": 3,
+      "batch": null,
+      "instance_id": "All-Hands-AI__OpenHands-11914",
+      "repo": "All-Hands-AI/OpenHands",
+      "created_at": "2025-12-05T12:57:02+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.all-hands-ai_1776_openhands-11914:latest"
+    },
+    {
+      "position": 4,
+      "batch": null,
+      "instance_id": "astropy__astroquery-3199",
+      "repo": "astropy/astroquery",
+      "created_at": "2025-02-03T11:20:34+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.astropy_1776_astroquery-3199:latest"
+    },
+    {
+      "position": 5,
+      "batch": null,
+      "instance_id": "BerriAI__litellm-16275",
+      "repo": "BerriAI/litellm",
+      "created_at": "2025-11-05T16:40:36+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.berriai_1776_litellm-16275:latest"
+    },
+    {
+      "position": 6,
+      "batch": null,
+      "instance_id": "GenericMappingTools__pygmt-4104",
+      "repo": "GenericMappingTools/pygmt",
+      "created_at": "2025-09-19T12:34:21+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.genericmappingtools_1776_pygmt-4104:latest"
+    },
+    {
+      "position": 7,
+      "batch": null,
+      "instance_id": "delgan__loguru-1451",
+      "repo": "Delgan/loguru",
+      "created_at": "2026-03-25T02:34:06+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.delgan_1776_loguru-1451:latest"
+    },
+    {
+      "position": 8,
+      "batch": null,
+      "instance_id": "PennLINC__CuBIDS-438",
+      "repo": "PennLINC/CuBIDS",
+      "created_at": "2025-02-19T21:13:35+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.pennlinc_1776_cubids-438:latest"
+    },
+    {
+      "position": 9,
+      "batch": null,
+      "instance_id": "PennyLaneAI__pennylane-7671",
+      "repo": "PennyLaneAI/pennylane",
+      "created_at": "2025-06-13T10:18:30+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.pennylaneai_1776_pennylane-7671:latest"
+    },
+    {
+      "position": 10,
+      "batch": null,
+      "instance_id": "stfc__PSyclone-3000",
+      "repo": "stfc/PSyclone",
+      "created_at": "2025-05-20T11:44:06+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.stfc_1776_psyclone-3000:latest"
+    },
+    {
+      "position": 11,
+      "batch": null,
+      "instance_id": "astronomer__astronomer-cosmos-2332",
+      "repo": "astronomer/astronomer-cosmos",
+      "created_at": "2026-02-05T17:46:35+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.astronomer_1776_astronomer-cosmos-2332:latest"
+    },
+    {
+      "position": 12,
+      "batch": null,
+      "instance_id": "openai__openai-agents-python-2144",
+      "repo": "openai/openai-agents-python",
+      "created_at": "2025-12-03T19:21:23+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.openai_1776_openai-agents-python-2144:latest"
+    },
+    {
+      "position": 13,
+      "batch": null,
+      "instance_id": "django-guardian__django-guardian-904",
+      "repo": "django-guardian/django-guardian",
+      "created_at": "2025-09-06T23:39:28+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.django-guardian_1776_django-guardian-904:latest"
+    },
+    {
+      "position": 14,
+      "batch": null,
+      "instance_id": "tobymao__sqlglot-6389",
+      "repo": "tobymao/sqlglot",
+      "created_at": "2025-11-22T03:22:42+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.tobymao_1776_sqlglot-6389:latest"
+    },
+    {
+      "position": 15,
+      "batch": null,
+      "instance_id": "PlasmaControl__DESC-1901",
+      "repo": "PlasmaControl/DESC",
+      "created_at": "2025-09-08T18:16:58+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.plasmacontrol_1776_desc-1901:latest"
+    },
+    {
+      "position": 16,
+      "batch": null,
+      "instance_id": "jawah__niquests-277",
+      "repo": "jawah/niquests",
+      "created_at": "2025-08-15T20:07:06+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.jawah_1776_niquests-277:latest"
+    },
+    {
+      "position": 17,
+      "batch": null,
+      "instance_id": "stfc__PSyclone-3093",
+      "repo": "stfc/PSyclone",
+      "created_at": "2025-08-14T11:02:17+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.stfc_1776_psyclone-3093:latest"
+    },
+    {
+      "position": 18,
+      "batch": null,
+      "instance_id": "schemathesis__schemathesis-3291",
+      "repo": "schemathesis/schemathesis",
+      "created_at": "2025-11-07T16:33:12+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.schemathesis_1776_schemathesis-3291:latest"
+    },
+    {
+      "position": 19,
+      "batch": null,
+      "instance_id": "feder-observatory__stellarphot-526",
+      "repo": "feder-observatory/stellarphot",
+      "created_at": "2025-06-12T14:08:45+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.feder-observatory_1776_stellarphot-526:latest"
+    },
+    {
+      "position": 20,
+      "batch": null,
+      "instance_id": "All-Hands-AI__OpenHands-10867",
+      "repo": "All-Hands-AI/OpenHands",
+      "created_at": "2025-09-07T13:33:54+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.all-hands-ai_1776_openhands-10867:latest"
+    },
+    {
+      "position": 21,
+      "batch": null,
+      "instance_id": "spacetelescope__jwst-9967",
+      "repo": "spacetelescope/jwst",
+      "created_at": "2025-10-28T15:05:29+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.spacetelescope_1776_jwst-9967:latest"
+    },
+    {
+      "position": 22,
+      "batch": null,
+      "instance_id": "macbre__sql-metadata-552",
+      "repo": "macbre/sql-metadata",
+      "created_at": "2025-05-04T15:20:28+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.macbre_1776_sql-metadata-552:latest"
+    },
+    {
+      "position": 23,
+      "batch": null,
+      "instance_id": "psd-tools__psd-tools-593",
+      "repo": "psd-tools/psd-tools",
+      "created_at": "2026-03-17T11:04:07+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.psd-tools_1776_psd-tools-593:latest"
+    },
+    {
+      "position": 24,
+      "batch": null,
+      "instance_id": "stfc__PSyclone-3053",
+      "repo": "stfc/PSyclone",
+      "created_at": "2025-07-11T14:18:29+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.stfc_1776_psyclone-3053:latest"
+    },
+    {
+      "position": 25,
+      "batch": null,
+      "instance_id": "cal-itp__benefits-3198",
+      "repo": "cal-itp/benefits",
+      "created_at": "2025-09-23T21:11:24+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.cal-itp_1776_benefits-3198:latest"
+    },
+    {
+      "position": 26,
+      "batch": null,
+      "instance_id": "tlsfuzzer__python-ecdsa-358",
+      "repo": "tlsfuzzer/python-ecdsa",
+      "created_at": "2025-03-13T10:20:39+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.tlsfuzzer_1776_python-ecdsa-358:latest"
+    },
+    {
+      "position": 27,
+      "batch": null,
+      "instance_id": "sdv-dev__SDMetrics-749",
+      "repo": "sdv-dev/SDMetrics",
+      "created_at": "2025-03-18T16:10:46+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.sdv-dev_1776_sdmetrics-749:latest"
+    },
+    {
+      "position": 28,
+      "batch": null,
+      "instance_id": "gidgethub__gidgethub-225",
+      "repo": "gidgethub/gidgethub",
+      "created_at": "2025-08-08T23:05:52+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.gidgethub_1776_gidgethub-225:latest"
+    },
+    {
+      "position": 29,
+      "batch": null,
+      "instance_id": "open-telemetry__opentelemetry-python-4614",
+      "repo": "open-telemetry/opentelemetry-python",
+      "created_at": "2025-06-04T14:21:45+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.open-telemetry_1776_opentelemetry-python-4614:latest"
+    },
+    {
+      "position": 30,
+      "batch": null,
+      "instance_id": "neurostuff__NiMARE-939",
+      "repo": "neurostuff/NiMARE",
+      "created_at": "2025-08-05T20:19:37+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.neurostuff_1776_nimare-939:latest"
+    },
+    {
+      "position": 31,
+      "batch": null,
+      "instance_id": "sympy__sympy-28790",
+      "repo": "sympy/sympy",
+      "created_at": "2025-12-18T17:55:29+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.sympy_1776_sympy-28790:latest"
+    },
+    {
+      "position": 32,
+      "batch": null,
+      "instance_id": "beeware__briefcase-2302",
+      "repo": "beeware/briefcase",
+      "created_at": "2025-05-20T13:40:20+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.beeware_1776_briefcase-2302:latest"
+    },
+    {
+      "position": 33,
+      "batch": null,
+      "instance_id": "sympy__sympy-27650",
+      "repo": "sympy/sympy",
+      "created_at": "2025-02-23T08:15:50+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.sympy_1776_sympy-27650:latest"
+    },
+    {
+      "position": 34,
+      "batch": null,
+      "instance_id": "iris-hep__func_adl-184",
+      "repo": "iris-hep/func_adl",
+      "created_at": "2025-03-21T09:33:11+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.iris-hep_1776_func_adl-184:latest"
+    },
+    {
+      "position": 35,
+      "batch": null,
+      "instance_id": "pyccel__pyccel-2512",
+      "repo": "pyccel/pyccel",
+      "created_at": "2025-11-19T23:25:08+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.pyccel_1776_pyccel-2512:latest"
+    },
+    {
+      "position": 36,
+      "batch": null,
+      "instance_id": "python-control__python-control-1138",
+      "repo": "python-control/python-control",
+      "created_at": "2025-03-02T21:53:32+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.python-control_1776_python-control-1138:latest"
+    },
+    {
+      "position": 37,
+      "batch": null,
+      "instance_id": "psd-tools__psd-tools-551",
+      "repo": "psd-tools/psd-tools",
+      "created_at": "2026-02-24T02:11:01+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.psd-tools_1776_psd-tools-551:latest"
+    },
+    {
+      "position": 38,
+      "batch": null,
+      "instance_id": "pasqal-io__Pulser-936",
+      "repo": "pasqal-io/Pulser",
+      "created_at": "2025-09-18T15:55:26+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.pasqal-io_1776_pulser-936:latest"
+    },
+    {
+      "position": 39,
+      "batch": null,
+      "instance_id": "lincc-frameworks__nested-pandas-236",
+      "repo": "lincc-frameworks/nested-pandas",
+      "created_at": "2025-04-08T21:56:28+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.lincc-frameworks_1776_nested-pandas-236:latest"
+    },
+    {
+      "position": 40,
+      "batch": null,
+      "instance_id": "tobymao__sqlglot-4935",
+      "repo": "tobymao/sqlglot",
+      "created_at": "2025-04-02T09:54:37+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.tobymao_1776_sqlglot-4935:latest"
+    },
+    {
+      "position": 41,
+      "batch": null,
+      "instance_id": "joke2k__django-environ-592",
+      "repo": "joke2k/django-environ",
+      "created_at": "2026-02-21T01:09:29+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.joke2k_1776_django-environ-592:latest"
+    },
+    {
+      "position": 42,
+      "batch": null,
+      "instance_id": "quantumlib__ReCirq-410",
+      "repo": "quantumlib/ReCirq",
+      "created_at": "2025-08-01T18:03:54+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.quantumlib_1776_recirq-410:latest"
+    },
+    {
+      "position": 43,
+      "batch": null,
+      "instance_id": "huggingface__transformers-44080",
+      "repo": "huggingface/transformers",
+      "created_at": "2026-02-17T09:53:36+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.huggingface_1776_transformers-44080:latest"
+    },
+    {
+      "position": 44,
+      "batch": null,
+      "instance_id": "allenneuraldynamics__aind-data-schema-1677",
+      "repo": "AllenNeuralDynamics/aind-data-schema",
+      "created_at": "2026-01-05T22:24:41+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.allenneuraldynamics_1776_aind-data-schema-1677:latest"
+    },
+    {
+      "position": 45,
+      "batch": null,
+      "instance_id": "boxed__mutmut-403",
+      "repo": "boxed/mutmut",
+      "created_at": "2025-07-03T18:03:37+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.boxed_1776_mutmut-403:latest"
+    },
+    {
+      "position": 46,
+      "batch": null,
+      "instance_id": "agronholm__sqlacodegen-368",
+      "repo": "agronholm/sqlacodegen",
+      "created_at": "2025-02-16T11:21:29+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.agronholm_1776_sqlacodegen-368:latest"
+    },
+    {
+      "position": 47,
+      "batch": null,
+      "instance_id": "astropy__astroquery-3275",
+      "repo": "astropy/astroquery",
+      "created_at": "2025-03-26T16:32:21+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.astropy_1776_astroquery-3275:latest"
+    },
+    {
+      "position": 48,
+      "batch": null,
+      "instance_id": "modelcontextprotocol__python-sdk-1864",
+      "repo": "modelcontextprotocol/python-sdk",
+      "created_at": "2026-01-15T15:40:41+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.modelcontextprotocol_1776_python-sdk-1864:latest"
+    },
+    {
+      "position": 49,
+      "batch": null,
+      "instance_id": "dask__dask-12096",
+      "repo": "dask/dask",
+      "created_at": "2025-10-09T07:24:22+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.dask_1776_dask-12096:latest"
+    },
+    {
+      "position": 50,
+      "batch": null,
+      "instance_id": "dask__dask-11723",
+      "repo": "dask/dask",
+      "created_at": "2025-02-06T18:45:08+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.dask_1776_dask-11723:latest"
+    },
+    {
+      "position": 51,
+      "batch": null,
+      "instance_id": "scipp__plopp-428",
+      "repo": "scipp/plopp",
+      "created_at": "2025-03-26T15:29:26+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.scipp_1776_plopp-428:latest"
+    },
+    {
+      "position": 52,
+      "batch": null,
+      "instance_id": "gerlero__foamlib-329",
+      "repo": "gerlero/foamlib",
+      "created_at": "2025-03-09T16:35:28+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.gerlero_1776_foamlib-329:latest"
+    },
+    {
+      "position": 53,
+      "batch": null,
+      "instance_id": "yukinarit__pyserde-657",
+      "repo": "yukinarit/pyserde",
+      "created_at": "2025-08-10T17:05:17+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.yukinarit_1776_pyserde-657:latest"
+    },
+    {
+      "position": 54,
+      "batch": null,
+      "instance_id": "iris-hep__func_adl-185",
+      "repo": "iris-hep/func_adl",
+      "created_at": "2025-03-21T18:52:18+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.iris-hep_1776_func_adl-185:latest"
+    },
+    {
+      "position": 55,
+      "batch": null,
+      "instance_id": "reframe-hpc__reframe-3553",
+      "repo": "reframe-hpc/reframe",
+      "created_at": "2025-09-17T16:31:17+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.reframe-hpc_1776_reframe-3553:latest"
+    },
+    {
+      "position": 56,
+      "batch": null,
+      "instance_id": "VRSEN__agency-swarm-468",
+      "repo": "VRSEN/agency-swarm",
+      "created_at": "2025-12-01T11:27:15+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.vrsen_1776_agency-swarm-468:latest"
+    },
+    {
+      "position": 57,
+      "batch": null,
+      "instance_id": "pandas-dev__pandas-64104",
+      "repo": "pandas-dev/pandas",
+      "created_at": "2026-02-10T09:56:40+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.pandas-dev_1776_pandas-64104:latest"
+    },
+    {
+      "position": 58,
+      "batch": null,
+      "instance_id": "movingpandas__movingpandas-469",
+      "repo": "movingpandas/movingpandas",
+      "created_at": "2025-05-12T20:04:59+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.movingpandas_1776_movingpandas-469:latest"
+    },
+    {
+      "position": 59,
+      "batch": null,
+      "instance_id": "pyfar__pyrato-113",
+      "repo": "pyfar/pyrato",
+      "created_at": "2026-01-06T15:24:25+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.pyfar_1776_pyrato-113:latest"
+    },
+    {
+      "position": 60,
+      "batch": null,
+      "instance_id": "octodns__octodns-1300",
+      "repo": "octodns/octodns",
+      "created_at": "2025-09-08T20:30:54+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.octodns_1776_octodns-1300:latest"
+    },
+    {
+      "position": 61,
+      "batch": null,
+      "instance_id": "tobymao__sqlglot-6556",
+      "repo": "tobymao/sqlglot",
+      "created_at": "2025-12-15T11:48:21+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.tobymao_1776_sqlglot-6556:latest"
+    },
+    {
+      "position": 62,
+      "batch": null,
+      "instance_id": "omni-us__jsonargparse-781",
+      "repo": "omni-us/jsonargparse",
+      "created_at": "2025-10-06T05:33:04+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.omni-us_1776_jsonargparse-781:latest"
+    },
+    {
+      "position": 63,
+      "batch": null,
+      "instance_id": "juaAI__stationbench-41",
+      "repo": "juaAI/stationbench",
+      "created_at": "2025-02-26T11:07:49+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.juaai_1776_stationbench-41:latest"
+    },
+    {
+      "position": 64,
+      "batch": null,
+      "instance_id": "sympy__sympy-28207",
+      "repo": "sympy/sympy",
+      "created_at": "2025-07-03T16:09:32+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.sympy_1776_sympy-28207:latest"
+    },
+    {
+      "position": 65,
+      "batch": null,
+      "instance_id": "spulec__freezegun-582",
+      "repo": "spulec/freezegun",
+      "created_at": "2025-08-09T10:20:40+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.spulec_1776_freezegun-582:latest"
+    },
+    {
+      "position": 66,
+      "batch": null,
+      "instance_id": "reframe-hpc__reframe-3449",
+      "repo": "reframe-hpc/reframe",
+      "created_at": "2025-04-02T22:01:52+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.reframe-hpc_1776_reframe-3449:latest"
+    },
+    {
+      "position": 67,
+      "batch": null,
+      "instance_id": "databricks__dbt-databricks-1131",
+      "repo": "databricks/dbt-databricks",
+      "created_at": "2025-08-04T16:16:49+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.databricks_1776_dbt-databricks-1131:latest"
+    },
+    {
+      "position": 68,
+      "batch": null,
+      "instance_id": "meilisearch__meilisearch-mcp-39",
+      "repo": "meilisearch/meilisearch-mcp",
+      "created_at": "2025-06-06T14:25:27+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.meilisearch_1776_meilisearch-mcp-39:latest"
+    },
+    {
+      "position": 69,
+      "batch": null,
+      "instance_id": "SpikeInterface__spikeinterface-3934",
+      "repo": "SpikeInterface/spikeinterface",
+      "created_at": "2025-05-18T13:41:17+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.spikeinterface_1776_spikeinterface-3934:latest"
+    },
+    {
+      "position": 70,
+      "batch": null,
+      "instance_id": "google__flax-4580",
+      "repo": "google/flax",
+      "created_at": "2025-02-26T22:34:11+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.google_1776_flax-4580:latest"
+    },
+    {
+      "position": 71,
+      "batch": null,
+      "instance_id": "mlte-team__mlte-809",
+      "repo": "mlte-team/mlte",
+      "created_at": "2025-11-13T17:49:43+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.mlte-team_1776_mlte-809:latest"
+    },
+    {
+      "position": 72,
+      "batch": null,
+      "instance_id": "ImperialCollegeLondon__virtual_ecosystem-1232",
+      "repo": "ImperialCollegeLondon/virtual_ecosystem",
+      "created_at": "2025-12-17T10:49:57+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.imperialcollegelondon_1776_virtual_ecosystem-1232:latest"
+    },
+    {
+      "position": 73,
+      "batch": null,
+      "instance_id": "tobymao__sqlglot-6409",
+      "repo": "tobymao/sqlglot",
+      "created_at": "2025-11-25T12:48:56+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.tobymao_1776_sqlglot-6409:latest"
+    },
+    {
+      "position": 74,
+      "batch": null,
+      "instance_id": "BerriAI__litellm-16315",
+      "repo": "BerriAI/litellm",
+      "created_at": "2025-11-06T11:32:12+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.berriai_1776_litellm-16315:latest"
+    },
+    {
+      "position": 75,
+      "batch": null,
+      "instance_id": "idaholab__MontePy-850",
+      "repo": "idaholab/MontePy",
+      "created_at": "2025-11-04T15:00:09+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.idaholab_1776_montepy-850:latest"
+    },
+    {
+      "position": 76,
+      "batch": null,
+      "instance_id": "PyPSA__linopy-494",
+      "repo": "PyPSA/linopy",
+      "created_at": "2025-09-07T10:43:10+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.pypsa_1776_linopy-494:latest"
+    },
+    {
+      "position": 77,
+      "batch": null,
+      "instance_id": "astropy__astropy-18958",
+      "repo": "astropy/astropy",
+      "created_at": "2025-11-17T16:54:25+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.astropy_1776_astropy-18958:latest"
+    },
+    {
+      "position": 78,
+      "batch": null,
+      "instance_id": "sympy__sympy-28639",
+      "repo": "sympy/sympy",
+      "created_at": "2025-11-23T18:24:05+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.sympy_1776_sympy-28639:latest"
+    },
+    {
+      "position": 79,
+      "batch": null,
+      "instance_id": "CQCL__guppylang-1259",
+      "repo": "CQCL/guppylang",
+      "created_at": "2025-09-11T13:31:28+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.cqcl_1776_guppylang-1259:latest"
+    },
+    {
+      "position": 80,
+      "batch": null,
+      "instance_id": "mne-tools__mne-bids-1388",
+      "repo": "mne-tools/mne-bids",
+      "created_at": "2025-03-28T15:23:42+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.mne-tools_1776_mne-bids-1388:latest"
+    },
+    {
+      "position": 81,
+      "batch": null,
+      "instance_id": "modelcontextprotocol__python-sdk-384",
+      "repo": "modelcontextprotocol/python-sdk",
+      "created_at": "2025-03-27T12:36:29+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.modelcontextprotocol_1776_python-sdk-384:latest"
+    },
+    {
+      "position": 82,
+      "batch": null,
+      "instance_id": "geopandas__geopandas-3591",
+      "repo": "geopandas/geopandas",
+      "created_at": "2025-06-05T07:55:40+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.geopandas_1776_geopandas-3591:latest"
+    },
+    {
+      "position": 83,
+      "batch": null,
+      "instance_id": "iterative__dvc-10711",
+      "repo": "iterative/dvc",
+      "created_at": "2025-03-26T16:15:37+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.iterative_1776_dvc-10711:latest"
+    },
+    {
+      "position": 84,
+      "batch": null,
+      "instance_id": "JonathonReinhart__scuba-269",
+      "repo": "JonathonReinhart/scuba",
+      "created_at": "2025-06-08T08:31:57+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.jonathonreinhart_1776_scuba-269:latest"
+    },
+    {
+      "position": 85,
+      "batch": null,
+      "instance_id": "scipp__plopp-445",
+      "repo": "scipp/plopp",
+      "created_at": "2025-04-25T06:55:57+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.scipp_1776_plopp-445:latest"
+    },
+    {
+      "position": 86,
+      "batch": null,
+      "instance_id": "mwouts__itables-391",
+      "repo": "mwouts/itables",
+      "created_at": "2025-05-31T12:03:26+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.mwouts_1776_itables-391:latest"
+    },
+    {
+      "position": 87,
+      "batch": null,
+      "instance_id": "python-pillow__Pillow-8852",
+      "repo": "python-pillow/Pillow",
+      "created_at": "2025-04-01T07:41:26+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.python-pillow_1776_pillow-8852:latest"
+    },
+    {
+      "position": 88,
+      "batch": null,
+      "instance_id": "ome-zarr-models__ome-zarr-models-py-206",
+      "repo": "ome-zarr-models/ome-zarr-models-py",
+      "created_at": "2025-06-09T05:19:04+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.ome-zarr-models_1776_ome-zarr-models-py-206:latest"
+    },
+    {
+      "position": 89,
+      "batch": null,
+      "instance_id": "pydap__pydap-624",
+      "repo": "pydap/pydap",
+      "created_at": "2026-01-26T19:36:57+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.pydap_1776_pydap-624:latest"
+    },
+    {
+      "position": 90,
+      "batch": null,
+      "instance_id": "agronholm__anyio-935",
+      "repo": "agronholm/anyio",
+      "created_at": "2025-06-29T07:11:24+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.agronholm_1776_anyio-935:latest"
+    },
+    {
+      "position": 91,
+      "batch": null,
+      "instance_id": "SciTools__iris-6772",
+      "repo": "SciTools/iris",
+      "created_at": "2025-10-30T10:38:31+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.scitools_1776_iris-6772:latest"
+    },
+    {
+      "position": 92,
+      "batch": null,
+      "instance_id": "PennyLaneAI__pennylane-6939",
+      "repo": "PennyLaneAI/pennylane",
+      "created_at": "2025-02-07T21:08:55+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.pennylaneai_1776_pennylane-6939:latest"
+    },
+    {
+      "position": 93,
+      "batch": null,
+      "instance_id": "sloria__sphinx-issues-175",
+      "repo": "sloria/sphinx-issues",
+      "created_at": "2025-04-10T08:20:27+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.sloria_1776_sphinx-issues-175:latest"
+    },
+    {
+      "position": 94,
+      "batch": null,
+      "instance_id": "oemof__oemof-solph-1180",
+      "repo": "oemof/oemof-solph",
+      "created_at": "2025-03-14T20:12:32+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.oemof_1776_oemof-solph-1180:latest"
+    },
+    {
+      "position": 95,
+      "batch": null,
+      "instance_id": "lincc-frameworks__nested-pandas-302",
+      "repo": "lincc-frameworks/nested-pandas",
+      "created_at": "2025-07-02T19:20:45+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.lincc-frameworks_1776_nested-pandas-302:latest"
+    },
+    {
+      "position": 96,
+      "batch": null,
+      "instance_id": "ASPP__pelita-863",
+      "repo": "ASPP/pelita",
+      "created_at": "2025-03-13T17:07:06+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.aspp_1776_pelita-863:latest"
+    },
+    {
+      "position": 97,
+      "batch": null,
+      "instance_id": "Davidyz__VectorCode-27",
+      "repo": "Davidyz/VectorCode",
+      "created_at": "2025-03-21T10:18:22+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.davidyz_1776_vectorcode-27:latest"
+    },
+    {
+      "position": 98,
+      "batch": null,
+      "instance_id": "model-bakers__model_bakery-520",
+      "repo": "model-bakers/model_bakery",
+      "created_at": "2025-02-22T14:56:00+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.model-bakers_1776_model_bakery-520:latest"
+    },
+    {
+      "position": 99,
+      "batch": null,
+      "instance_id": "collective__icalendar-921",
+      "repo": "collective/icalendar",
+      "created_at": "2025-10-19T06:59:58+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.collective_1776_icalendar-921:latest"
+    },
+    {
+      "position": 100,
+      "batch": null,
+      "instance_id": "stfc__PSyclone-2999",
+      "repo": "stfc/PSyclone",
+      "created_at": "2025-05-20T09:29:06+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.stfc_1776_psyclone-2999:latest"
+    },
+    {
+      "position": 101,
+      "batch": null,
+      "instance_id": "PyPSA__PyPSA-1404",
+      "repo": "PyPSA/PyPSA",
+      "created_at": "2025-10-16T08:18:54+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.pypsa_1776_pypsa-1404:latest"
+    },
+    {
+      "position": 102,
+      "batch": null,
+      "instance_id": "zarr-developers__zarr-python-3015",
+      "repo": "zarr-developers/zarr-python",
+      "created_at": "2025-04-24T14:50:30+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.zarr-developers_1776_zarr-python-3015:latest"
+    },
+    {
+      "position": 103,
+      "batch": null,
+      "instance_id": "autrainer__autrainer-105",
+      "repo": "autrainer/autrainer",
+      "created_at": "2025-02-07T15:30:21+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.autrainer_1776_autrainer-105:latest"
+    },
+    {
+      "position": 104,
+      "batch": null,
+      "instance_id": "streamlink__streamlink-6439",
+      "repo": "streamlink/streamlink",
+      "created_at": "2025-02-18T22:41:07+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.streamlink_1776_streamlink-6439:latest"
+    },
+    {
+      "position": 105,
+      "batch": null,
+      "instance_id": "tobymao__sqlglot-5438",
+      "repo": "tobymao/sqlglot",
+      "created_at": "2025-07-21T11:59:51+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.tobymao_1776_sqlglot-5438:latest"
+    },
+    {
+      "position": 106,
+      "batch": null,
+      "instance_id": "vyperlang__vyper-4801",
+      "repo": "vyperlang/vyper",
+      "created_at": "2026-01-03T21:33:22+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.vyperlang_1776_vyper-4801:latest"
+    },
+    {
+      "position": 107,
+      "batch": null,
+      "instance_id": "aeye-lab__pymovements-1408",
+      "repo": "aeye-lab/pymovements",
+      "created_at": "2025-12-08T09:48:43+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.aeye-lab_1776_pymovements-1408:latest"
+    },
+    {
+      "position": 108,
+      "batch": null,
+      "instance_id": "kedro-org__kedro-4570",
+      "repo": "kedro-org/kedro",
+      "created_at": "2025-03-13T09:57:45+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.kedro-org_1776_kedro-4570:latest"
+    },
+    {
+      "position": 109,
+      "batch": null,
+      "instance_id": "BrianPugh__cyclopts-633",
+      "repo": "BrianPugh/cyclopts",
+      "created_at": "2025-10-24T14:47:44+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.brianpugh_1776_cyclopts-633:latest"
+    },
+    {
+      "position": 110,
+      "batch": null,
+      "instance_id": "tobymao__sqlglot-4696",
+      "repo": "tobymao/sqlglot",
+      "created_at": "2025-02-03T16:28:00+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.tobymao_1776_sqlglot-4696:latest"
+    },
+    {
+      "position": 111,
+      "batch": null,
+      "instance_id": "schemathesis__schemathesis-2985",
+      "repo": "schemathesis/schemathesis",
+      "created_at": "2025-08-01T23:08:06+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.schemathesis_1776_schemathesis-2985:latest"
+    },
+    {
+      "position": 112,
+      "batch": null,
+      "instance_id": "terrapower__armi-2245",
+      "repo": "terrapower/armi",
+      "created_at": "2025-08-26T16:31:37+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.terrapower_1776_armi-2245:latest"
+    },
+    {
+      "position": 113,
+      "batch": null,
+      "instance_id": "Ultraplot__UltraPlot-325",
+      "repo": "Ultraplot/UltraPlot",
+      "created_at": "2025-08-23T22:59:17+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.ultraplot_1776_ultraplot-325:latest"
+    },
+    {
+      "position": 114,
+      "batch": null,
+      "instance_id": "gitpython-developers__GitPython-2051",
+      "repo": "gitpython-developers/GitPython",
+      "created_at": "2025-06-11T12:12:12+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.gitpython-developers_1776_gitpython-2051:latest"
+    },
+    {
+      "position": 115,
+      "batch": null,
+      "instance_id": "yt-project__unyt-628",
+      "repo": "yt-project/unyt",
+      "created_at": "2026-01-29T23:29:26+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.yt-project_1776_unyt-628:latest"
+    },
+    {
+      "position": 116,
+      "batch": null,
+      "instance_id": "strands-agents__sdk-python-1734",
+      "repo": "strands-agents/sdk-python",
+      "created_at": "2026-02-19T17:24:04+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.strands-agents_1776_sdk-python-1734:latest"
+    },
+    {
+      "position": 117,
+      "batch": null,
+      "instance_id": "cdent__gabbi-342",
+      "repo": "cdent/gabbi",
+      "created_at": "2025-05-22T12:44:28+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.cdent_1776_gabbi-342:latest"
+    },
+    {
+      "position": 118,
+      "batch": null,
+      "instance_id": "joke2k__faker-2309",
+      "repo": "joke2k/faker",
+      "created_at": "2026-01-12T20:47:22+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.joke2k_1776_faker-2309:latest"
+    },
+    {
+      "position": 119,
+      "batch": null,
+      "instance_id": "jlowin__fastmcp-1425",
+      "repo": "jlowin/fastmcp",
+      "created_at": "2025-08-09T15:44:27+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.jlowin_1776_fastmcp-1425:latest"
+    },
+    {
+      "position": 120,
+      "batch": null,
+      "instance_id": "NeurodataWithoutBorders__pynwb-2052",
+      "repo": "NeurodataWithoutBorders/pynwb",
+      "created_at": "2025-03-04T23:41:36+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.neurodatawithoutborders_1776_pynwb-2052:latest"
+    },
+    {
+      "position": 121,
+      "batch": null,
+      "instance_id": "opsmill__infrahub-8407",
+      "repo": "opsmill/infrahub",
+      "created_at": "2026-02-17T23:38:36+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.opsmill_1776_infrahub-8407:latest"
+    },
+    {
+      "position": 122,
+      "batch": null,
+      "instance_id": "tobymao__sqlglot-6385",
+      "repo": "tobymao/sqlglot",
+      "created_at": "2025-11-21T15:33:48+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.tobymao_1776_sqlglot-6385:latest"
+    },
+    {
+      "position": 123,
+      "batch": null,
+      "instance_id": "neuroinformatics-unit__movement-432",
+      "repo": "neuroinformatics-unit/movement",
+      "created_at": "2025-02-24T10:23:18+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.neuroinformatics-unit_1776_movement-432:latest"
+    },
+    {
+      "position": 124,
+      "batch": null,
+      "instance_id": "dag-hammarskjold-library__dlx-564",
+      "repo": "dag-hammarskjold-library/dlx",
+      "created_at": "2025-05-07T13:56:40+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.dag-hammarskjold-library_1776_dlx-564:latest"
+    },
+    {
+      "position": 125,
+      "batch": null,
+      "instance_id": "aws-cloudformation__cfn-python-lint-4368",
+      "repo": "aws-cloudformation/cfn-python-lint",
+      "created_at": "2026-02-10T20:18:02+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.aws-cloudformation_1776_cfn-python-lint-4368:latest"
+    },
+    {
+      "position": 126,
+      "batch": null,
+      "instance_id": "pipecat-ai__pipecat-2413",
+      "repo": "pipecat-ai/pipecat",
+      "created_at": "2025-08-11T02:41:02+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.pipecat-ai_1776_pipecat-2413:latest"
+    },
+    {
+      "position": 127,
+      "batch": null,
+      "instance_id": "basicmachines-co__basic-memory-295",
+      "repo": "basicmachines-co/basic-memory",
+      "created_at": "2025-09-11T14:11:40+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.basicmachines-co_1776_basic-memory-295:latest"
+    },
+    {
+      "position": 128,
+      "batch": null,
+      "instance_id": "schemathesis__schemathesis-3405",
+      "repo": "schemathesis/schemathesis",
+      "created_at": "2025-12-10T12:36:40+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.schemathesis_1776_schemathesis-3405:latest"
+    },
+    {
+      "position": 129,
+      "batch": null,
+      "instance_id": "apache__iceberg-python-2797",
+      "repo": "apache/iceberg-python",
+      "created_at": "2025-12-08T10:17:14+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.apache_1776_iceberg-python-2797:latest"
+    },
+    {
+      "position": 130,
+      "batch": null,
+      "instance_id": "conan-io__conan-18005",
+      "repo": "conan-io/conan",
+      "created_at": "2025-03-24T09:28:11+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.conan-io_1776_conan-18005:latest"
+    },
+    {
+      "position": 131,
+      "batch": null,
+      "instance_id": "macbre__sql-metadata-583",
+      "repo": "macbre/sql-metadata",
+      "created_at": "2025-08-25T19:48:38+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.macbre_1776_sql-metadata-583:latest"
+    },
+    {
+      "position": 132,
+      "batch": null,
+      "instance_id": "lincc-frameworks__nested-pandas-247",
+      "repo": "lincc-frameworks/nested-pandas",
+      "created_at": "2025-04-29T17:56:51+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.lincc-frameworks_1776_nested-pandas-247:latest"
+    },
+    {
+      "position": 133,
+      "batch": null,
+      "instance_id": "probabl-ai__skore-1335",
+      "repo": "probabl-ai/skore",
+      "created_at": "2025-02-15T18:14:07+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.probabl-ai_1776_skore-1335:latest"
+    },
+    {
+      "position": 134,
+      "batch": null,
+      "instance_id": "pydata__xarray-10838",
+      "repo": "pydata/xarray",
+      "created_at": "2025-10-09T22:04:17+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.pydata_1776_xarray-10838:latest"
+    },
+    {
+      "position": 135,
+      "batch": null,
+      "instance_id": "pandas-dev__pandas-63945",
+      "repo": "pandas-dev/pandas",
+      "created_at": "2026-01-30T04:30:20+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.pandas-dev_1776_pandas-63945:latest"
+    },
+    {
+      "position": 136,
+      "batch": null,
+      "instance_id": "Jc2k__aiohomekit-500",
+      "repo": "Jc2k/aiohomekit",
+      "created_at": "2025-09-14T12:40:04+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.jc2k_1776_aiohomekit-500:latest"
+    },
+    {
+      "position": 137,
+      "batch": null,
+      "instance_id": "SciTools__iris-6719",
+      "repo": "SciTools/iris",
+      "created_at": "2025-09-22T15:29:05+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.scitools_1776_iris-6719:latest"
+    },
+    {
+      "position": 138,
+      "batch": null,
+      "instance_id": "koxudaxi__datamodel-code-generator-2998",
+      "repo": "koxudaxi/datamodel-code-generator",
+      "created_at": "2026-02-14T06:35:10+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.koxudaxi_1776_datamodel-code-generator-2998:latest"
+    },
+    {
+      "position": 139,
+      "batch": null,
+      "instance_id": "dask__fastparquet-961",
+      "repo": "dask/fastparquet",
+      "created_at": "2025-08-22T08:43:03+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.dask_1776_fastparquet-961:latest"
+    },
+    {
+      "position": 140,
+      "batch": null,
+      "instance_id": "astropy__astropy-17822",
+      "repo": "astropy/astropy",
+      "created_at": "2025-02-25T23:48:17+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.astropy_1776_astropy-17822:latest"
+    },
+    {
+      "position": 141,
+      "batch": null,
+      "instance_id": "modin-project__modin-7434",
+      "repo": "modin-project/modin",
+      "created_at": "2025-02-06T21:20:05+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.modin-project_1776_modin-7434:latest"
+    },
+    {
+      "position": 142,
+      "batch": null,
+      "instance_id": "catalystneuro__neuroconv-1406",
+      "repo": "catalystneuro/neuroconv",
+      "created_at": "2025-06-23T22:24:14+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.catalystneuro_1776_neuroconv-1406:latest"
+    },
+    {
+      "position": 143,
+      "batch": null,
+      "instance_id": "cal-itp__benefits-3330",
+      "repo": "cal-itp/benefits",
+      "created_at": "2025-11-20T18:02:03+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.cal-itp_1776_benefits-3330:latest"
+    },
+    {
+      "position": 144,
+      "batch": null,
+      "instance_id": "BerriAI__litellm-16864",
+      "repo": "BerriAI/litellm",
+      "created_at": "2025-11-20T02:50:43+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.berriai_1776_litellm-16864:latest"
+    },
+    {
+      "position": 145,
+      "batch": null,
+      "instance_id": "scikit-hep__cabinetry-506",
+      "repo": "scikit-hep/cabinetry",
+      "created_at": "2025-02-25T11:15:20+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.scikit-hep_1776_cabinetry-506:latest"
+    },
+    {
+      "position": 146,
+      "batch": null,
+      "instance_id": "linkml__linkml-3098",
+      "repo": "linkml/linkml",
+      "created_at": "2026-01-26T15:40:05+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.linkml_1776_linkml-3098:latest"
+    },
+    {
+      "position": 147,
+      "batch": null,
+      "instance_id": "tobymao__sqlglot-6383",
+      "repo": "tobymao/sqlglot",
+      "created_at": "2025-11-21T11:44:11+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.tobymao_1776_sqlglot-6383:latest"
+    },
+    {
+      "position": 148,
+      "batch": null,
+      "instance_id": "pasteurlabs__tesseract-core-67",
+      "repo": "pasteurlabs/tesseract-core",
+      "created_at": "2025-03-05T10:16:27+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.pasteurlabs_1776_tesseract-core-67:latest"
+    },
+    {
+      "position": 149,
+      "batch": null,
+      "instance_id": "google__adk-python-3088",
+      "repo": "google/adk-python",
+      "created_at": "2025-10-03T21:08:25+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.google_1776_adk-python-3088:latest"
+    },
+    {
+      "position": 150,
+      "batch": null,
+      "instance_id": "koxudaxi__datamodel-code-generator-2389",
+      "repo": "koxudaxi/datamodel-code-generator",
+      "created_at": "2025-04-23T21:04:21+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.koxudaxi_1776_datamodel-code-generator-2389:latest"
+    },
+    {
+      "position": 151,
+      "batch": null,
+      "instance_id": "PyPSA__linopy-412",
+      "repo": "PyPSA/linopy",
+      "created_at": "2025-02-04T17:26:18+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.pypsa_1776_linopy-412:latest"
+    },
+    {
+      "position": 152,
+      "batch": null,
+      "instance_id": "marimo-team__marimo-8401",
+      "repo": "marimo-team/marimo",
+      "created_at": "2026-02-20T22:10:54+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.marimo-team_1776_marimo-8401:latest"
+    },
+    {
+      "position": 153,
+      "batch": null,
+      "instance_id": "pgmpy__pgmpy-2098",
+      "repo": "pgmpy/pgmpy",
+      "created_at": "2025-05-23T14:52:51+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.pgmpy_1776_pgmpy-2098:latest"
+    },
+    {
+      "position": 154,
+      "batch": null,
+      "instance_id": "zarr-developers__zarr-python-2996",
+      "repo": "zarr-developers/zarr-python",
+      "created_at": "2025-04-17T18:47:30+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.zarr-developers_1776_zarr-python-2996:latest"
+    },
+    {
+      "position": 155,
+      "batch": null,
+      "instance_id": "dask__dask-12119",
+      "repo": "dask/dask",
+      "created_at": "2025-10-30T03:01:09+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.dask_1776_dask-12119:latest"
+    },
+    {
+      "position": 156,
+      "batch": null,
+      "instance_id": "sdv-dev__SDV-2706",
+      "repo": "sdv-dev/SDV",
+      "created_at": "2025-10-06T14:54:49+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.sdv-dev_1776_sdv-2706:latest"
+    },
+    {
+      "position": 157,
+      "batch": null,
+      "instance_id": "fabfuel__circuitbreaker-67",
+      "repo": "fabfuel/circuitbreaker",
+      "created_at": "2025-03-29T18:33:43+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.fabfuel_1776_circuitbreaker-67:latest"
+    },
+    {
+      "position": 158,
+      "batch": null,
+      "instance_id": "scrapy__scrapy-7255",
+      "repo": "scrapy/scrapy",
+      "created_at": "2026-02-13T13:19:49+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.scrapy_1776_scrapy-7255:latest"
+    },
+    {
+      "position": 159,
+      "batch": null,
+      "instance_id": "bluesky__ophyd-async-1164",
+      "repo": "bluesky/ophyd-async",
+      "created_at": "2025-12-16T11:08:19+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.bluesky_1776_ophyd-async-1164:latest"
+    },
+    {
+      "position": 160,
+      "batch": null,
+      "instance_id": "sympy__sympy-28183",
+      "repo": "sympy/sympy",
+      "created_at": "2025-06-25T00:28:28+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.sympy_1776_sympy-28183:latest"
+    },
+    {
+      "position": 161,
+      "batch": null,
+      "instance_id": "pybamm-team__PyBaMM-5061",
+      "repo": "pybamm-team/PyBaMM",
+      "created_at": "2025-06-16T13:35:56+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.pybamm-team_1776_pybamm-5061:latest"
+    },
+    {
+      "position": 162,
+      "batch": null,
+      "instance_id": "conan-io__conan-19750",
+      "repo": "conan-io/conan",
+      "created_at": "2026-03-13T10:20:23+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.conan-io_1776_conan-19750:latest"
+    },
+    {
+      "position": 163,
+      "batch": null,
+      "instance_id": "Ultraplot__UltraPlot-346",
+      "repo": "Ultraplot/UltraPlot",
+      "created_at": "2025-09-15T07:17:00+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.ultraplot_1776_ultraplot-346:latest"
+    },
+    {
+      "position": 164,
+      "batch": null,
+      "instance_id": "MatterMiners__tardis-361",
+      "repo": "MatterMiners/tardis",
+      "created_at": "2025-02-04T15:01:57+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.matterminers_1776_tardis-361:latest"
+    },
+    {
+      "position": 165,
+      "batch": null,
+      "instance_id": "genericmappingtools__pygmt-4371",
+      "repo": "GenericMappingTools/pygmt",
+      "created_at": "2026-01-27T00:32:36+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.genericmappingtools_1776_pygmt-4371:latest"
+    },
+    {
+      "position": 166,
+      "batch": null,
+      "instance_id": "luolingchun__flask-openapi3-232",
+      "repo": "luolingchun/flask-openapi3",
+      "created_at": "2025-08-05T22:41:21+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.luolingchun_1776_flask-openapi3-232:latest"
+    },
+    {
+      "position": 167,
+      "batch": null,
+      "instance_id": "dag-hammarskjold-library__dlx-512",
+      "repo": "dag-hammarskjold-library/dlx",
+      "created_at": "2025-03-03T18:49:04+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.dag-hammarskjold-library_1776_dlx-512:latest"
+    },
+    {
+      "position": 168,
+      "batch": null,
+      "instance_id": "koxudaxi__datamodel-code-generator-2996",
+      "repo": "koxudaxi/datamodel-code-generator",
+      "created_at": "2026-02-14T06:19:51+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.koxudaxi_1776_datamodel-code-generator-2996:latest"
+    },
+    {
+      "position": 169,
+      "batch": null,
+      "instance_id": "radiasoft__pykern-578",
+      "repo": "radiasoft/pykern",
+      "created_at": "2025-06-28T16:16:59+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.radiasoft_1776_pykern-578:latest"
+    },
+    {
+      "position": 170,
+      "batch": null,
+      "instance_id": "zarr-developers__zarr-python-2817",
+      "repo": "zarr-developers/zarr-python",
+      "created_at": "2025-02-11T21:13:20+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.zarr-developers_1776_zarr-python-2817:latest"
+    },
+    {
+      "position": 171,
+      "batch": null,
+      "instance_id": "pyvista__pyvista-7455",
+      "repo": "pyvista/pyvista",
+      "created_at": "2025-04-25T18:16:29+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.pyvista_1776_pyvista-7455:latest"
+    },
+    {
+      "position": 172,
+      "batch": null,
+      "instance_id": "plone__cookieplone-templates-308",
+      "repo": "plone/cookieplone-templates",
+      "created_at": "2025-11-15T01:35:13+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.plone_1776_cookieplone-templates-308:latest"
+    },
+    {
+      "position": 173,
+      "batch": null,
+      "instance_id": "gitpython-developers__GitPython-2075",
+      "repo": "gitpython-developers/GitPython",
+      "created_at": "2025-10-07T19:21:31+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.gitpython-developers_1776_gitpython-2075:latest"
+    },
+    {
+      "position": 174,
+      "batch": null,
+      "instance_id": "scipp__plopp-435",
+      "repo": "scipp/plopp",
+      "created_at": "2025-04-08T20:12:51+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.scipp_1776_plopp-435:latest"
+    },
+    {
+      "position": 175,
+      "batch": null,
+      "instance_id": "Delgan__loguru-1306",
+      "repo": "Delgan/loguru",
+      "created_at": "2025-02-20T00:59:01+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.delgan_1776_loguru-1306:latest"
+    },
+    {
+      "position": 176,
+      "batch": null,
+      "instance_id": "tobymao__sqlglot-4941",
+      "repo": "tobymao/sqlglot",
+      "created_at": "2025-04-04T13:34:16+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.tobymao_1776_sqlglot-4941:latest"
+    },
+    {
+      "position": 177,
+      "batch": null,
+      "instance_id": "hynek__svcs-140",
+      "repo": "hynek/svcs",
+      "created_at": "2025-09-10T14:10:27+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.hynek_1776_svcs-140:latest"
+    },
+    {
+      "position": 178,
+      "batch": null,
+      "instance_id": "mitmproxy__pdoc-806",
+      "repo": "mitmproxy/pdoc",
+      "created_at": "2025-05-04T12:13:14+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.mitmproxy_1776_pdoc-806:latest"
+    },
+    {
+      "position": 179,
+      "batch": null,
+      "instance_id": "tskit-dev__tskit-3274",
+      "repo": "tskit-dev/tskit",
+      "created_at": "2025-09-19T11:19:31+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.tskit-dev_1776_tskit-3274:latest"
+    },
+    {
+      "position": 180,
+      "batch": null,
+      "instance_id": "docling-project__docling-2983",
+      "repo": "docling-project/docling",
+      "created_at": "2026-02-12T00:31:36+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.docling-project_1776_docling-2983:latest"
+    },
+    {
+      "position": 181,
+      "batch": null,
+      "instance_id": "astropy__astroquery-3224",
+      "repo": "astropy/astroquery",
+      "created_at": "2025-02-22T06:50:00+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.astropy_1776_astroquery-3224:latest"
+    },
+    {
+      "position": 182,
+      "batch": null,
+      "instance_id": "NeurodataWithoutBorders__pynwb-2060",
+      "repo": "NeurodataWithoutBorders/pynwb",
+      "created_at": "2025-03-19T19:53:11+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.neurodatawithoutborders_1776_pynwb-2060:latest"
+    },
+    {
+      "position": 183,
+      "batch": null,
+      "instance_id": "scott-huberty__eyelinkio-22",
+      "repo": "scott-huberty/eyelinkio",
+      "created_at": "2025-02-05T21:17:46+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.scott-huberty_1776_eyelinkio-22:latest"
+    },
+    {
+      "position": 184,
+      "batch": null,
+      "instance_id": "gammapy__gammapy-6409",
+      "repo": "gammapy/gammapy",
+      "created_at": "2026-02-18T02:04:56+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.gammapy_1776_gammapy-6409:latest"
+    },
+    {
+      "position": 185,
+      "batch": null,
+      "instance_id": "UXARRAY__uxarray-1423",
+      "repo": "UXARRAY/uxarray",
+      "created_at": "2025-12-10T18:10:00+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.uxarray_1776_uxarray-1423:latest"
+    },
+    {
+      "position": 186,
+      "batch": null,
+      "instance_id": "astropy__astropy-17984",
+      "repo": "astropy/astropy",
+      "created_at": "2025-04-07T18:38:00+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.astropy_1776_astropy-17984:latest"
+    },
+    {
+      "position": 187,
+      "batch": null,
+      "instance_id": "BerriAI__litellm-16899",
+      "repo": "BerriAI/litellm",
+      "created_at": "2025-11-21T00:28:57+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.berriai_1776_litellm-16899:latest"
+    },
+    {
+      "position": 188,
+      "batch": null,
+      "instance_id": "dstl__Stone-Soup-1167",
+      "repo": "dstl/Stone-Soup",
+      "created_at": "2025-05-15T16:59:34+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.dstl_1776_stone-soup-1167:latest"
+    },
+    {
+      "position": 189,
+      "batch": null,
+      "instance_id": "SpikeInterface__spikeinterface-3829",
+      "repo": "SpikeInterface/spikeinterface",
+      "created_at": "2025-04-02T09:24:15+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.spikeinterface_1776_spikeinterface-3829:latest"
+    },
+    {
+      "position": 190,
+      "batch": null,
+      "instance_id": "scikit-rf__scikit-rf-1256",
+      "repo": "scikit-rf/scikit-rf",
+      "created_at": "2025-02-22T22:22:44+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.scikit-rf_1776_scikit-rf-1256:latest"
+    },
+    {
+      "position": 191,
+      "batch": null,
+      "instance_id": "BerriAI__litellm-16550",
+      "repo": "BerriAI/litellm",
+      "created_at": "2025-11-12T21:43:47+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.berriai_1776_litellm-16550:latest"
+    },
+    {
+      "position": 192,
+      "batch": null,
+      "instance_id": "milvus-io__pymilvus-3273",
+      "repo": "milvus-io/pymilvus",
+      "created_at": "2026-02-10T05:14:07+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.milvus-io_1776_pymilvus-3273:latest"
+    },
+    {
+      "position": 193,
+      "batch": null,
+      "instance_id": "tobymao__sqlglot-5037",
+      "repo": "tobymao/sqlglot",
+      "created_at": "2025-05-02T14:20:49+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.tobymao_1776_sqlglot-5037:latest"
+    },
+    {
+      "position": 194,
+      "batch": null,
+      "instance_id": "ASPP__pelita-875",
+      "repo": "ASPP/pelita",
+      "created_at": "2025-04-28T23:00:41+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.aspp_1776_pelita-875:latest"
+    },
+    {
+      "position": 195,
+      "batch": null,
+      "instance_id": "biopython__biopython-5005",
+      "repo": "biopython/biopython",
+      "created_at": "2025-06-06T15:06:38+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.biopython_1776_biopython-5005:latest"
+    },
+    {
+      "position": 196,
+      "batch": null,
+      "instance_id": "Lightning-AI__litdata-461",
+      "repo": "Lightning-AI/litdata",
+      "created_at": "2025-02-04T06:08:14+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.lightning-ai_1776_litdata-461:latest"
+    },
+    {
+      "position": 197,
+      "batch": null,
+      "instance_id": "tobymao__sqlglot-6632",
+      "repo": "tobymao/sqlglot",
+      "created_at": "2025-12-24T10:32:13+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.tobymao_1776_sqlglot-6632:latest"
+    },
+    {
+      "position": 198,
+      "batch": null,
+      "instance_id": "Cambridge-ICCS__TCTrack-118",
+      "repo": "Cambridge-ICCS/TCTrack",
+      "created_at": "2025-12-04T11:09:49+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.cambridge-iccs_1776_tctrack-118:latest"
+    },
+    {
+      "position": 199,
+      "batch": null,
+      "instance_id": "sopel-irc__sopel-2653",
+      "repo": "sopel-irc/sopel",
+      "created_at": "2025-02-01T01:46:38+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.sopel-irc_1776_sopel-2653:latest"
+    },
+    {
+      "position": 200,
+      "batch": null,
+      "instance_id": "ets-labs__python-dependency-injector-886",
+      "repo": "ets-labs/python-dependency-injector",
+      "created_at": "2025-05-18T09:13:13+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.ets-labs_1776_python-dependency-injector-886:latest"
+    },
+    {
+      "position": 201,
+      "batch": null,
+      "instance_id": "BrianPugh__cyclopts-701",
+      "repo": "BrianPugh/cyclopts",
+      "created_at": "2025-11-22T02:24:34+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.brianpugh_1776_cyclopts-701:latest"
+    },
+    {
+      "position": 202,
+      "batch": null,
+      "instance_id": "sympy__sympy-28738",
+      "repo": "sympy/sympy",
+      "created_at": "2025-12-10T05:53:32+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.sympy_1776_sympy-28738:latest"
+    },
+    {
+      "position": 203,
+      "batch": null,
+      "instance_id": "CS-SI__eodag-1717",
+      "repo": "CS-SI/eodag",
+      "created_at": "2025-07-01T16:44:39+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.cs-si_1776_eodag-1717:latest"
+    },
+    {
+      "position": 204,
+      "batch": null,
+      "instance_id": "omni-us__jsonargparse-707",
+      "repo": "omni-us/jsonargparse",
+      "created_at": "2025-04-16T05:25:35+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.omni-us_1776_jsonargparse-707:latest"
+    },
+    {
+      "position": 205,
+      "batch": null,
+      "instance_id": "BerriAI__litellm-16526",
+      "repo": "BerriAI/litellm",
+      "created_at": "2025-11-12T12:28:12+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.berriai_1776_litellm-16526:latest"
+    },
+    {
+      "position": 206,
+      "batch": null,
+      "instance_id": "astropy__astropy-18005",
+      "repo": "astropy/astropy",
+      "created_at": "2025-04-11T14:33:48+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.astropy_1776_astropy-18005:latest"
+    },
+    {
+      "position": 207,
+      "batch": null,
+      "instance_id": "pydata__sparse-870",
+      "repo": "pydata/sparse",
+      "created_at": "2025-05-10T04:47:21+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.pydata_1776_sparse-870:latest"
+    },
+    {
+      "position": 208,
+      "batch": null,
+      "instance_id": "macbre__sql-metadata-553",
+      "repo": "macbre/sql-metadata",
+      "created_at": "2025-05-04T15:45:49+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.macbre_1776_sql-metadata-553:latest"
+    },
+    {
+      "position": 209,
+      "batch": null,
+      "instance_id": "scipp__plopp-422",
+      "repo": "scipp/plopp",
+      "created_at": "2025-03-10T09:41:34+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.scipp_1776_plopp-422:latest"
+    },
+    {
+      "position": 210,
+      "batch": null,
+      "instance_id": "collective__icalendar-878",
+      "repo": "collective/icalendar",
+      "created_at": "2025-07-16T16:18:05+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.collective_1776_icalendar-878:latest"
+    },
+    {
+      "position": 211,
+      "batch": null,
+      "instance_id": "keras-team__keras-22138",
+      "repo": "keras-team/keras",
+      "created_at": "2026-02-09T16:28:44+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.keras-team_1776_keras-22138:latest"
+    },
+    {
+      "position": 212,
+      "batch": null,
+      "instance_id": "microsoft__Agents-for-python-264",
+      "repo": "microsoft/Agents-for-python",
+      "created_at": "2025-12-01T18:05:40+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.microsoft_1776_agents-for-python-264:latest"
+    },
+    {
+      "position": 213,
+      "batch": null,
+      "instance_id": "vndee__llm-sandbox-101",
+      "repo": "vndee/llm-sandbox",
+      "created_at": "2025-10-07T03:43:51+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.vndee_1776_llm-sandbox-101:latest"
+    },
+    {
+      "position": 214,
+      "batch": null,
+      "instance_id": "delgan__loguru-1425",
+      "repo": "Delgan/loguru",
+      "created_at": "2026-01-04T15:16:08+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.delgan_1776_loguru-1425:latest"
+    },
+    {
+      "position": 215,
+      "batch": null,
+      "instance_id": "stan-dev__cmdstanpy-801",
+      "repo": "stan-dev/cmdstanpy",
+      "created_at": "2025-08-07T02:32:53+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.stan-dev_1776_cmdstanpy-801:latest"
+    },
+    {
+      "position": 216,
+      "batch": null,
+      "instance_id": "agronholm__sqlacodegen-371",
+      "repo": "agronholm/sqlacodegen",
+      "created_at": "2025-02-24T00:40:57+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.agronholm_1776_sqlacodegen-371:latest"
+    },
+    {
+      "position": 217,
+      "batch": null,
+      "instance_id": "streamlink__streamlink-6420",
+      "repo": "streamlink/streamlink",
+      "created_at": "2025-02-02T23:10:13+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.streamlink_1776_streamlink-6420:latest"
+    },
+    {
+      "position": 218,
+      "batch": null,
+      "instance_id": "tobymao__sqlglot-5015",
+      "repo": "tobymao/sqlglot",
+      "created_at": "2025-04-25T21:31:36+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.tobymao_1776_sqlglot-5015:latest"
+    },
+    {
+      "position": 219,
+      "batch": null,
+      "instance_id": "asottile__dead-204",
+      "repo": "asottile/dead",
+      "created_at": "2025-02-08T19:41:24+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.asottile_1776_dead-204:latest"
+    },
+    {
+      "position": 220,
+      "batch": null,
+      "instance_id": "scikit-learn__scikit-learn-33168",
+      "repo": "scikit-learn/scikit-learn",
+      "created_at": "2026-02-01T21:08:10+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.scikit-learn_1776_scikit-learn-33168:latest"
+    },
+    {
+      "position": 221,
+      "batch": null,
+      "instance_id": "equinor__ert-12491",
+      "repo": "equinor/ert",
+      "created_at": "2025-12-11T07:05:40+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.equinor_1776_ert-12491:latest"
+    },
+    {
+      "position": 222,
+      "batch": null,
+      "instance_id": "google__flax-4681",
+      "repo": "google/flax",
+      "created_at": "2025-04-04T00:52:21+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.google_1776_flax-4681:latest"
+    },
+    {
+      "position": 223,
+      "batch": null,
+      "instance_id": "materialsproject__custodian-379",
+      "repo": "materialsproject/custodian",
+      "created_at": "2025-05-12T17:12:04+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.materialsproject_1776_custodian-379:latest"
+    },
+    {
+      "position": 224,
+      "batch": null,
+      "instance_id": "matthewwithanm__python-markdownify-200",
+      "repo": "matthewwithanm/python-markdownify",
+      "created_at": "2025-03-01T16:01:32+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.matthewwithanm_1776_python-markdownify-200:latest"
+    },
+    {
+      "position": 225,
+      "batch": null,
+      "instance_id": "tox-dev__sphinx-autodoc-typehints-607",
+      "repo": "tox-dev/sphinx-autodoc-typehints",
+      "created_at": "2026-02-17T21:41:44+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.tox-dev_1776_sphinx-autodoc-typehints-607:latest"
+    },
+    {
+      "position": 226,
+      "batch": null,
+      "instance_id": "zwicker-group__py-pde-683",
+      "repo": "zwicker-group/py-pde",
+      "created_at": "2025-03-21T15:58:57+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.zwicker-group_1776_py-pde-683:latest"
+    },
+    {
+      "position": 227,
+      "batch": null,
+      "instance_id": "discos__srt-single-dish-tools-268",
+      "repo": "discos/srt-single-dish-tools",
+      "created_at": "2025-03-24T19:11:32+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.discos_1776_srt-single-dish-tools-268:latest"
+    },
+    {
+      "position": 228,
+      "batch": null,
+      "instance_id": "pandas-dev__pandas-64796",
+      "repo": "pandas-dev/pandas",
+      "created_at": "2026-03-23T21:00:36+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.pandas-dev_1776_pandas-64796:latest"
+    },
+    {
+      "position": 229,
+      "batch": null,
+      "instance_id": "BrianPugh__cyclopts-609",
+      "repo": "BrianPugh/cyclopts",
+      "created_at": "2025-10-16T13:05:59+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.brianpugh_1776_cyclopts-609:latest"
+    },
+    {
+      "position": 230,
+      "batch": null,
+      "instance_id": "usnistgov__mass-330",
+      "repo": "usnistgov/mass",
+      "created_at": "2025-05-07T19:51:49+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.usnistgov_1776_mass-330:latest"
+    },
+    {
+      "position": 231,
+      "batch": null,
+      "instance_id": "sigstore__sigstore-python-1652",
+      "repo": "sigstore/sigstore-python",
+      "created_at": "2026-01-12T09:37:57+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.sigstore_1776_sigstore-python-1652:latest"
+    },
+    {
+      "position": 232,
+      "batch": null,
+      "instance_id": "microsoft__fabric-cicd-394",
+      "repo": "microsoft/fabric-cicd",
+      "created_at": "2025-07-03T16:33:39+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.microsoft_1776_fabric-cicd-394:latest"
+    },
+    {
+      "position": 233,
+      "batch": null,
+      "instance_id": "agronholm__sqlacodegen-370",
+      "repo": "agronholm/sqlacodegen",
+      "created_at": "2025-02-22T23:29:30+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.agronholm_1776_sqlacodegen-370:latest"
+    },
+    {
+      "position": 234,
+      "batch": null,
+      "instance_id": "marcosschroh__dataclasses-avroschema-870",
+      "repo": "marcosschroh/dataclasses-avroschema",
+      "created_at": "2025-06-26T08:15:50+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.marcosschroh_1776_dataclasses-avroschema-870:latest"
+    },
+    {
+      "position": 235,
+      "batch": null,
+      "instance_id": "tox-dev__tox-3846",
+      "repo": "tox-dev/tox",
+      "created_at": "2026-03-03T15:34:23+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.tox-dev_1776_tox-3846:latest"
+    },
+    {
+      "position": 236,
+      "batch": null,
+      "instance_id": "BerriAI__litellm-17027",
+      "repo": "BerriAI/litellm",
+      "created_at": "2025-11-24T14:49:20+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.berriai_1776_litellm-17027:latest"
+    },
+    {
+      "position": 237,
+      "batch": null,
+      "instance_id": "PyPSA__PyPSA-1414",
+      "repo": "PyPSA/PyPSA",
+      "created_at": "2025-10-20T07:36:20+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.pypsa_1776_pypsa-1414:latest"
+    },
+    {
+      "position": 238,
+      "batch": null,
+      "instance_id": "sdv-dev__SDMetrics-723",
+      "repo": "sdv-dev/SDMetrics",
+      "created_at": "2025-02-12T15:57:38+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.sdv-dev_1776_sdmetrics-723:latest"
+    },
+    {
+      "position": 239,
+      "batch": null,
+      "instance_id": "openai__openai-agents-python-1782",
+      "repo": "openai/openai-agents-python",
+      "created_at": "2025-09-22T08:52:23+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.openai_1776_openai-agents-python-1782:latest"
+    },
+    {
+      "position": 240,
+      "batch": null,
+      "instance_id": "sympy__sympy-27809",
+      "repo": "sympy/sympy",
+      "created_at": "2025-03-22T09:09:50+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.sympy_1776_sympy-27809:latest"
+    },
+    {
+      "position": 241,
+      "batch": null,
+      "instance_id": "jpadilla__pyjwt-1040",
+      "repo": "jpadilla/pyjwt",
+      "created_at": "2025-02-21T22:22:15+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.jpadilla_1776_pyjwt-1040:latest"
+    },
+    {
+      "position": 242,
+      "batch": null,
+      "instance_id": "tox-dev__tox-3810",
+      "repo": "tox-dev/tox",
+      "created_at": "2026-02-22T06:43:19+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.tox-dev_1776_tox-3810:latest"
+    },
+    {
+      "position": 243,
+      "batch": null,
+      "instance_id": "python-trio__trio-3280",
+      "repo": "python-trio/trio",
+      "created_at": "2025-06-06T02:19:22+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.python-trio_1776_trio-3280:latest"
+    },
+    {
+      "position": 244,
+      "batch": null,
+      "instance_id": "sdv-dev__SDV-2709",
+      "repo": "sdv-dev/SDV",
+      "created_at": "2025-10-06T16:44:48+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.sdv-dev_1776_sdv-2709:latest"
+    },
+    {
+      "position": 245,
+      "batch": null,
+      "instance_id": "pydata__xarray-10035",
+      "repo": "pydata/xarray",
+      "created_at": "2025-02-07T08:52:58+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.pydata_1776_xarray-10035:latest"
+    },
+    {
+      "position": 246,
+      "batch": null,
+      "instance_id": "materialsproject__custodian-381",
+      "repo": "materialsproject/custodian",
+      "created_at": "2025-05-15T15:25:11+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.materialsproject_1776_custodian-381:latest"
+    },
+    {
+      "position": 247,
+      "batch": null,
+      "instance_id": "pypa__virtualenv-2921",
+      "repo": "pypa/virtualenv",
+      "created_at": "2025-08-01T14:12:22+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.pypa_1776_virtualenv-2921:latest"
+    },
+    {
+      "position": 248,
+      "batch": null,
+      "instance_id": "nolar__kopf-1225",
+      "repo": "nolar/kopf",
+      "created_at": "2026-01-30T16:28:51+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.nolar_1776_kopf-1225:latest"
+    },
+    {
+      "position": 249,
+      "batch": null,
+      "instance_id": "nipreps__smriprep-487",
+      "repo": "nipreps/smriprep",
+      "created_at": "2025-08-07T16:41:18+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.nipreps_1776_smriprep-487:latest"
+    },
+    {
+      "position": 250,
+      "batch": null,
+      "instance_id": "prometheus__client_python-1134",
+      "repo": "prometheus/client_python",
+      "created_at": "2025-09-11T19:17:48+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.prometheus_1776_client_python-1134:latest"
+    },
+    {
+      "position": 251,
+      "batch": null,
+      "instance_id": "pandas-dev__pandas-64092",
+      "repo": "pandas-dev/pandas",
+      "created_at": "2026-02-09T14:59:59+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.pandas-dev_1776_pandas-64092:latest"
+    },
+    {
+      "position": 252,
+      "batch": null,
+      "instance_id": "piskvorky__smart_open-892",
+      "repo": "piskvorky/smart_open",
+      "created_at": "2025-10-11T19:46:17+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.piskvorky_1776_smart_open-892:latest"
+    },
+    {
+      "position": 253,
+      "batch": null,
+      "instance_id": "isledecomp__reccmp-142",
+      "repo": "isledecomp/reccmp",
+      "created_at": "2025-06-18T03:42:45+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.isledecomp_1776_reccmp-142:latest"
+    },
+    {
+      "position": 254,
+      "batch": null,
+      "instance_id": "BerriAI__litellm-16852",
+      "repo": "BerriAI/litellm",
+      "created_at": "2025-11-19T22:44:09+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.berriai_1776_litellm-16852:latest"
+    },
+    {
+      "position": 255,
+      "batch": null,
+      "instance_id": "package-url__packageurl-python-178",
+      "repo": "package-url/packageurl-python",
+      "created_at": "2025-02-05T22:33:11+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.package-url_1776_packageurl-python-178:latest"
+    },
+    {
+      "position": 256,
+      "batch": null,
+      "instance_id": "pypest__pyemu-588",
+      "repo": "pypest/pyemu",
+      "created_at": "2025-05-02T06:15:07+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.pypest_1776_pyemu-588:latest"
+    },
+    {
+      "position": 257,
+      "batch": null,
+      "instance_id": "python-trio__trio-3334",
+      "repo": "python-trio/trio",
+      "created_at": "2025-09-21T02:26:29+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.python-trio_1776_trio-3334:latest"
+    },
+    {
+      "position": 258,
+      "batch": null,
+      "instance_id": "python-pillow__Pillow-8938",
+      "repo": "python-pillow/Pillow",
+      "created_at": "2025-04-29T05:01:18+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.python-pillow_1776_pillow-8938:latest"
+    },
+    {
+      "position": 259,
+      "batch": null,
+      "instance_id": "pytest-dev__pyfakefs-1269",
+      "repo": "pytest-dev/pyfakefs",
+      "created_at": "2026-01-13T00:14:22+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.pytest-dev_1776_pyfakefs-1269:latest"
+    },
+    {
+      "position": 260,
+      "batch": null,
+      "instance_id": "qBraid__pyqasm-168",
+      "repo": "qBraid/pyqasm",
+      "created_at": "2025-04-03T11:03:49+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.qbraid_1776_pyqasm-168:latest"
+    },
+    {
+      "position": 261,
+      "batch": null,
+      "instance_id": "mpmath__mpmath-992",
+      "repo": "mpmath/mpmath",
+      "created_at": "2025-08-14T12:52:09+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.mpmath_1776_mpmath-992:latest"
+    },
+    {
+      "position": 262,
+      "batch": null,
+      "instance_id": "omni-us__jsonargparse-839",
+      "repo": "omni-us/jsonargparse",
+      "created_at": "2026-02-02T06:14:29+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.omni-us_1776_jsonargparse-839:latest"
+    },
+    {
+      "position": 263,
+      "batch": null,
+      "instance_id": "oemof__tespy-653",
+      "repo": "oemof/tespy",
+      "created_at": "2025-04-30T20:14:11+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.oemof_1776_tespy-653:latest"
+    },
+    {
+      "position": 264,
+      "batch": null,
+      "instance_id": "pydata__xarray-10863",
+      "repo": "pydata/xarray",
+      "created_at": "2025-10-17T14:10:14+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.pydata_1776_xarray-10863:latest"
+    },
+    {
+      "position": 265,
+      "batch": null,
+      "instance_id": "mesonbuild__meson-14291",
+      "repo": "mesonbuild/meson",
+      "created_at": "2025-02-22T12:41:28+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.mesonbuild_1776_meson-14291:latest"
+    },
+    {
+      "position": 266,
+      "batch": null,
+      "instance_id": "astropy__ccdproc-901",
+      "repo": "astropy/ccdproc",
+      "created_at": "2025-07-13T21:05:06+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.astropy_1776_ccdproc-901:latest"
+    },
+    {
+      "position": 267,
+      "batch": null,
+      "instance_id": "pgmpy__pgmpy-3137",
+      "repo": "pgmpy/pgmpy",
+      "created_at": "2026-03-22T09:18:02+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.pgmpy_1776_pgmpy-3137:latest"
+    },
+    {
+      "position": 268,
+      "batch": null,
+      "instance_id": "XKNX__xknx-1663",
+      "repo": "XKNX/xknx",
+      "created_at": "2025-02-18T20:35:56+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.xknx_1776_xknx-1663:latest"
+    },
+    {
+      "position": 269,
+      "batch": null,
+      "instance_id": "schemathesis__schemathesis-3195",
+      "repo": "schemathesis/schemathesis",
+      "created_at": "2025-10-22T13:54:22+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.schemathesis_1776_schemathesis-3195:latest"
+    },
+    {
+      "position": 270,
+      "batch": null,
+      "instance_id": "pymc-devs__pymc-7858",
+      "repo": "pymc-devs/pymc",
+      "created_at": "2025-07-20T11:06:00+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.pymc-devs_1776_pymc-7858:latest"
+    },
+    {
+      "position": 271,
+      "batch": null,
+      "instance_id": "genericmappingtools__pygmt-4342",
+      "repo": "GenericMappingTools/pygmt",
+      "created_at": "2026-01-12T03:26:55+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.genericmappingtools_1776_pygmt-4342:latest"
+    },
+    {
+      "position": 272,
+      "batch": null,
+      "instance_id": "scikit-learn__scikit-learn-33565",
+      "repo": "scikit-learn/scikit-learn",
+      "created_at": "2026-03-17T10:54:06+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.scikit-learn_1776_scikit-learn-33565:latest"
+    },
+    {
+      "position": 273,
+      "batch": null,
+      "instance_id": "mwouts__jupytext-1366",
+      "repo": "mwouts/jupytext",
+      "created_at": "2025-03-13T20:08:58+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.mwouts_1776_jupytext-1366:latest"
+    },
+    {
+      "position": 274,
+      "batch": null,
+      "instance_id": "bvanelli__actualpy-120",
+      "repo": "bvanelli/actualpy",
+      "created_at": "2025-03-01T22:40:32+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.bvanelli_1776_actualpy-120:latest"
+    },
+    {
+      "position": 275,
+      "batch": null,
+      "instance_id": "BerriAI__litellm-16997",
+      "repo": "BerriAI/litellm",
+      "created_at": "2025-11-23T10:54:24+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.berriai_1776_litellm-16997:latest"
+    },
+    {
+      "position": 276,
+      "batch": null,
+      "instance_id": "BerriAI__litellm-16320",
+      "repo": "BerriAI/litellm",
+      "created_at": "2025-11-06T12:37:01+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.berriai_1776_litellm-16320:latest"
+    },
+    {
+      "position": 277,
+      "batch": null,
+      "instance_id": "cpp-linter__cpp-linter-hooks-142",
+      "repo": "cpp-linter/cpp-linter-hooks",
+      "created_at": "2025-11-04T17:20:52+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.cpp-linter_1776_cpp-linter-hooks-142:latest"
+    },
+    {
+      "position": 278,
+      "batch": null,
+      "instance_id": "astropy__astropy-18868",
+      "repo": "astropy/astropy",
+      "created_at": "2025-11-10T18:12:30+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.astropy_1776_astropy-18868:latest"
+    },
+    {
+      "position": 279,
+      "batch": null,
+      "instance_id": "spack__spack-51723",
+      "repo": "spack/spack",
+      "created_at": "2025-12-09T21:12:05+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.spack_1776_spack-51723:latest"
+    },
+    {
+      "position": 280,
+      "batch": null,
+      "instance_id": "careamics__careamics-688",
+      "repo": "CAREamics/careamics",
+      "created_at": "2026-01-20T14:30:22+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.careamics_1776_careamics-688:latest"
+    },
+    {
+      "position": 281,
+      "batch": null,
+      "instance_id": "astropy__astropy-17800",
+      "repo": "astropy/astropy",
+      "created_at": "2025-02-20T09:25:06+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.astropy_1776_astropy-17800:latest"
+    },
+    {
+      "position": 282,
+      "batch": null,
+      "instance_id": "Ouranosinc__xclim-2225",
+      "repo": "Ouranosinc/xclim",
+      "created_at": "2025-08-15T19:06:25+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.ouranosinc_1776_xclim-2225:latest"
+    },
+    {
+      "position": 283,
+      "batch": null,
+      "instance_id": "BerriAI__litellm-16429",
+      "repo": "BerriAI/litellm",
+      "created_at": "2025-11-10T02:39:39+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.berriai_1776_litellm-16429:latest"
+    },
+    {
+      "position": 284,
+      "batch": null,
+      "instance_id": "astropy__astropy-18681",
+      "repo": "astropy/astropy",
+      "created_at": "2025-10-05T18:06:54+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.astropy_1776_astropy-18681:latest"
+    },
+    {
+      "position": 285,
+      "batch": null,
+      "instance_id": "Aunsiels__pyformlang-32",
+      "repo": "Aunsiels/pyformlang",
+      "created_at": "2025-05-08T11:03:53+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.aunsiels_1776_pyformlang-32:latest"
+    },
+    {
+      "position": 286,
+      "batch": null,
+      "instance_id": "googleapis__python-api-core-821",
+      "repo": "googleapis/python-api-core",
+      "created_at": "2025-05-23T16:22:42+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.googleapis_1776_python-api-core-821:latest"
+    },
+    {
+      "position": 287,
+      "batch": null,
+      "instance_id": "sympy__sympy-28714",
+      "repo": "sympy/sympy",
+      "created_at": "2025-12-08T10:50:36+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.sympy_1776_sympy-28714:latest"
+    },
+    {
+      "position": 288,
+      "batch": null,
+      "instance_id": "astropy__astropy-18424",
+      "repo": "astropy/astropy",
+      "created_at": "2025-07-13T18:34:15+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.astropy_1776_astropy-18424:latest"
+    },
+    {
+      "position": 289,
+      "batch": null,
+      "instance_id": "pydata__xarray-10723",
+      "repo": "pydata/xarray",
+      "created_at": "2025-09-09T11:10:35+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.pydata_1776_xarray-10723:latest"
+    },
+    {
+      "position": 290,
+      "batch": null,
+      "instance_id": "scipy__scipy-24282",
+      "repo": "scipy/scipy",
+      "created_at": "2026-01-06T00:20:58+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.scipy_1776_scipy-24282:latest"
+    },
+    {
+      "position": 291,
+      "batch": null,
+      "instance_id": "calliope-project__calliope-854",
+      "repo": "calliope-project/calliope",
+      "created_at": "2025-12-05T16:26:57+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.calliope-project_1776_calliope-854:latest"
+    },
+    {
+      "position": 292,
+      "batch": null,
+      "instance_id": "agronholm__sqlacodegen-375",
+      "repo": "agronholm/sqlacodegen",
+      "created_at": "2025-02-25T20:54:06+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.agronholm_1776_sqlacodegen-375:latest"
+    },
+    {
+      "position": 293,
+      "batch": null,
+      "instance_id": "bas-amop__PolarRoute-server-159",
+      "repo": "bas-amop/PolarRoute-server",
+      "created_at": "2025-11-14T18:15:03+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.bas-amop_1776_polarroute-server-159:latest"
+    },
+    {
+      "position": 294,
+      "batch": null,
+      "instance_id": "spdx__tools-python-855",
+      "repo": "spdx/tools-python",
+      "created_at": "2025-07-01T09:23:06+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.spdx_1776_tools-python-855:latest"
+    },
+    {
+      "position": 295,
+      "batch": null,
+      "instance_id": "sympy__sympy-28570",
+      "repo": "sympy/sympy",
+      "created_at": "2025-11-09T02:24:33+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.sympy_1776_sympy-28570:latest"
+    },
+    {
+      "position": 296,
+      "batch": null,
+      "instance_id": "matthewwithanm__python-markdownify-230",
+      "repo": "matthewwithanm/python-markdownify",
+      "created_at": "2025-06-29T12:29:32+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.matthewwithanm_1776_python-markdownify-230:latest"
+    },
+    {
+      "position": 297,
+      "batch": null,
+      "instance_id": "getmoto__moto-9549",
+      "repo": "getmoto/moto",
+      "created_at": "2025-12-14T05:48:10+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.getmoto_1776_moto-9549:latest"
+    },
+    {
+      "position": 298,
+      "batch": null,
+      "instance_id": "ethereum__web3.py-3604",
+      "repo": "ethereum/web3.py",
+      "created_at": "2025-02-04T18:39:15+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.ethereum_1776_web3.py-3604:latest"
+    },
+    {
+      "position": 299,
+      "batch": null,
+      "instance_id": "reagento__dishka-512",
+      "repo": "reagento/dishka",
+      "created_at": "2025-08-02T10:34:01+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.reagento_1776_dishka-512:latest"
+    },
+    {
+      "position": 300,
+      "batch": null,
+      "instance_id": "scitokens__scitokens-202",
+      "repo": "scitokens/scitokens",
+      "created_at": "2025-02-18T16:17:11+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.scitokens_1776_scitokens-202:latest"
+    },
+    {
+      "position": 301,
+      "batch": null,
+      "instance_id": "koxudaxi__datamodel-code-generator-2993",
+      "repo": "koxudaxi/datamodel-code-generator",
+      "created_at": "2026-02-14T04:01:06+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.koxudaxi_1776_datamodel-code-generator-2993:latest"
+    },
+    {
+      "position": 302,
+      "batch": null,
+      "instance_id": "google__flax-5171",
+      "repo": "google/flax",
+      "created_at": "2026-01-06T16:34:00+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.google_1776_flax-5171:latest"
+    },
+    {
+      "position": 303,
+      "batch": null,
+      "instance_id": "sktime__sktime-8921",
+      "repo": "sktime/sktime",
+      "created_at": "2025-10-05T19:27:15+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.sktime_1776_sktime-8921:latest"
+    },
+    {
+      "position": 304,
+      "batch": null,
+      "instance_id": "yt-project__unyt-593",
+      "repo": "yt-project/unyt",
+      "created_at": "2025-10-08T12:18:15+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.yt-project_1776_unyt-593:latest"
+    },
+    {
+      "position": 305,
+      "batch": null,
+      "instance_id": "conan-io__conan-19604",
+      "repo": "conan-io/conan",
+      "created_at": "2026-02-11T16:04:19+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.conan-io_1776_conan-19604:latest"
+    },
+    {
+      "position": 306,
+      "batch": null,
+      "instance_id": "boxed__mutmut-363",
+      "repo": "boxed/mutmut",
+      "created_at": "2025-02-06T14:51:06+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.boxed_1776_mutmut-363:latest"
+    },
+    {
+      "position": 307,
+      "batch": null,
+      "instance_id": "tobymao__sqlglot-6346",
+      "repo": "tobymao/sqlglot",
+      "created_at": "2025-11-18T11:03:24+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.tobymao_1776_sqlglot-6346:latest"
+    },
+    {
+      "position": 308,
+      "batch": null,
+      "instance_id": "sympy__sympy-27559",
+      "repo": "sympy/sympy",
+      "created_at": "2025-02-06T15:57:57+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.sympy_1776_sympy-27559:latest"
+    },
+    {
+      "position": 309,
+      "batch": null,
+      "instance_id": "angr__claripy-603",
+      "repo": "angr/claripy",
+      "created_at": "2025-03-04T01:00:43+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.angr_1776_claripy-603:latest"
+    },
+    {
+      "position": 310,
+      "batch": null,
+      "instance_id": "omni-us__jsonargparse-667",
+      "repo": "omni-us/jsonargparse",
+      "created_at": "2025-02-03T06:32:06+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.omni-us_1776_jsonargparse-667:latest"
+    },
+    {
+      "position": 311,
+      "batch": null,
+      "instance_id": "lmstudio-ai__lmstudio-python-110",
+      "repo": "lmstudio-ai/lmstudio-python",
+      "created_at": "2025-06-30T16:10:32+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.lmstudio-ai_1776_lmstudio-python-110:latest"
+    },
+    {
+      "position": 312,
+      "batch": null,
+      "instance_id": "pandas-dev__pandas-60896",
+      "repo": "pandas-dev/pandas",
+      "created_at": "2025-02-09T08:59:34+00:00",
+      "docker_image": "swerebench/sweb.eval.x86_64.pandas-dev_1776_pandas-60896:latest"
+    }
+  ],
+  "rule": {
+    "cutoff": "2025-01",
+    "interface": "excluded",
+    "exclude": "current 64 and their variants",
+    "gold_source_files": 1,
+    "max_changed_lines": 30,
+    "test_re": "(^|/)(tests?|testing)/|(^|/)test_[^/]*$|_test\\.py$|(^|/)conftest\\.py$",
+    "doc_re": "(^|/)(docs?|doc_src|changelog\\.d|changes|news)/|\\.(md|rst|txt)$|(^|/)(CHANGELOG|CHANGES|HISTORY|NEWS)[^/]*$"
+  },
+  "_about": "The development half of plan revision 5's pools. manifest_hash is the full draft manifest's (both halves); the evaluation half stays out of the repository until the freeze.",
+  "evaluation_ids_sha256": "sha256:ba1a3dd8f02482a9ac46c84e3e2a2b61eaa6a0d64adf309469bb2f65a1b85381"
+}

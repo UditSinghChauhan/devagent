@@ -39,6 +39,7 @@ from devagent.swe.tasks import (  # noqa: E402
     tasks_from_splits,
 )
 from devagent.swe.validation import remove_image, run_official_grader  # noqa: E402
+from devagent.utils.jsonl import json_lines  # noqa: E402
 
 MODEL = "gemini/gemini-3.1-flash-lite"
 AGENT_NAME = "mini-swe-agent_gemini-3.1-flash-lite"
@@ -122,7 +123,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     events = []
     if events_path.exists():
-        events = [json.loads(x) for x in events_path.read_text().splitlines() if x.strip()]
+        events = [json.loads(x) for x in json_lines(events_path.read_text())]
     traj = json.loads(traj_path.read_text()) if traj_path.exists() else {}
     trajectory = summarise_trajectory(traj)
     patch = trajectory.pop("patch")

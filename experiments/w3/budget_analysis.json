@@ -1,0 +1,1467 @@
+{
+  "generated_at": "2026-12-18T05:20:06+00:00",
+  "model_calls": 0,
+  "sources": {
+    "w3-probe": "experiments/w3/probe_records.jsonl",
+    "w2-dev": "experiments/w2/dev_records.jsonl"
+  },
+  "definitions": {
+    "categories": "edit > test > view > search > script > other; B1 tools map directly (view, search, edit/create, submit/abstain); B0 bash and B1 run commands by pattern on the command with comments, heredoc bodies and quoted text removed",
+    "edit_pattern": "\\bsed\\s+(?:-\\S*\\s+)*-i|\\bperl\\s+(?:-\\S*\\s+)*-i|\\btee\\b|\\bgit\\s+(?:apply|checkout)\\b|\\bpatch\\s+-|\\b(?:rm|mv|cp)\\s|(?<![0-9&<>=-])>{1,2}\\s*(?!&|/dev/null)[\\w./-]+",
+    "python_write_pattern": "\\.write(?:_text)?\\(|open\\([^)]*['\\\"][wa]",
+    "script_pattern": "(?:^|[;&|(]\\s*)(?:python3?|pip|poetry|uv)\\b",
+    "view_pattern": "(?:^|[;&(]\\s*)(?:cat|head|tail|nl|less|more|sed\\s+-n|awk)\\b",
+    "search_pattern": "(?:^|[;&|(]\\s*)(?:grep|rg|ag|find|ls|tree|git\\s+(?:grep|ls-files|log|show|diff|status))\\b",
+    "test_pattern": "the W2 audit's runner pattern (scripts/audit_campaign.py)",
+    "calls_before_first_X": "number of calls made before the first call containing X; null if never",
+    "gold_view": "a view action (B1 view, or a cat/head/sed -n/... command) naming a file the gold patch changes",
+    "gold_mention": "any action whose arguments or command name a gold file",
+    "view_window": "lines asked for: B1 view end_line-start_line+1 clamped to the tool's 400-line page (no end_line asks for a whole page, counted as whole_page); shell sed -n a,bp or head/tail -n N; unbounded for cat and the like",
+    "calls_by_category": "each call counted once, by its highest-ranked action"
+  },
+  "by_group": {
+    "B0 gemini-3.1-flash-lite": {
+      "attempts": 8,
+      "resolved": 0,
+      "ended_at_call_cap": 3,
+      "median_calls_before_first_edit": 8.5,
+      "attempts_that_never_edited": 0,
+      "median_calls_before_first_gold_view": 2.5,
+      "attempts_that_never_viewed_a_gold_file": 2,
+      "attempts_that_edited_a_gold_file": 5,
+      "median_calls_before_first_gold_edit": 30,
+      "share_of_calls": {
+        "edit": 0.263,
+        "test": 0.005,
+        "view": 0.378,
+        "search": 0.258,
+        "script": 0.075,
+        "other": 0.015,
+        "submit": 0.007,
+        "no_tool": 0.0
+      },
+      "median_repeated_views": 13.0,
+      "median_view_window_lines": 34.5,
+      "attempts_with_test_runs": 2,
+      "median_input_tokens_first_call": 1627.0,
+      "median_input_tokens_at_call_30": 20176,
+      "median_input_tokens_last_call": 30288.5,
+      "median_growth_per_call": 562.0
+    },
+    "B1 gemini-3.1-flash-lite": {
+      "attempts": 8,
+      "resolved": 0,
+      "ended_at_call_cap": 1,
+      "median_calls_before_first_edit": 5.5,
+      "attempts_that_never_edited": 0,
+      "median_calls_before_first_gold_view": 1.0,
+      "attempts_that_never_viewed_a_gold_file": 2,
+      "attempts_that_edited_a_gold_file": 5,
+      "median_calls_before_first_gold_edit": 38,
+      "share_of_calls": {
+        "edit": 0.186,
+        "test": 0.0,
+        "view": 0.296,
+        "search": 0.34,
+        "script": 0.154,
+        "other": 0.01,
+        "submit": 0.013,
+        "no_tool": 0.0
+      },
+      "median_repeated_views": 9.0,
+      "median_view_window_lines": 46,
+      "attempts_with_test_runs": 0,
+      "median_input_tokens_first_call": 2090.0,
+      "median_input_tokens_at_call_30": 25024.5,
+      "median_input_tokens_last_call": 32882.5,
+      "median_growth_per_call": 624.5
+    },
+    "B1 gemini-3.5-flash-lite": {
+      "attempts": 7,
+      "resolved": 0,
+      "ended_at_call_cap": 6,
+      "median_calls_before_first_edit": 39.0,
+      "attempts_that_never_edited": 3,
+      "median_calls_before_first_gold_view": 5,
+      "attempts_that_never_viewed_a_gold_file": 2,
+      "attempts_that_edited_a_gold_file": 2,
+      "median_calls_before_first_gold_edit": 45.0,
+      "share_of_calls": {
+        "edit": 0.044,
+        "test": 0.027,
+        "view": 0.429,
+        "search": 0.308,
+        "script": 0.186,
+        "other": 0.0,
+        "submit": 0.002,
+        "no_tool": 0.005
+      },
+      "median_repeated_views": 12,
+      "median_view_window_lines": 66.0,
+      "attempts_with_test_runs": 5,
+      "median_input_tokens_first_call": 2078,
+      "median_input_tokens_at_call_30": 30939,
+      "median_input_tokens_last_call": 55108,
+      "median_growth_per_call": 899
+    }
+  },
+  "attempts": [
+    {
+      "attempt_id": "astronomy-commons__lsdb-1349__B1__2",
+      "task_id": "astronomy-commons__lsdb-1349",
+      "condition": "B1",
+      "model": "gemini-3.5-flash-lite",
+      "outcome": "no_decision",
+      "cap_hit": "calls",
+      "resolved": false,
+      "calls": 60,
+      "actions": 60,
+      "actions_by_category": {
+        "edit": 3,
+        "test": 1,
+        "view": 17,
+        "search": 14,
+        "script": 25,
+        "other": 0,
+        "submit": 0
+      },
+      "calls_by_category": {
+        "edit": 3,
+        "test": 1,
+        "view": 17,
+        "search": 14,
+        "script": 25,
+        "other": 0,
+        "submit": 0
+      },
+      "calls_before_first_edit": 54,
+      "calls_before_first_gold_view": 5,
+      "calls_before_first_gold_mention": 5,
+      "calls_before_first_gold_edit": 54,
+      "gold_files": [
+        "src/lsdb/io/to_hats.py"
+      ],
+      "edited_a_gold_file": true,
+      "views": 17,
+      "distinct_files_viewed": 9,
+      "repeated_views": 8,
+      "max_views_of_one_file": 8,
+      "view_windows": {
+        "bounded": 17,
+        "unbounded": 0,
+        "whole_page": 0,
+        "at_most_30_lines": 1,
+        "median_lines": 100,
+        "max_lines": 300
+      },
+      "test_runs": 1,
+      "input_tokens": {
+        "first": 1927,
+        "at_call_30": 40851,
+        "last": 94114,
+        "growth_per_call": 1562,
+        "total": 2737789
+      }
+    },
+    {
+      "attempt_id": "macbre__sql-metadata-625_interface__B1__1",
+      "task_id": "macbre__sql-metadata-625_interface",
+      "condition": "B1",
+      "model": "gemini-3.5-flash-lite",
+      "outcome": "no_decision",
+      "cap_hit": "calls",
+      "resolved": false,
+      "calls": 60,
+      "actions": 58,
+      "actions_by_category": {
+        "edit": 3,
+        "test": 2,
+        "view": 9,
+        "search": 9,
+        "script": 35,
+        "other": 0,
+        "submit": 0
+      },
+      "calls_by_category": {
+        "edit": 3,
+        "test": 2,
+        "view": 9,
+        "search": 9,
+        "script": 35,
+        "other": 0,
+        "submit": 0,
+        "no_tool": 2
+      },
+      "calls_before_first_edit": 42,
+      "calls_before_first_gold_view": null,
+      "calls_before_first_gold_mention": null,
+      "calls_before_first_gold_edit": null,
+      "gold_files": [
+        "sql_metadata/nested_resolver.py"
+      ],
+      "edited_a_gold_file": false,
+      "views": 9,
+      "distinct_files_viewed": 2,
+      "repeated_views": 7,
+      "max_views_of_one_file": 8,
+      "view_windows": {
+        "bounded": 9,
+        "unbounded": 0,
+        "whole_page": 0,
+        "at_most_30_lines": 2,
+        "median_lines": 39,
+        "max_lines": 280
+      },
+      "test_runs": 2,
+      "input_tokens": {
+        "first": 1662,
+        "at_call_30": 26587,
+        "last": 42205,
+        "growth_per_call": 687,
+        "total": 1514520
+      }
+    },
+    {
+      "attempt_id": "ultraplot__ultraplot-696__B1__1",
+      "task_id": "ultraplot__ultraplot-696",
+      "condition": "B1",
+      "model": "gemini-3.5-flash-lite",
+      "outcome": "no_decision",
+      "cap_hit": "calls",
+      "resolved": false,
+      "calls": 60,
+      "actions": 60,
+      "actions_by_category": {
+        "edit": 7,
+        "test": 0,
+        "view": 18,
+        "search": 29,
+        "script": 6,
+        "other": 0,
+        "submit": 0
+      },
+      "calls_by_category": {
+        "edit": 7,
+        "test": 0,
+        "view": 18,
+        "search": 29,
+        "script": 6,
+        "other": 0,
+        "submit": 0
+      },
+      "calls_before_first_edit": 3,
+      "calls_before_first_gold_view": 17,
+      "calls_before_first_gold_mention": 17,
+      "calls_before_first_gold_edit": null,
+      "gold_files": [
+        "ultraplot/figure.py"
+      ],
+      "edited_a_gold_file": false,
+      "views": 18,
+      "distinct_files_viewed": 6,
+      "repeated_views": 12,
+      "max_views_of_one_file": 8,
+      "view_windows": {
+        "bounded": 18,
+        "unbounded": 0,
+        "whole_page": 0,
+        "at_most_30_lines": 1,
+        "median_lines": 93.5,
+        "max_lines": 211
+      },
+      "test_runs": 0,
+      "input_tokens": {
+        "first": 2078,
+        "at_call_30": 30939,
+        "last": 55108,
+        "growth_per_call": 899,
+        "total": 1870002
+      }
+    },
+    {
+      "attempt_id": "schemathesis__schemathesis-3778__B1__4",
+      "task_id": "schemathesis__schemathesis-3778",
+      "condition": "B1",
+      "model": "gemini-3.5-flash-lite",
+      "outcome": "no_decision",
+      "cap_hit": "calls",
+      "resolved": false,
+      "calls": 60,
+      "actions": 60,
+      "actions_by_category": {
+        "edit": 0,
+        "test": 0,
+        "view": 30,
+        "search": 30,
+        "script": 0,
+        "other": 0,
+        "submit": 0
+      },
+      "calls_by_category": {
+        "edit": 0,
+        "test": 0,
+        "view": 30,
+        "search": 30,
+        "script": 0,
+        "other": 0,
+        "submit": 0
+      },
+      "calls_before_first_edit": null,
+      "calls_before_first_gold_view": null,
+      "calls_before_first_gold_mention": null,
+      "calls_before_first_gold_edit": null,
+      "gold_files": [
+        "CHANGELOG.md",
+        "src/schemathesis/generation/coverage.py"
+      ],
+      "edited_a_gold_file": false,
+      "views": 30,
+      "distinct_files_viewed": 11,
+      "repeated_views": 19,
+      "max_views_of_one_file": 10,
+      "view_windows": {
+        "bounded": 30,
+        "unbounded": 0,
+        "whole_page": 0,
+        "at_most_30_lines": 9,
+        "median_lines": 36.0,
+        "max_lines": 124
+      },
+      "test_runs": 0,
+      "input_tokens": {
+        "first": 2102,
+        "at_call_30": 29039,
+        "last": 42859,
+        "growth_per_call": 691,
+        "total": 1639473
+      }
+    },
+    {
+      "attempt_id": "pyinfra-dev__pyinfra-1679_interface__B1__1",
+      "task_id": "pyinfra-dev__pyinfra-1679_interface",
+      "condition": "B1",
+      "model": "gemini-3.5-flash-lite",
+      "outcome": "no_decision",
+      "cap_hit": "calls",
+      "resolved": false,
+      "calls": 60,
+      "actions": 60,
+      "actions_by_category": {
+        "edit": 0,
+        "test": 1,
+        "view": 39,
+        "search": 9,
+        "script": 11,
+        "other": 0,
+        "submit": 0
+      },
+      "calls_by_category": {
+        "edit": 0,
+        "test": 1,
+        "view": 39,
+        "search": 9,
+        "script": 11,
+        "other": 0,
+        "submit": 0
+      },
+      "calls_before_first_edit": null,
+      "calls_before_first_gold_view": 1,
+      "calls_before_first_gold_mention": 1,
+      "calls_before_first_gold_edit": null,
+      "gold_files": [
+        "pyproject.toml",
+        "src/pyinfra/connectors/sshuserclient/client.py",
+        "uv.lock"
+      ],
+      "edited_a_gold_file": false,
+      "views": 39,
+      "distinct_files_viewed": 5,
+      "repeated_views": 34,
+      "max_views_of_one_file": 25,
+      "view_windows": {
+        "bounded": 39,
+        "unbounded": 0,
+        "whole_page": 0,
+        "at_most_30_lines": 21,
+        "median_lines": 30,
+        "max_lines": 330
+      },
+      "test_runs": 1,
+      "input_tokens": {
+        "first": 2544,
+        "at_call_30": 30800,
+        "last": 46324,
+        "growth_per_call": 742,
+        "total": 1745980
+      }
+    },
+    {
+      "attempt_id": "itsdnns__docsight-437__B1__1",
+      "task_id": "itsdnns__docsight-437",
+      "condition": "B1",
+      "model": "gemini-3.5-flash-lite",
+      "outcome": "submitted",
+      "cap_hit": null,
+      "resolved": false,
+      "calls": 53,
+      "actions": 53,
+      "actions_by_category": {
+        "edit": 5,
+        "test": 5,
+        "view": 18,
+        "search": 24,
+        "script": 0,
+        "other": 0,
+        "submit": 1
+      },
+      "calls_by_category": {
+        "edit": 5,
+        "test": 5,
+        "view": 18,
+        "search": 24,
+        "script": 0,
+        "other": 0,
+        "submit": 1
+      },
+      "calls_before_first_edit": 36,
+      "calls_before_first_gold_view": 5,
+      "calls_before_first_gold_mention": 5,
+      "calls_before_first_gold_edit": 36,
+      "gold_files": [
+        "app/modules/comparison/routes.py",
+        "app/modules/comparison/static/main.js",
+        "app/modules/comparison/templates/comparison_tab.html",
+        "app/static/js/correlation.js",
+        "app/static/js/journal.js",
+        "app/storage/analysis.py"
+      ],
+      "edited_a_gold_file": true,
+      "views": 18,
+      "distinct_files_viewed": 7,
+      "repeated_views": 11,
+      "max_views_of_one_file": 4,
+      "view_windows": {
+        "bounded": 18,
+        "unbounded": 0,
+        "whole_page": 0,
+        "at_most_30_lines": 1,
+        "median_lines": 81.0,
+        "max_lines": 250
+      },
+      "test_runs": 5,
+      "input_tokens": {
+        "first": 2073,
+        "at_call_30": 78342,
+        "last": 116052,
+        "growth_per_call": 2192,
+        "total": 3698974
+      }
+    },
+    {
+      "attempt_id": "celestoai__smolvm-172__B1__1",
+      "task_id": "celestoai__smolvm-172",
+      "condition": "B1",
+      "model": "gemini-3.5-flash-lite",
+      "outcome": "no_decision",
+      "cap_hit": "calls",
+      "resolved": false,
+      "calls": 60,
+      "actions": 60,
+      "actions_by_category": {
+        "edit": 0,
+        "test": 2,
+        "view": 46,
+        "search": 12,
+        "script": 0,
+        "other": 0,
+        "submit": 0
+      },
+      "calls_by_category": {
+        "edit": 0,
+        "test": 2,
+        "view": 46,
+        "search": 12,
+        "script": 0,
+        "other": 0,
+        "submit": 0
+      },
+      "calls_before_first_edit": null,
+      "calls_before_first_gold_view": 2,
+      "calls_before_first_gold_mention": 2,
+      "calls_before_first_gold_edit": null,
+      "gold_files": [
+        "README.md",
+        "docs/installation.md",
+        "scripts/internal/configure-runtime-sudoers.sh",
+        "scripts/internal/install-firecracker.sh",
+        "scripts/system-setup.sh",
+        "src/smolvm/cli/main.py",
+        "src/smolvm/host/doctor.py",
+        "src/smolvm/host/setup.py"
+      ],
+      "edited_a_gold_file": false,
+      "views": 46,
+      "distinct_files_viewed": 8,
+      "repeated_views": 38,
+      "max_views_of_one_file": 13,
+      "view_windows": {
+        "bounded": 46,
+        "unbounded": 0,
+        "whole_page": 0,
+        "at_most_30_lines": 8,
+        "median_lines": 66.0,
+        "max_lines": 300
+      },
+      "test_runs": 2,
+      "input_tokens": {
+        "first": 3694,
+        "at_call_30": 35939,
+        "last": 61481,
+        "growth_per_call": 979,
+        "total": 2147336
+      }
+    },
+    {
+      "attempt_id": "astronomy-commons__lsdb-1349__B1__1",
+      "task_id": "astronomy-commons__lsdb-1349",
+      "condition": "B1",
+      "model": "gemini-3.1-flash-lite",
+      "outcome": "no_decision",
+      "cap_hit": "tokens",
+      "resolved": false,
+      "calls": 54,
+      "actions": 54,
+      "actions_by_category": {
+        "edit": 14,
+        "test": 0,
+        "view": 21,
+        "search": 8,
+        "script": 11,
+        "other": 0,
+        "submit": 0
+      },
+      "calls_by_category": {
+        "edit": 14,
+        "test": 0,
+        "view": 21,
+        "search": 8,
+        "script": 11,
+        "other": 0,
+        "submit": 0
+      },
+      "calls_before_first_edit": 3,
+      "calls_before_first_gold_view": 1,
+      "calls_before_first_gold_mention": 1,
+      "calls_before_first_gold_edit": 34,
+      "gold_files": [
+        "src/lsdb/io/to_hats.py"
+      ],
+      "edited_a_gold_file": true,
+      "views": 21,
+      "distinct_files_viewed": 5,
+      "repeated_views": 16,
+      "max_views_of_one_file": 13,
+      "view_windows": {
+        "bounded": 21,
+        "unbounded": 0,
+        "whole_page": 5,
+        "at_most_30_lines": 12,
+        "median_lines": 26,
+        "max_lines": 400
+      },
+      "test_runs": 0,
+      "input_tokens": {
+        "first": 1927,
+        "at_call_30": 29669,
+        "last": 39438,
+        "growth_per_call": 708,
+        "total": 1524247
+      }
+    },
+    {
+      "attempt_id": "astronomy-commons__lsdb-1349__B0__1",
+      "task_id": "astronomy-commons__lsdb-1349",
+      "condition": "B0",
+      "model": "gemini-3.1-flash-lite",
+      "outcome": "no_decision",
+      "cap_hit": "calls",
+      "resolved": false,
+      "calls": 60,
+      "actions": 60,
+      "actions_by_category": {
+        "edit": 11,
+        "test": 0,
+        "view": 31,
+        "search": 13,
+        "script": 5,
+        "other": 0,
+        "submit": 0
+      },
+      "calls_by_category": {
+        "edit": 11,
+        "test": 0,
+        "view": 31,
+        "search": 13,
+        "script": 5,
+        "other": 0,
+        "submit": 0
+      },
+      "calls_before_first_edit": 13,
+      "calls_before_first_gold_view": 9,
+      "calls_before_first_gold_mention": 9,
+      "calls_before_first_gold_edit": 19,
+      "gold_files": [
+        "src/lsdb/io/to_hats.py"
+      ],
+      "edited_a_gold_file": true,
+      "views": 50,
+      "distinct_files_viewed": 14,
+      "repeated_views": 36,
+      "max_views_of_one_file": 20,
+      "view_windows": {
+        "bounded": 22,
+        "unbounded": 9,
+        "whole_page": 0,
+        "at_most_30_lines": 16,
+        "median_lines": 19.0,
+        "max_lines": 46
+      },
+      "test_runs": 0,
+      "input_tokens": {
+        "first": 1464,
+        "at_call_30": 21463,
+        "last": 31916,
+        "growth_per_call": 516,
+        "total": 1149998
+      }
+    },
+    {
+      "attempt_id": "macbre__sql-metadata-625_interface__B1__1",
+      "task_id": "macbre__sql-metadata-625_interface",
+      "condition": "B1",
+      "model": "gemini-3.1-flash-lite",
+      "outcome": "submitted",
+      "cap_hit": null,
+      "resolved": false,
+      "calls": 37,
+      "actions": 37,
+      "actions_by_category": {
+        "edit": 3,
+        "test": 0,
+        "view": 21,
+        "search": 2,
+        "script": 10,
+        "other": 0,
+        "submit": 1
+      },
+      "calls_by_category": {
+        "edit": 3,
+        "test": 0,
+        "view": 21,
+        "search": 2,
+        "script": 10,
+        "other": 0,
+        "submit": 1
+      },
+      "calls_before_first_edit": 2,
+      "calls_before_first_gold_view": 10,
+      "calls_before_first_gold_mention": 10,
+      "calls_before_first_gold_edit": null,
+      "gold_files": [
+        "sql_metadata/nested_resolver.py"
+      ],
+      "edited_a_gold_file": false,
+      "views": 21,
+      "distinct_files_viewed": 12,
+      "repeated_views": 9,
+      "max_views_of_one_file": 7,
+      "view_windows": {
+        "bounded": 0,
+        "unbounded": 21,
+        "whole_page": 0,
+        "at_most_30_lines": 0,
+        "median_lines": null,
+        "max_lines": null
+      },
+      "test_runs": 0,
+      "input_tokens": {
+        "first": 1662,
+        "at_call_30": 57291,
+        "last": 65430,
+        "growth_per_call": 1771,
+        "total": 1321548
+      }
+    },
+    {
+      "attempt_id": "macbre__sql-metadata-625_interface__B0__1",
+      "task_id": "macbre__sql-metadata-625_interface",
+      "condition": "B0",
+      "model": "gemini-3.1-flash-lite",
+      "outcome": "submitted",
+      "cap_hit": null,
+      "resolved": false,
+      "calls": 29,
+      "actions": 29,
+      "actions_by_category": {
+        "edit": 13,
+        "test": 1,
+        "view": 7,
+        "search": 2,
+        "script": 5,
+        "other": 0,
+        "submit": 1
+      },
+      "calls_by_category": {
+        "edit": 13,
+        "test": 1,
+        "view": 7,
+        "search": 2,
+        "script": 5,
+        "other": 0,
+        "submit": 1
+      },
+      "calls_before_first_edit": 1,
+      "calls_before_first_gold_view": null,
+      "calls_before_first_gold_mention": null,
+      "calls_before_first_gold_edit": null,
+      "gold_files": [
+        "sql_metadata/nested_resolver.py"
+      ],
+      "edited_a_gold_file": false,
+      "views": 7,
+      "distinct_files_viewed": 4,
+      "repeated_views": 3,
+      "max_views_of_one_file": 4,
+      "view_windows": {
+        "bounded": 1,
+        "unbounded": 6,
+        "whole_page": 0,
+        "at_most_30_lines": 0,
+        "median_lines": 52,
+        "max_lines": 52
+      },
+      "test_runs": 1,
+      "input_tokens": {
+        "first": 1199,
+        "at_call_30": null,
+        "last": 19319,
+        "growth_per_call": 647,
+        "total": 373931
+      }
+    },
+    {
+      "attempt_id": "ultraplot__ultraplot-696__B1__1",
+      "task_id": "ultraplot__ultraplot-696",
+      "condition": "B1",
+      "model": "gemini-3.1-flash-lite",
+      "outcome": "no_decision",
+      "cap_hit": "calls",
+      "resolved": false,
+      "calls": 60,
+      "actions": 60,
+      "actions_by_category": {
+        "edit": 1,
+        "test": 0,
+        "view": 7,
+        "search": 51,
+        "script": 1,
+        "other": 0,
+        "submit": 0
+      },
+      "calls_by_category": {
+        "edit": 1,
+        "test": 0,
+        "view": 7,
+        "search": 51,
+        "script": 1,
+        "other": 0,
+        "submit": 0
+      },
+      "calls_before_first_edit": 1,
+      "calls_before_first_gold_view": null,
+      "calls_before_first_gold_mention": null,
+      "calls_before_first_gold_edit": null,
+      "gold_files": [
+        "ultraplot/figure.py"
+      ],
+      "edited_a_gold_file": false,
+      "views": 7,
+      "distinct_files_viewed": 2,
+      "repeated_views": 5,
+      "max_views_of_one_file": 5,
+      "view_windows": {
+        "bounded": 7,
+        "unbounded": 0,
+        "whole_page": 0,
+        "at_most_30_lines": 0,
+        "median_lines": 51,
+        "max_lines": 100
+      },
+      "test_runs": 0,
+      "input_tokens": {
+        "first": 2078,
+        "at_call_30": 12842,
+        "last": 14132,
+        "growth_per_call": 204,
+        "total": 712220
+      }
+    },
+    {
+      "attempt_id": "ultraplot__ultraplot-696__B0__1",
+      "task_id": "ultraplot__ultraplot-696",
+      "condition": "B0",
+      "model": "gemini-3.1-flash-lite",
+      "outcome": "no_decision",
+      "cap_hit": "calls",
+      "resolved": false,
+      "calls": 60,
+      "actions": 60,
+      "actions_by_category": {
+        "edit": 17,
+        "test": 0,
+        "view": 27,
+        "search": 14,
+        "script": 2,
+        "other": 0,
+        "submit": 0
+      },
+      "calls_by_category": {
+        "edit": 17,
+        "test": 0,
+        "view": 27,
+        "search": 14,
+        "script": 2,
+        "other": 0,
+        "submit": 0
+      },
+      "calls_before_first_edit": 1,
+      "calls_before_first_gold_view": 18,
+      "calls_before_first_gold_mention": 18,
+      "calls_before_first_gold_edit": null,
+      "gold_files": [
+        "ultraplot/figure.py"
+      ],
+      "edited_a_gold_file": false,
+      "views": 31,
+      "distinct_files_viewed": 7,
+      "repeated_views": 24,
+      "max_views_of_one_file": 9,
+      "view_windows": {
+        "bounded": 25,
+        "unbounded": 2,
+        "whole_page": 0,
+        "at_most_30_lines": 9,
+        "median_lines": 45,
+        "max_lines": 101
+      },
+      "test_runs": 0,
+      "input_tokens": {
+        "first": 1615,
+        "at_call_30": 18947,
+        "last": 30374,
+        "growth_per_call": 487,
+        "total": 1104571
+      }
+    },
+    {
+      "attempt_id": "schemathesis__schemathesis-3778__B0__4",
+      "task_id": "schemathesis__schemathesis-3778",
+      "condition": "B0",
+      "model": "gemini-3.1-flash-lite",
+      "outcome": "no_decision",
+      "cap_hit": "tokens",
+      "resolved": false,
+      "calls": 59,
+      "actions": 59,
+      "actions_by_category": {
+        "edit": 15,
+        "test": 0,
+        "view": 24,
+        "search": 16,
+        "script": 0,
+        "other": 4,
+        "submit": 0
+      },
+      "calls_by_category": {
+        "edit": 15,
+        "test": 0,
+        "view": 24,
+        "search": 16,
+        "script": 0,
+        "other": 4,
+        "submit": 0
+      },
+      "calls_before_first_edit": 1,
+      "calls_before_first_gold_view": null,
+      "calls_before_first_gold_mention": null,
+      "calls_before_first_gold_edit": null,
+      "gold_files": [
+        "CHANGELOG.md",
+        "src/schemathesis/generation/coverage.py"
+      ],
+      "edited_a_gold_file": false,
+      "views": 24,
+      "distinct_files_viewed": 13,
+      "repeated_views": 11,
+      "max_views_of_one_file": 9,
+      "view_windows": {
+        "bounded": 8,
+        "unbounded": 16,
+        "whole_page": 0,
+        "at_most_30_lines": 4,
+        "median_lines": 38.0,
+        "max_lines": 57
+      },
+      "test_runs": 0,
+      "input_tokens": {
+        "first": 1639,
+        "at_call_30": 24415,
+        "last": 49935,
+        "growth_per_call": 833,
+        "total": 1513862
+      }
+    },
+    {
+      "attempt_id": "schemathesis__schemathesis-3778__B1__1",
+      "task_id": "schemathesis__schemathesis-3778",
+      "condition": "B1",
+      "model": "gemini-3.1-flash-lite",
+      "outcome": "submitted",
+      "cap_hit": null,
+      "resolved": false,
+      "calls": 39,
+      "actions": 39,
+      "actions_by_category": {
+        "edit": 13,
+        "test": 0,
+        "view": 10,
+        "search": 13,
+        "script": 2,
+        "other": 0,
+        "submit": 1
+      },
+      "calls_by_category": {
+        "edit": 13,
+        "test": 0,
+        "view": 10,
+        "search": 13,
+        "script": 2,
+        "other": 0,
+        "submit": 1
+      },
+      "calls_before_first_edit": 8,
+      "calls_before_first_gold_view": null,
+      "calls_before_first_gold_mention": null,
+      "calls_before_first_gold_edit": null,
+      "gold_files": [
+        "CHANGELOG.md",
+        "src/schemathesis/generation/coverage.py"
+      ],
+      "edited_a_gold_file": false,
+      "views": 10,
+      "distinct_files_viewed": 2,
+      "repeated_views": 8,
+      "max_views_of_one_file": 9,
+      "view_windows": {
+        "bounded": 10,
+        "unbounded": 0,
+        "whole_page": 2,
+        "at_most_30_lines": 6,
+        "median_lines": 22.0,
+        "max_lines": 400
+      },
+      "test_runs": 0,
+      "input_tokens": {
+        "first": 2102,
+        "at_call_30": 16449,
+        "last": 18089,
+        "growth_per_call": 421,
+        "total": 463393
+      }
+    },
+    {
+      "attempt_id": "pyinfra-dev__pyinfra-1679_interface__B0__1",
+      "task_id": "pyinfra-dev__pyinfra-1679_interface",
+      "condition": "B0",
+      "model": "gemini-3.1-flash-lite",
+      "outcome": "submitted",
+      "cap_hit": null,
+      "resolved": false,
+      "calls": 33,
+      "actions": 33,
+      "actions_by_category": {
+        "edit": 3,
+        "test": 1,
+        "view": 11,
+        "search": 15,
+        "script": 1,
+        "other": 1,
+        "submit": 1
+      },
+      "calls_by_category": {
+        "edit": 3,
+        "test": 1,
+        "view": 11,
+        "search": 15,
+        "script": 1,
+        "other": 1,
+        "submit": 1
+      },
+      "calls_before_first_edit": 14,
+      "calls_before_first_gold_view": 2,
+      "calls_before_first_gold_mention": 2,
+      "calls_before_first_gold_edit": 30,
+      "gold_files": [
+        "pyproject.toml",
+        "src/pyinfra/connectors/sshuserclient/client.py",
+        "uv.lock"
+      ],
+      "edited_a_gold_file": true,
+      "views": 12,
+      "distinct_files_viewed": 2,
+      "repeated_views": 10,
+      "max_views_of_one_file": 11,
+      "view_windows": {
+        "bounded": 10,
+        "unbounded": 1,
+        "whole_page": 0,
+        "at_most_30_lines": 4,
+        "median_lines": 41.0,
+        "max_lines": 105
+      },
+      "test_runs": 1,
+      "input_tokens": {
+        "first": 2081,
+        "at_call_30": 11765,
+        "last": 12343,
+        "growth_per_call": 321,
+        "total": 234923
+      }
+    },
+    {
+      "attempt_id": "pyinfra-dev__pyinfra-1679_interface__B1__1",
+      "task_id": "pyinfra-dev__pyinfra-1679_interface",
+      "condition": "B1",
+      "model": "gemini-3.1-flash-lite",
+      "outcome": "submitted",
+      "cap_hit": null,
+      "resolved": false,
+      "calls": 45,
+      "actions": 45,
+      "actions_by_category": {
+        "edit": 9,
+        "test": 0,
+        "view": 13,
+        "search": 16,
+        "script": 6,
+        "other": 0,
+        "submit": 1
+      },
+      "calls_by_category": {
+        "edit": 9,
+        "test": 0,
+        "view": 13,
+        "search": 16,
+        "script": 6,
+        "other": 0,
+        "submit": 1
+      },
+      "calls_before_first_edit": 2,
+      "calls_before_first_gold_view": 1,
+      "calls_before_first_gold_mention": 1,
+      "calls_before_first_gold_edit": 38,
+      "gold_files": [
+        "pyproject.toml",
+        "src/pyinfra/connectors/sshuserclient/client.py",
+        "uv.lock"
+      ],
+      "edited_a_gold_file": true,
+      "views": 13,
+      "distinct_files_viewed": 2,
+      "repeated_views": 11,
+      "max_views_of_one_file": 12,
+      "view_windows": {
+        "bounded": 11,
+        "unbounded": 2,
+        "whole_page": 5,
+        "at_most_30_lines": 4,
+        "median_lines": 235,
+        "max_lines": 400
+      },
+      "test_runs": 0,
+      "input_tokens": {
+        "first": 2544,
+        "at_call_30": 20380,
+        "last": 26327,
+        "growth_per_call": 541,
+        "total": 833510
+      }
+    },
+    {
+      "attempt_id": "itsdnns__docsight-437__B1__1",
+      "task_id": "itsdnns__docsight-437",
+      "condition": "B1",
+      "model": "gemini-3.1-flash-lite",
+      "outcome": "no_decision",
+      "cap_hit": "tokens",
+      "resolved": false,
+      "calls": 51,
+      "actions": 51,
+      "actions_by_category": {
+        "edit": 5,
+        "test": 0,
+        "view": 15,
+        "search": 28,
+        "script": 0,
+        "other": 3,
+        "submit": 0
+      },
+      "calls_by_category": {
+        "edit": 5,
+        "test": 0,
+        "view": 15,
+        "search": 28,
+        "script": 0,
+        "other": 3,
+        "submit": 0
+      },
+      "calls_before_first_edit": 41,
+      "calls_before_first_gold_view": 1,
+      "calls_before_first_gold_mention": 1,
+      "calls_before_first_gold_edit": 41,
+      "gold_files": [
+        "app/modules/comparison/routes.py",
+        "app/modules/comparison/static/main.js",
+        "app/modules/comparison/templates/comparison_tab.html",
+        "app/static/js/correlation.js",
+        "app/static/js/journal.js",
+        "app/storage/analysis.py"
+      ],
+      "edited_a_gold_file": true,
+      "views": 15,
+      "distinct_files_viewed": 6,
+      "repeated_views": 9,
+      "max_views_of_one_file": 5,
+      "view_windows": {
+        "bounded": 15,
+        "unbounded": 0,
+        "whole_page": 7,
+        "at_most_30_lines": 4,
+        "median_lines": 46,
+        "max_lines": 400
+      },
+      "test_runs": 0,
+      "input_tokens": {
+        "first": 2073,
+        "at_call_30": 30758,
+        "last": 44789,
+        "growth_per_call": 854,
+        "total": 1520498
+      }
+    },
+    {
+      "attempt_id": "itsdnns__docsight-437__B0__1",
+      "task_id": "itsdnns__docsight-437",
+      "condition": "B0",
+      "model": "gemini-3.1-flash-lite",
+      "outcome": "submitted",
+      "cap_hit": null,
+      "resolved": false,
+      "calls": 48,
+      "actions": 48,
+      "actions_by_category": {
+        "edit": 10,
+        "test": 0,
+        "view": 17,
+        "search": 20,
+        "script": 0,
+        "other": 0,
+        "submit": 1
+      },
+      "calls_by_category": {
+        "edit": 10,
+        "test": 0,
+        "view": 17,
+        "search": 20,
+        "script": 0,
+        "other": 0,
+        "submit": 1
+      },
+      "calls_before_first_edit": 31,
+      "calls_before_first_gold_view": 3,
+      "calls_before_first_gold_mention": 3,
+      "calls_before_first_gold_edit": 37,
+      "gold_files": [
+        "app/modules/comparison/routes.py",
+        "app/modules/comparison/static/main.js",
+        "app/modules/comparison/templates/comparison_tab.html",
+        "app/static/js/correlation.js",
+        "app/static/js/journal.js",
+        "app/storage/analysis.py"
+      ],
+      "edited_a_gold_file": true,
+      "views": 17,
+      "distinct_files_viewed": 7,
+      "repeated_views": 10,
+      "max_views_of_one_file": 8,
+      "view_windows": {
+        "bounded": 9,
+        "unbounded": 8,
+        "whole_page": 0,
+        "at_most_30_lines": 3,
+        "median_lines": 31,
+        "max_lines": 90
+      },
+      "test_runs": 0,
+      "input_tokens": {
+        "first": 1610,
+        "at_call_30": 20176,
+        "last": 30203,
+        "growth_per_call": 608,
+        "total": 873397
+      }
+    },
+    {
+      "attempt_id": "celestoai__smolvm-172__B1__1",
+      "task_id": "celestoai__smolvm-172",
+      "condition": "B1",
+      "model": "gemini-3.1-flash-lite",
+      "outcome": "submitted",
+      "cap_hit": null,
+      "resolved": false,
+      "calls": 40,
+      "actions": 40,
+      "actions_by_category": {
+        "edit": 16,
+        "test": 0,
+        "view": 19,
+        "search": 4,
+        "script": 0,
+        "other": 0,
+        "submit": 1
+      },
+      "calls_by_category": {
+        "edit": 16,
+        "test": 0,
+        "view": 19,
+        "search": 4,
+        "script": 0,
+        "other": 0,
+        "submit": 1
+      },
+      "calls_before_first_edit": 8,
+      "calls_before_first_gold_view": 1,
+      "calls_before_first_gold_mention": 1,
+      "calls_before_first_gold_edit": 8,
+      "gold_files": [
+        "README.md",
+        "docs/installation.md",
+        "scripts/internal/configure-runtime-sudoers.sh",
+        "scripts/internal/install-firecracker.sh",
+        "scripts/system-setup.sh",
+        "src/smolvm/cli/main.py",
+        "src/smolvm/host/doctor.py",
+        "src/smolvm/host/setup.py"
+      ],
+      "edited_a_gold_file": true,
+      "views": 19,
+      "distinct_files_viewed": 5,
+      "repeated_views": 14,
+      "max_views_of_one_file": 7,
+      "view_windows": {
+        "bounded": 18,
+        "unbounded": 1,
+        "whole_page": 10,
+        "at_most_30_lines": 6,
+        "median_lines": 400.0,
+        "max_lines": 400
+      },
+      "test_runs": 0,
+      "input_tokens": {
+        "first": 3694,
+        "at_call_30": 44256,
+        "last": 50810,
+        "growth_per_call": 1208,
+        "total": 1333075
+      }
+    },
+    {
+      "attempt_id": "celestoai__smolvm-172__B0__1",
+      "task_id": "celestoai__smolvm-172",
+      "condition": "B0",
+      "model": "gemini-3.1-flash-lite",
+      "outcome": "no_decision",
+      "cap_hit": "tokens",
+      "resolved": false,
+      "calls": 51,
+      "actions": 51,
+      "actions_by_category": {
+        "edit": 17,
+        "test": 0,
+        "view": 19,
+        "search": 7,
+        "script": 8,
+        "other": 0,
+        "submit": 0
+      },
+      "calls_by_category": {
+        "edit": 17,
+        "test": 0,
+        "view": 19,
+        "search": 7,
+        "script": 8,
+        "other": 0,
+        "submit": 0
+      },
+      "calls_before_first_edit": 10,
+      "calls_before_first_gold_view": 1,
+      "calls_before_first_gold_mention": 1,
+      "calls_before_first_gold_edit": 10,
+      "gold_files": [
+        "README.md",
+        "docs/installation.md",
+        "scripts/internal/configure-runtime-sudoers.sh",
+        "scripts/internal/install-firecracker.sh",
+        "scripts/system-setup.sh",
+        "src/smolvm/cli/main.py",
+        "src/smolvm/host/doctor.py",
+        "src/smolvm/host/setup.py"
+      ],
+      "edited_a_gold_file": true,
+      "views": 30,
+      "distinct_files_viewed": 10,
+      "repeated_views": 20,
+      "max_views_of_one_file": 15,
+      "view_windows": {
+        "bounded": 8,
+        "unbounded": 11,
+        "whole_page": 0,
+        "at_most_30_lines": 5,
+        "median_lines": 28.0,
+        "max_lines": 104
+      },
+      "test_runs": 0,
+      "input_tokens": {
+        "first": 3231,
+        "at_call_30": 35487,
+        "last": 45121,
+        "growth_per_call": 838,
+        "total": 1494543
+      }
+    },
+    {
+      "attempt_id": "cs-si__eodag-2176__B0__1",
+      "task_id": "cs-si__eodag-2176",
+      "condition": "B0",
+      "model": "gemini-3.1-flash-lite",
+      "outcome": "no_decision",
+      "cap_hit": "calls",
+      "resolved": false,
+      "calls": 60,
+      "actions": 60,
+      "actions_by_category": {
+        "edit": 19,
+        "test": 0,
+        "view": 15,
+        "search": 16,
+        "script": 9,
+        "other": 1,
+        "submit": 0
+      },
+      "calls_by_category": {
+        "edit": 19,
+        "test": 0,
+        "view": 15,
+        "search": 16,
+        "script": 9,
+        "other": 1,
+        "submit": 0
+      },
+      "calls_before_first_edit": 7,
+      "calls_before_first_gold_view": 2,
+      "calls_before_first_gold_mention": 1,
+      "calls_before_first_gold_edit": 42,
+      "gold_files": [
+        "eodag/plugins/search/qssearch.py"
+      ],
+      "edited_a_gold_file": true,
+      "views": 19,
+      "distinct_files_viewed": 4,
+      "repeated_views": 15,
+      "max_views_of_one_file": 15,
+      "view_windows": {
+        "bounded": 15,
+        "unbounded": 0,
+        "whole_page": 0,
+        "at_most_30_lines": 10,
+        "median_lines": 27,
+        "max_lines": 60
+      },
+      "test_runs": 0,
+      "input_tokens": {
+        "first": 2947,
+        "at_call_30": 14127,
+        "last": 22725,
+        "growth_per_call": 335,
+        "total": 847965
+      }
+    },
+    {
+      "attempt_id": "cs-si__eodag-2176__B1__1",
+      "task_id": "cs-si__eodag-2176",
+      "condition": "B1",
+      "model": "gemini-3.1-flash-lite",
+      "outcome": "submitted",
+      "cap_hit": null,
+      "resolved": false,
+      "calls": 56,
+      "actions": 56,
+      "actions_by_category": {
+        "edit": 10,
+        "test": 0,
+        "view": 7,
+        "search": 8,
+        "script": 29,
+        "other": 1,
+        "submit": 1
+      },
+      "calls_by_category": {
+        "edit": 10,
+        "test": 0,
+        "view": 7,
+        "search": 8,
+        "script": 29,
+        "other": 1,
+        "submit": 1
+      },
+      "calls_before_first_edit": 21,
+      "calls_before_first_gold_view": 1,
+      "calls_before_first_gold_mention": 1,
+      "calls_before_first_gold_edit": 46,
+      "gold_files": [
+        "eodag/plugins/search/qssearch.py"
+      ],
+      "edited_a_gold_file": true,
+      "views": 7,
+      "distinct_files_viewed": 1,
+      "repeated_views": 6,
+      "max_views_of_one_file": 7,
+      "view_windows": {
+        "bounded": 7,
+        "unbounded": 0,
+        "whole_page": 0,
+        "at_most_30_lines": 6,
+        "median_lines": 21,
+        "max_lines": 31
+      },
+      "test_runs": 0,
+      "input_tokens": {
+        "first": 3410,
+        "at_call_30": 14404,
+        "last": 20835,
+        "growth_per_call": 317,
+        "total": 651607
+      }
+    }
+  ]
+}

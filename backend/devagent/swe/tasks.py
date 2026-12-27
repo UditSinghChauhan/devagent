@@ -335,7 +335,7 @@ def tasks_from_splits(
 def read_rows_jsonl(path: Path) -> dict[str, list[dict[str, Any]]]:
     """Read rows from a JSON-lines file; each line carries a ``_split`` key."""
     splits: dict[str, list[dict[str, Any]]] = {}
-    for number, line in enumerate(Path(path).read_text(encoding="utf-8").splitlines(), 1):
+    for number, line in enumerate(Path(path).read_text(encoding="utf-8").split("\n"), 1):
         if not line.strip():
             continue
         row = json.loads(line)

@@ -14,7 +14,14 @@ from pathlib import Path
 
 import pytest
 
-from devagent.swe.sandbox import LABEL, DockerSandbox, cleanup_containers, run_process
+from devagent.swe.sandbox import (
+    LABEL,
+    DockerSandbox,
+    TestPlan,
+    cleanup_campaign,
+    cleanup_containers,
+    run_process,
+)
 
 pytestmark = pytest.mark.docker
 
@@ -58,10 +65,15 @@ def test_without_activation_the_image_env_puts_base_python_first(box):
     assert box.exec("which python", activate=False).stdout.strip() == "/opt/conda/bin/python"
 
 
-def test_the_tests_run_in_the_image_env(box):
-    assert (
-        box.exec("which pytest", activate=False).stdout.strip().endswith("envs/testbed/bin/pytest")
-    )
+def test_the_graders_test_command_runs_in_testbed(box):
+    # On some images (yt-project__unyt-560) pytest is found only once activated.
+    plan = TestPlan(
+        base_commit="HEAD", test_files=(), test_command="which python pytest",
+        log_parser="parse_log_pytest",
+    )  # fmt: skip
+    log = box.run_tests(plan, []).log
+    assert "/opt/conda/envs/testbed/bin/python" in log
+    assert "/opt/conda/envs/testbed/bin/pytest" in log
 
 
 def test_the_container_has_no_network(box):
@@ -113,3 +125,24 @@ def test_cleanup_removes_a_leftover_container(image):
     assert any(leftover.container_id.startswith(short) for short in removed)
     ps = run_process(["docker", "ps", "-aq", "--filter", f"label={LABEL[0]}={LABEL[1]}"])
     assert ps.stdout.strip() == b""
+
+
+def test_a_campaign_removes_its_own_leftovers_and_no_other_container(image):
+    names = ["devagent-test-own", "sweb.eval.org__t-1.camp-Org__t-1__B1__1-abc"]
+    others = ["devagent-test-unlabelled", "devagent-test-other"]
+    own = DockerSandbox(image, name=names[0], campaign="camp")
+    official = DockerSandbox(image, name=names[1])  # named as the official grader names its own
+    plain = DockerSandbox(image, name=others[0])
+    other = DockerSandbox(image, name=others[1], campaign="camp-2")
+    boxes = [own, official, plain, other]
+    try:
+        for box in boxes:
+            box.start()
+        run_process(["docker", "kill", names[0]])  # a stopped one, as after a shutdown
+        assert sorted(cleanup_campaign("camp", ["Org__t-1"])) == sorted(names)
+        left = run_process(["docker", "ps", "-a", "--format", "{{.Names}}"]).stdout.decode()
+        assert set(others) <= set(left.split()) and not set(names) & set(left.split())
+        assert cleanup_campaign("camp", ["Org__t-1"]) == []
+    finally:
+        for box in boxes:
+            box.stop()

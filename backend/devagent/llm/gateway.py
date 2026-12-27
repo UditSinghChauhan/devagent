@@ -24,7 +24,7 @@ from typing import Any, Callable, Iterator, Optional, Sequence
 
 from devagent.config import Settings, get_settings
 from devagent.llm.base import LLMProvider
-from devagent.llm.cache import ResponseCache, compute_cache_key
+from devagent.llm.cache import CacheScope, ResponseCache, compute_cache_key
 from devagent.llm.errors import (
     AllProvidersFailedError,
     LLMError,
@@ -42,6 +42,7 @@ from devagent.schemas import (
     LLMCallRecord,
     LLMRequest,
     LLMResponse,
+    ThinkingLevel,
     ToolSpec,
 )
 from devagent.utils.ids import new_run_id
@@ -105,6 +106,15 @@ class LLMGateway:
         self.record_sink = record_sink
         self.attempt_sink = attempt_sink
         self.last_record: Optional[LLMCallRecord] = None
+        #: Set by the campaign runner around each attempt; ``None`` keeps the
+        #: request-hash keying every other caller uses.
+        self.cache_scope: Optional[CacheScope] = None
+        #: Wall-clock seconds spent so far on failed provider attempts and on the
+        #: backoff after them. Limiter waits and successful attempts are not in it.
+        self.failed_s = 0.0
+        #: Seconds the calls answered from the cache took when they were first made.
+        #: A re-run gets those answers at once; its active time adds this.
+        self.cached_call_s = 0.0
 
         self.cache = cache if cache is not None else self._build_cache()
         builds_real_primary = primary is None
@@ -186,6 +196,7 @@ class LLMGateway:
         request_id: Optional[str] = None,
         temperature: Any = _UNSET,
         max_tokens: Optional[int] = None,
+        thinking_level: Optional[ThinkingLevel] = None,
         stop_sequences: Sequence[str] = (),
         model_name: Optional[str] = None,
         model_snapshot: Optional[str] = None,
@@ -212,6 +223,7 @@ class LLMGateway:
             system=system,
             temperature=settings.temperature if temperature is _UNSET else temperature,
             max_tokens=max_tokens or settings.max_tokens,
+            thinking_level=thinking_level,
             stop_sequences=list(stop_sequences),
             tools=list(tools),
             history=list(history),
@@ -239,10 +251,15 @@ class LLMGateway:
         """
         started = time.perf_counter()
         cache_key = compute_cache_key(request) if use_cache else None
+        scope, request_key, occurrence = self.cache_scope, cache_key, 0
+        if cache_key is not None and scope is not None:
+            cache_key, occurrence = scope.key_for(request_key)
 
         if cache_key is not None:
             hit = self.cache.get(cache_key)
             if hit is not None:
+                if scope is not None:
+                    scope.answered(request_key, occurrence)
                 return self._finish_cache_hit(request, hit, cache_key, started)
             self.log.debug(
                 "llm.cache.miss",
@@ -265,13 +282,20 @@ class LLMGateway:
                 continue
 
             attempts_used += attempts
+            if is_fallback and cache_key is not None:
+                cache_key = compute_cache_key(attempt_request)
+                if scope is not None:
+                    request_key = cache_key
+                    cache_key, occurrence = scope.key_for(request_key)
+            if scope is not None and cache_key is not None:
+                scope.answered(request_key, occurrence)
             return self._finish_success(
                 request=attempt_request,
                 response=response,
                 attempts=attempts,
                 total_attempts=attempts_used,
                 used_fallback=is_fallback,
-                cache_key=cache_key if not is_fallback else compute_cache_key(attempt_request),
+                cache_key=cache_key,
                 started=started,
             )
 
@@ -328,6 +352,7 @@ class LLMGateway:
                     error.provider = provider.name
                     error.attempts_used = attempt - 1  # nothing was sent
                     raise
+            sent = time.time()  # the clock of the conditions' active time
             try:
                 response = provider.complete(request)
             except LLMError as error:
@@ -339,8 +364,10 @@ class LLMGateway:
                 if not self.retry_policy.should_retry(error, attempt):
                     if error.retryable:
                         error.retries_exhausted = True
+                    self.failed_s += max(0.0, time.time() - sent)
                     break
                 delay = self.retry_policy.wait(attempt, error)
+                self.failed_s += max(0.0, time.time() - sent)
                 self.log.warning(
                     "llm.request.retry",
                     request_id=request.request_id,
@@ -371,6 +398,9 @@ class LLMGateway:
         started: float,
     ) -> LLMResponse:
         latency_ms = (time.perf_counter() - started) * 1000.0
+        original_ms = response.metadata.get("provider_latency_ms")
+        if isinstance(original_ms, (int, float)):
+            self.cached_call_s += max(0.0, original_ms / 1000.0)
         hit = response.model_copy(
             update={
                 "request_id": request.request_id,
@@ -483,6 +513,7 @@ class LLMGateway:
             cached=False,
             used_fallback=len(failures) > 1,
             temperature=request.temperature,
+            thinking_level=request.thinking_level,
             max_tokens=request.max_tokens,
             cache_key=cache_key,
             error_type=error.error_type,
@@ -553,6 +584,7 @@ class LLMGateway:
             used_fallback=response.used_fallback,
             temperature=request.temperature,
             temperature_applied=bool(response.metadata.get("temperature_applied", False)),
+            thinking_level=request.thinking_level,
             max_tokens=request.max_tokens,
             stop_reason=response.stop_reason,
             cache_key=cache_key,

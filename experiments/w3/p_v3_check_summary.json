@@ -1,0 +1,284 @@
+{
+  "campaign": "w3-p-v3-check",
+  "model": "gemini-3.1-flash-lite",
+  "rows": [
+    {
+      "task": "PennyLaneAI__pennylane-7671",
+      "condition": "B1",
+      "scored": true,
+      "ending": "submitted",
+      "abstain_reason": null,
+      "resolved": true,
+      "cap_hit": null,
+      "calls": 17,
+      "requests": 18,
+      "active_s": 117.627,
+      "thought_tokens": 3851
+    },
+    {
+      "task": "PennyLaneAI__pennylane-7671",
+      "condition": "P",
+      "scored": true,
+      "ending": "submitted",
+      "abstain_reason": null,
+      "resolved": true,
+      "cap_hit": null,
+      "calls": 29,
+      "requests": 36,
+      "active_s": 714.35,
+      "thought_tokens": 7896,
+      "pre_resolved": true,
+      "pre_empty": false,
+      "codegen_ran": true,
+      "codegen_abstained": false,
+      "last_role": "docwriter",
+      "test": "right",
+      "versions": [
+        {
+          "version": "original",
+          "final": true,
+          "result": "right"
+        }
+      ],
+      "review": "kept",
+      "calls_by_role": {
+        "codegen": 15,
+        "docwriter": 1,
+        "explainer": 8,
+        "test_review": 1,
+        "testgen": 4
+      },
+      "submitted_without_valid_test": false
+    },
+    {
+      "task": "stfc__PSyclone-3000",
+      "condition": "B1",
+      "scored": true,
+      "ending": "budget_exhausted",
+      "abstain_reason": null,
+      "resolved": false,
+      "cap_hit": "calls",
+      "calls": 60,
+      "requests": 61,
+      "active_s": 569.627,
+      "thought_tokens": 8873
+    },
+    {
+      "task": "stfc__PSyclone-3000",
+      "condition": "P",
+      "scored": true,
+      "ending": "abstained",
+      "abstain_reason": "no_valid_reproduction_test",
+      "resolved": false,
+      "cap_hit": null,
+      "calls": 43,
+      "requests": 52,
+      "active_s": 90.724,
+      "thought_tokens": 8505,
+      "pre_resolved": false,
+      "pre_empty": false,
+      "codegen_ran": true,
+      "codegen_abstained": false,
+      "last_role": "codegen",
+      "test": null,
+      "versions": [],
+      "review": null,
+      "calls_by_role": {
+        "codegen": 20,
+        "explainer": 9,
+        "testgen": 14
+      },
+      "submitted_without_valid_test": false
+    },
+    {
+      "task": "openai__openai-agents-python-2144",
+      "condition": "B1",
+      "scored": true,
+      "ending": "submitted",
+      "abstain_reason": null,
+      "resolved": false,
+      "cap_hit": null,
+      "calls": 27,
+      "requests": 27,
+      "active_s": 229.287,
+      "thought_tokens": 8837
+    },
+    {
+      "task": "openai__openai-agents-python-2144",
+      "condition": "P",
+      "scored": true,
+      "ending": "abstained",
+      "abstain_reason": "no_valid_reproduction_test",
+      "resolved": false,
+      "cap_hit": null,
+      "calls": 42,
+      "requests": 42,
+      "active_s": 204.239,
+      "thought_tokens": 13899,
+      "pre_resolved": false,
+      "pre_empty": false,
+      "codegen_ran": true,
+      "codegen_abstained": false,
+      "last_role": "codegen",
+      "test": null,
+      "versions": [],
+      "review": null,
+      "calls_by_role": {
+        "codegen": 20,
+        "explainer": 8,
+        "testgen": 14
+      },
+      "submitted_without_valid_test": false
+    },
+    {
+      "task": "django-guardian__django-guardian-904",
+      "condition": "B1",
+      "scored": true,
+      "ending": "submitted",
+      "abstain_reason": null,
+      "resolved": true,
+      "cap_hit": null,
+      "calls": 29,
+      "requests": 34,
+      "active_s": 270.847,
+      "thought_tokens": 3722
+    },
+    {
+      "task": "django-guardian__django-guardian-904",
+      "condition": "P",
+      "scored": true,
+      "ending": "submitted",
+      "abstain_reason": null,
+      "resolved": true,
+      "cap_hit": null,
+      "calls": 31,
+      "requests": 32,
+      "active_s": 699.303,
+      "thought_tokens": 6198,
+      "pre_resolved": true,
+      "pre_empty": false,
+      "codegen_ran": true,
+      "codegen_abstained": false,
+      "last_role": "docwriter",
+      "test": "right",
+      "versions": [
+        {
+          "version": "original",
+          "final": true,
+          "result": "right"
+        }
+      ],
+      "review": "kept",
+      "calls_by_role": {
+        "codegen": 10,
+        "docwriter": 1,
+        "explainer": 9,
+        "test_review": 1,
+        "testgen": 10
+      },
+      "submitted_without_valid_test": false
+    },
+    {
+      "task": "tobymao__sqlglot-6389",
+      "condition": "B1",
+      "scored": true,
+      "ending": "submitted",
+      "abstain_reason": null,
+      "resolved": false,
+      "cap_hit": null,
+      "calls": 32,
+      "requests": 33,
+      "active_s": 383.482,
+      "thought_tokens": 6397
+    },
+    {
+      "task": "tobymao__sqlglot-6389",
+      "condition": "P",
+      "scored": true,
+      "ending": "submitted",
+      "abstain_reason": null,
+      "resolved": false,
+      "cap_hit": null,
+      "calls": 35,
+      "requests": 35,
+      "active_s": 315.911,
+      "thought_tokens": 9448,
+      "pre_resolved": false,
+      "pre_empty": false,
+      "codegen_ran": true,
+      "codegen_abstained": false,
+      "last_role": "docwriter",
+      "test": "right",
+      "versions": [
+        {
+          "version": "original",
+          "final": true,
+          "result": "right"
+        }
+      ],
+      "review": "kept",
+      "calls_by_role": {
+        "codegen": 19,
+        "docwriter": 1,
+        "explainer": 10,
+        "test_review": 1,
+        "testgen": 4
+      },
+      "submitted_without_valid_test": false
+    }
+  ],
+  "conditions": {
+    "B1": {
+      "scored": 5,
+      "unscored": 0,
+      "resolved": 2,
+      "submitted": 4,
+      "wrong_submissions": 2,
+      "abstained": 0,
+      "cap_hits": {
+        "calls": 1,
+        "wall_time": 0,
+        "tokens": 0
+      },
+      "calls": {
+        "mean": 33.0,
+        "median": 29,
+        "max": 60
+      },
+      "requests": 173
+    },
+    "P": {
+      "scored": 5,
+      "unscored": 0,
+      "resolved": 2,
+      "submitted": 3,
+      "wrong_submissions": 1,
+      "abstained": 2,
+      "cap_hits": {
+        "calls": 0,
+        "wall_time": 0,
+        "tokens": 0
+      },
+      "calls": {
+        "mean": 36.0,
+        "median": 35,
+        "max": 43
+      },
+      "requests": 197,
+      "pre_resolved": 2,
+      "pre_correct_not_submitted": 0,
+      "pre_wrong_held_back": 2,
+      "pre_empty": 0,
+      "codegen_abstained": 0,
+      "submitted_with_a_wrong_test": 0
+    }
+  },
+  "superseded": 3,
+  "projection": {
+    "requests_per_task": 101.9,
+    "tasks": 30,
+    "requests": 3057,
+    "days": 7
+  },
+  "decision": "go on to the freeze steps (the resolved count plays no part)"
+}

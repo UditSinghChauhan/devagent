@@ -1,0 +1,58 @@
+{
+  "schema": "devagent.swe.run_record/v1",
+  "campaign_id": "w3-b0-control-31",
+  "created_at": "2026-12-23T08:01:26+00:00",
+  "mode": "dev",
+  "seed": 0,
+  "model": "gemini-3.1-flash-lite",
+  "temperature": "provider default",
+  "thinking_level": "high",
+  "max_output_tokens": 65536,
+  "call_timeout_s": 300.0,
+  "conditions": [
+    "B0"
+  ],
+  "tasks": [
+    "pab1it0__prometheus-mcp-server-76",
+    "yt-project__unyt-560",
+    "All-Hands-AI__OpenHands-11914",
+    "astropy__astroquery-3199",
+    "BerriAI__litellm-16275",
+    "GenericMappingTools__pygmt-4104",
+    "delgan__loguru-1451",
+    "PennLINC__CuBIDS-438"
+  ],
+  "held_back": [],
+  "caps": {
+    "calls": 60,
+    "tokens": 4000000,
+    "wall_time_s": 3600.0
+  },
+  "prompts": {
+    "B1": {
+      "swe_b1.system@v2": "f7a93a747fb95c5a",
+      "swe.task@v2": "064d04b105714ad3"
+    },
+    "B0": {
+      "mini_swe_agent": "2.4.6",
+      "config": "f2ec5bce3a58668a"
+    }
+  },
+  "interface_shown": false,
+  "patch_rule": "w2-v3",
+  "dataset": {
+    "name": "nebius/SWE-rebench-leaderboard",
+    "revision": "34d5a58864acf91613740a09ec5d205228dcfa39",
+    "local_copy_sha256": "66eef490d24761523b804de04af773cfec6c26e2c70057bf5a047db9a44bce3d",
+    "local_copy_rows": 1720
+  },
+  "official_harness": {
+    "repo": "github.com/SWE-rebench/SWE-bench-fork",
+    "commit": "e4907b7a90eafaa1f0a6428fd04fe31cdd8b4284"
+  },
+  "git_revision_at_start": {
+    "commit": "c79261d007b6cd535605ccb9602999e78c126d0a",
+    "dirty": false
+  },
+  "min_calls_remaining": 60
+}

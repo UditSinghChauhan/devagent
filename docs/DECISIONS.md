@@ -1614,9 +1614,9 @@ This deviates from the brief's field lists, in the conservative direction.
 - **Field name:** `interface` (a top-level string column of
   `nebius/SWE-rebench-leaderboard` at revision
   `34d5a58864acf91613740a09ec5d205228dcfa39`). It describes the classes,
-  functions or behaviour the hidden tests exercise. For example,
-  `graphistry__pygraphistry-1107_interface` gives `Name: FrontendBinder`,
-  `bind(ast: CypherAST, ctx: PlanContext) -> BoundIR`.
+  functions or behaviour the hidden tests exercise. For example, the 14th
+  evaluation candidate in draw order gives a class name and one method
+  signature.
 - **Count:** 49 of 860 rows have a non-empty `interface`. Of the 64 eligible
   tasks, 20 do (`experiments/w1/swe_stats.json`, `eligible.with_interface_spec`).
   14 of those 20 have an `_interface` suffix on their instance id. Six of the
@@ -1626,11 +1626,10 @@ This deviates from the brief's field lists, in the conservative direction.
   `pipecat-ai__pipecat-4283`.
 - **Overlap with `problem_statement`:** in 16 of the 20 eligible tasks, the
   whole `interface` text appears word for word in `problem_statement`. In 3
-  (`reframe-hpc__reframe-3660_interface`,
-  `nesquena__hermes-webui-330_interface`,
-  `macbre__sql-metadata-625_interface`), `problem_statement` ends with an
-  empty `## Interface` heading and the spec text is missing. In 1
-  (`cpp-linter__cpp-linter-hooks-206_interface`), `problem_statement` has no
+  (`reframe-hpc__reframe-3660_interface`, the 10th evaluation candidate in
+  draw order, and `macbre__sql-metadata-625_interface`), `problem_statement`
+  ends with an empty `## Interface` heading and the spec text is missing. In 1
+  (the 33rd evaluation candidate in draw order), `problem_statement` has no
   `## Interface` heading and does not contain the spec text.
 - **What the official leaderboard shows the agent:** not stated.
   https://swe-rebench.com/about publishes the full system prompts (the
@@ -1898,9 +1897,8 @@ rule's name on every attempt.
 ### Consequences
 
 The 4 eligible tasks whose `problem_statement` lacks the spec
-(`reframe-hpc__reframe-3660_interface`, `nesquena__hermes-webui-330_interface`,
-`macbre__sql-metadata-625_interface`,
-`cpp-linter__cpp-linter-hooks-206_interface`) are harder for every condition
+(`reframe-hpc__reframe-3660_interface`, `macbre__sql-metadata-625_interface`,
+and the 10th and 33rd evaluation candidates in draw order) are harder for every condition
 alike. If the dataset card turns out to say otherwise, this is revisited
 before the W4 freeze, not after.
 
@@ -2518,3 +2516,2643 @@ enforce the pin.
   real ledger was adopted with identical per-day counts.
 - The response cache and the exec logs stay under `.cache/`: the replay
   check still needs them (W2 report, risks).
+
+---
+
+## 2026-12-17 — Pre-registration: the W3 floor probe on `gemini-3.5-flash-lite`
+
+**Status:** Accepted (owner, 17 Dec 2026). Registered and pushed before any
+W3 request to `gemini-3.5-flash-lite`.
+**Milestone:** v1 W3 — T1
+
+### Purpose
+
+W2 resolved 0 of 16 development attempts on `gemini-3.1-flash-lite`. The
+probe asks whether the evaluation model clears a floor on the same tasks
+before Stage 2 builds P. It is a development probe, not the evaluation: its
+tasks are development-pool tasks, and none of its numbers is pooled with
+any evaluation result.
+
+### Probe date
+
+**2026-12-17 (Pacific).** Owner rule: if the pre-registration and the
+allowance commit are pushed by 2026-12-18 00:00 UTC, the probe runs on
+2026-12-17 (Pacific); otherwise on 2026-12-18 (Pacific). The push time is
+reported in the Stage 1 report. Every probe request is sent on the probe
+date; none on any other date.
+
+### What runs (fixed; nothing changes between the first and the last probe request)
+
+| Item | Value |
+|---|---|
+| Condition | B1 only (`devagent/swe/baseline.py`) |
+| Model | `gemini-3.5-flash-lite`; every `modelVersion` recorded |
+| Temperature | provider default (not sent) |
+| Prompts | `swe_b1.system@v2` (`f7a93a747fb95c5a`), `swe.task@v2` (`064d04b105714ad3`), `swe_b1.no_tool@v2` (`18c32989b8f49ce8`), `swe_b1.truncated@v1` (`7173e1f9997742aa`) |
+| Tools | the W2 tool layer as merged in `1431b3f` (tools v1: the `view` header defect of the W2 audit is not fixed) |
+| Patch rule | `w2-v3` |
+| Caps | 60 model calls (the only budget), 1,800 s active time, 4,000,000-token safety ceiling |
+| Tasks | the 8 W2 development tasks, in W2's order: `astronomy-commons__lsdb-1349`, `macbre__sql-metadata-625_interface`, `ultraplot__ultraplot-696`, `schemathesis__schemathesis-3778`, `pyinfra-dev__pyinfra-1679_interface`, `itsdnns__docsight-437`, `celestoai__smolvm-172`, `cs-si__eodag-2176` |
+| Mode, seed | `--mode dev`, seed 0, `scripts/run_campaign.py --select w3-probe` |
+| Dataset | the verified local copy of revision `34d5a58864acf91613740a09ec5d205228dcfa39` |
+| Grading | ours and the official SWE-rebench grader (`e4907b7a`), on the uniform patch; a disagreement stops the campaign (W2 rule) |
+| Interface | not shown (`interface_shown: false`) |
+
+No prompt, tool, cap or B1 code change is made during the probe. If one
+becomes necessary, the probe stops and the change goes to the owner.
+
+### Allowance (amends the brief's 450; owner decision)
+
+- `gemini-3.5-flash-lite` may make at most **480 requests** (8 attempts ×
+  60 calls) on 2026-12-17 (Pacific), and **0 on every other date** from
+  2026-12-12 to 2027-12-31. The allowance lapses at the next Pacific
+  midnight by its date window, with no further change. Under the
+  free-tier limit of 500/day.
+- `config/rate_limits.json`: the W1 probe budget and the W2 zero budget
+  end on 2026-12-16 (neither has a request after 2026-12-11), the probe
+  budget covers 2026-12-17 only, and a zero budget covers 2026-12-18 to
+  2027-12-31. W4 replaces that one with the evaluation allowance by its own
+  reviewed change. A test checks every date in the range.
+- With 480 and the 60-call floor, all 8 attempts can start, provided no
+  request is spent on retries: a retried 429 or 503 is a request on the
+  ledger. If the remaining allowance falls under 60 before an attempt, or an
+  attempt pauses on the allowance, or an `infrastructure` ending cannot be
+  re-run within the allowance, that task is reported as **not completed**
+  and counts as **not resolved** for the decision rule. It is not run on
+  another date.
+
+### Outputs
+
+`experiments/w3/probe_records.jsonl` (with its `_campaign.json` header and
+official reports) and `experiments/w3/probe_summary.md`, headed
+"Development probe: not the evaluation". Per task: resolved (official
+grader), outcome class, calls, tokens per call, whether the agent ran any
+test command (the W2 audit's definition: `pytest`, `python -m
+pytest|unittest`, `tox` or `nox` at command position), and the paired W2
+`gemini-3.1-flash-lite` B1 result from `experiments/w2/dev_records.jsonl`.
+
+### Decision rule (a planning heuristic, not a statistical test)
+
+- **≥ 2 of 8 resolved → GO:** proceed to Stage 2.
+- **0–1 of 8 resolved → NO-GO:** stop and report; the owner re-plans
+  before Stage 2.
+
+---
+
+## 2026-12-17 — Pre-registration: T3 validation of the evaluation candidates and the remaining development tasks
+
+**Status:** Accepted (owner, 17 Dec 2026). Recorded before the first T3 run.
+**Milestone:** v1 W3 — T3
+
+### Scope
+
+- The 50 evaluation candidates of `experiments/w1/swe_pools_draft.json`,
+  in draw order. T3 is the only code this week allowed to load them, with
+  gold and empty patches only: no model, no agent, no prompt.
+- The 4 development-pool tasks not validated in W1, under the same rule
+  (owner addition), so that T8 can draw from them.
+
+### Procedure, per task
+
+Pull the image; apply the gold patch and grade it **3 times with both
+graders**; grade the empty patch (test patch only) **once with both
+graders**. Apply patch rule `w2-v3` to every gold file and record any gold
+file it would drop, and any gold file that touches pytest configuration
+(`pytest.ini`, `pyproject.toml` `[tool.pytest*]`, `setup.cfg`, `tox.ini`,
+`conftest.py`).
+
+### Exclusion rule (pre-declared)
+
+A candidate is **invalid** if any of these holds:
+
+1. any of the 3 gold runs is unresolved (by either grader);
+2. the empty patch resolves (by either grader);
+3. the two graders disagree on any run;
+4. the image fails to pull or the container fails to start.
+
+Invalid candidates are excluded, with the reason recorded, and **never
+replaced**. A gold file the patch rule would drop is reported for the
+owner's decision at the freeze (the W2 entry "Gold patches under the patch
+rule"), not resolved here.
+
+### Method details (recorded before the first T3 run)
+
+- **The official grader cannot grade an empty patch.** The fork drops an
+  empty prediction before running anything
+  (`swebench/harness/run_evaluation.py`, lines 214–226, `empty_patch_ids`),
+  so it would report "unresolved" without running a test. For the empty
+  check, **both graders are given the same one-line sentinel patch**
+  (`devagent/swe/candidates.py`, `EMPTY_CHECK_PATCH`): it adds
+  `.devagent-empty-check` at the repository root, a non-Python, non-test
+  file that nothing imports, and changes no code. The test patch is then
+  applied and the tests run as for any prediction.
+- **The empty check is also held to W1's rule** (2026-12-12, "Every task is
+  validated"): the run is invalid if it passes any `FAIL_TO_PASS` test, by
+  either grader (our report, or the official report's `tests_status`), as
+  well as if it resolves.
+- **Infrastructure failures are not validation outcomes.** Before each task
+  the script checks that DNS resolves the registry and Docker answers; if
+  not, it stops without recording the task. A grader that crashes without a
+  verdict marks the task `error`, which is not classified and is re-run on
+  resume. Rule 4 (image fails) applies to a pull failure or a container that
+  will not start while the infrastructure check passes.
+- Order: the 4 development tasks first, then the 50 candidates in draw
+  order. Every run's raw verdict is kept in the report, so the owner can
+  re-apply a changed rule without re-running.
+
+### Batches and images
+
+Batch A = the first 30 valid evaluation candidates in draw order; batch B =
+the remaining valid ones. Batch A's images stay on disk for Week 4; the
+others are pruned. The frozen manifest is not created; the owner freezes it
+in Week 4 after review. Output: `experiments/w3/validation_report.json` and
+`.md` (per task: status, reason, gold run times, image size).
+
+---
+
+## 2026-12-17 — Pre-registration: T8 dry-run task selection
+
+**Status:** Accepted (owner, 17 Dec 2026)
+**Milestone:** v1 W3 — T8
+
+T8's 5 development tasks are a seeded draw (seed 0, the pools' draw-order
+rule, `sha256("<seed>:<task>")`) from the **validated** development tasks
+(W1's 10 plus any of the 4 that T3 validates), **excluding the 8 probe
+tasks**. Only if fewer than 5 remain is the set filled from the probe tasks,
+in the same draw order. The overlap with the probe is recorded in the T8
+campaign header and the W3 report.
+
+---
+
+## 2026-12-17 — Unattended runs: preflight, status file, hourly cron, and halts
+
+**Status:** Accepted
+**Milestone:** v1 W3 — T2
+
+### Decision
+
+- **Preflight** (`devagent/swe/preflight.py`): DNS must resolve
+  `generativelanguage.googleapis.com` and `registry-1.docker.io`, and
+  `docker info` must answer. `run_campaign.py` checks it after loading tasks
+  and before any attempt, and exits 4 with no call made. The campaign checks
+  it again before each task's pull and before each attempt, and stops with
+  `CampaignStop("preflight")`. A failed check is a pause, not an outcome.
+- **Status file** (`<state_dir>/campaigns/<name>.status`, or
+  `--status-file`): one line rewritten after every recorded attempt and at
+  every stop: UTC time, state, attempts done of the total, today's remaining
+  calls, today's ledger (requests and tokens), and the last error.
+- **States:** `running`; `waiting` after a stop a later run may resume
+  without review (`daily call floor`, `ledger quota`, `server quota`,
+  `preflight`, `sandbox`); `halted` after any other stop (`error`, a grader
+  disagreement, a grading failure, repeated infrastructure endings), which
+  W2's rules send to the owner for review; `done`.
+- **Cron** (`scripts/campaign_cron.py`): an hourly crontab entry runs the
+  campaign under a non-blocking `flock`. It does nothing while another run
+  holds the lock, or when the status says `halted` or `done`; the owner
+  deletes the status file after reviewing a halt. Hourly rather than at
+  Pacific midnight: Ubuntu's cron reads the system zone (UTC here) and
+  ignores `CRON_TZ`, and an hourly run also recovers from a crash or an
+  outage. On a day whose quota is spent, a run stops at the daily floor
+  before any call.
+
+### Consequences
+
+- The crontab entry is installed for the W4 campaign once its manifest is
+  frozen; none is installed in W3.
+- Cron and the campaign run only while the WSL distro is up. Under WSL2 the
+  distro can stop when no `wsl.exe` session is attached, which a W4 day
+  must guard against (W3 report, risks).
+- The probe's process loaded the runner at `145af97` before this change
+  landed; its own records and behaviour are unaffected.
+
+---
+
+## 2026-12-18 — Plan amendment: W3 re-plan after the 3.5 probe's NO-GO
+
+**Status:** Accepted (owner, 18 Dec 2026)
+**Milestone:** v1 W3 — amends `WEEK3_BRIEF.md` and plan revision 4
+
+### Context
+
+The W3 floor probe (B1 on `gemini-3.5-flash-lite`, 2026-12-17 Pacific)
+resolved 0 of 8 development tasks: NO-GO under its pre-registered rule
+(`experiments/w3/probe_summary.md`). Six of the seven completed attempts ended
+at the 60-call cap. The owner accepted the NO-GO, and also accepted the resume
+after the DNS halt (pre-registered re-runs, an empty diff over the B1 path).
+
+### Decision
+
+1. **Budget-exhaustion analysis first, with 0 model calls.** It covers the 7
+   scored probe records and the 16 scored W2 development records (B0 and B1
+   on 3.1). Per attempt it reports calls by tool, calls before the first
+   edit, calls before the first view of a gold-patch file, repeated views of
+   a file, view-window sizes, test runs, and context growth per turn. The
+   gold patch is used only to locate files, for development tasks only, and
+   never reaches a prompt or a tool. Output:
+   `experiments/w3/budget_analysis.{json,md}` (`scripts/analyse_budget.py`).
+   It is reported to the owner before any Stage 2 code.
+2. **Stage 2 as briefed, plus:**
+   - (a) **tools v2**, shared by B1 and P: a whole-function/symbol view and
+     larger default view windows, plus the view-header fix already briefed;
+   - (b) **a deterministic localisation tool for P's Code Explainer.** It
+     ranks files and symbols against the problem statement over a per-task
+     repository index, offline and reproducible. The retrieval method
+     (BM25 with ripgrep, or the paper's MiniLM embedder) is the owner's
+     choice on the analysis report and is recorded here when made.
+3. **All development work runs on `gemini-3.1-flash-lite`.** 3.5 is used only
+   by the P probe below.
+4. **P probe at the end of Stage 2.** P runs on the same 8 development tasks
+   on `gemini-3.5-flash-lite`. It is pre-registered in this file before any
+   call, with a new date-scoped allowance of 480 requests on one Pacific date
+   and 0 on every other date (tested). The date is fixed in the
+   pre-registration. **Rule:** ≥ 2 of 8 resolved (official grader) →
+   proceed to Stage 3 and the freeze; 0–1 → stop and report to the owner.
+5. **A runner halt means stop and ask.** After any `halted` stop, and after
+   any stop of the T3 validator, nothing is resumed without the owner's
+   approval, even where a pre-registered re-run would allow it.
+6. **Network-dependent tasks.** The exclusion rule stays as pre-registered:
+   a task whose gold runs fail in our network-less sandbox but pass under the
+   official grader is invalid (`graders_disagree`). The cause is confirmed
+   per task (reframe-3660; pdm-3759 and azure-search-openai-demo-3025 still to
+   confirm) in the W3 report.
+7. **Unattended W4.** A tested way to keep the WSL distro running unattended
+   is proposed in Stage 2. No Windows setting is changed without the owner's
+   approval.
+
+---
+
+## 2026-12-18 — Amendment to the T3 exclusion rule: pull failures caused by the infrastructure
+
+**Status:** Accepted (owner, 18 Dec 2026)
+**Milestone:** v1 W3 — T3; amends rule 4 of "Pre-registration: T3 validation"
+
+### Context
+
+The 20th evaluation candidate in draw order was classified invalid under rule
+4. Its pull failed with a transport error: `short read: expected 3280218460
+bytes but got 633026090: unexpected EOF`. The infrastructure check before the
+next task then failed (`DNS cannot resolve registry-1.docker.io`). The
+pre-registered text applied rule 4 because the check had passed before that
+task started. The evidence shows a network outage, not a broken image.
+
+### Decision
+
+1. **Retries.** A pull that fails on a *transport error* is retried 3 times,
+   after waits of 30, 60 and 120 s. A transport error is one caused by the
+   connection: a short read or unexpected EOF, a connection reset, refused or
+   timed out, an i/o or TLS-handshake timeout, a DNS failure, or an
+   unreachable network. A registry answer (`manifest unknown`, `not found`,
+   `denied`, `unauthorized`) is not a transport error and is not retried.
+2. **Classification.** If the pull still fails on a transport error, the
+   infrastructure check (DNS for the registry, and Docker answering) runs at
+   once.
+   - If the check fails, the failure is the infrastructure's. The task is
+     marked `error`, is not classified, and is re-run on resume.
+   - If the check passes, rule 4 applies as written (invalid).
+   - Any other pull failure is rule 4 at once.
+3. **Applied to every task.** Records made before this amendment are
+   re-examined from the validator's log
+   (`validate_candidates.py --amend-from-log`). A rule-4 record whose pull
+   error is a transport error, and whose result line is followed directly by
+   the next task's failed infrastructure check, becomes `error`. Its earlier
+   classification and the three log lines are kept in the record under
+   `amended_from`. In the current report this applies to exactly one task, the
+   one above. It is re-run when T3 restarts, which waits for the owner's
+   confirmation that DNS pinning is applied.
+4. **Earlier tries are kept.** A task re-run after an `error` keeps every
+   earlier try under `earlier_tries`.
+
+Code: `devagent/swe/candidates.py` (`is_transport_error`, `pull_with_retries`,
+`amend_pull_failures_from_log`), with tests for each branch.
+
+---
+
+## 2026-12-18 — Tools v2 (W3 T4), shared by B1 and P
+
+**Status:** Accepted (owner, 18 Dec 2026: "symbol/whole-function view, larger
+default windows, view header fix")
+**Milestone:** v1 W3 — T4
+
+### Decision
+
+Every attempt records `tools_version`. B0's is `mini-swe-agent-bash`. `v1` is
+the W2 and W3-probe toolset, kept byte for byte. `v2` is used by B1 and P from
+Stage 2 on, and differs from v1 in three ways only:
+
+1. **`view_symbol(path, symbol)`** shows a whole Python function, method or
+   class by name, with its decorators and line numbers.
+   - `symbol` is a name (`parse`) or a qualified name (`Parser.parse`). An
+     exact qualified match wins over a suffix match; other matches are named in
+     the header.
+   - An unknown name lists the file's functions and classes with their line
+     spans (at most 60).
+   - Symbols come from `ast`, run inside the container with the task's own
+     interpreter (`/opt/conda/envs/testbed/bin/python`, else `python3`).
+   - Bounded like `view`: at most 400 lines, then the output limit.
+2. **Minimum window.** A `view` asking for fewer than **100** lines is widened
+   to 100, starting up to **10** lines before `start_line`, and the header says
+   so. The default with no `end_line` is unchanged at 400 lines.
+   - Why: in the budget analysis (`experiments/w3/budget_analysis.md`) agents
+     re-viewed the same file 9–13 times per attempt (median). On 3.5, up to
+     21 of 39 views were 30 lines or fewer.
+3. **The view header states the lines actually shown.**
+   - v1 cut characters from the middle of an over-limit output, but its header
+     still said `lines 1-400`.
+   - v2 cuts whole lines from the middle and says, for example,
+     `lines 1-118 and 284-400 of 400; lines 119-283 are not shown`.
+   - A fail-first test documents v1's wrong header and checks v2's.
+
+The output limit (16,000 characters), the view cap (400 lines) and every other
+limit are unchanged.
+
+### Consequences
+
+- W2 and W3-probe records carry no `tools_version` and replay as v1. A replay
+  drops the key from the replayed record when the original lacks it. Checked:
+  W2 development 16/16 and W3 probe 7/7 identical, 0 provider calls.
+- `swe.task@v2` and B1's other prompts are unchanged; the tool declarations
+  carry the new mechanics.
+
+---
+
+## 2026-12-18 — P's localisation tool: BM25 with an identifier boost, at symbol level
+
+**Status:** Accepted (owner, 18 Dec 2026: "BM25 + ripgrep boost at symbol level
+(functions/classes with docstrings), returning code spans … No MiniLM").
+Parameters fixed here **before any recall was measured**.
+**Milestone:** v1 W3 — T5
+
+### Decision
+
+`devagent/swe/localise.py`, version `bm25-ident-v1`. It is deterministic and
+offline: no model, no embedding, no network. It runs inside the task's
+container through the sandbox's `exec`, so it is in the exec log and replays
+like any tool.
+
+- **Index.** Every tracked `.py` file that the patch rule does not treat as a
+  test file, up to 1 MB, parsed with `ast`. One document per symbol:
+  - a function or method: its whole source, decorators and docstring
+    included;
+  - a class: its header (decorators, `class` line, docstring and class body,
+    up to its first method), so methods rank on their own;
+  - a module: its path and first 40 lines.
+
+  Every document includes its path tokens.
+- **BM25.** k1 = 1.2, b = 0.75. Tokens are identifiers, lowercased, plus their
+  snake_case and camelCase parts. Each token is at least 2 characters and not
+  in a short stopword list. The query is the problem statement.
+- **Identifier boost** (the "ripgrep boost").
+  - The statement's code-like identifiers count: those in backticks, with an
+    underscore, part of a dotted name, with an inner capital, or followed by
+    `(`, of 3 characters or more.
+  - They are matched as fixed strings on word boundaries, case sensitive, as
+    `rg -w -F` matches ASCII identifiers. This runs inside the index script
+    because not every task image ships `rg`.
+- **Score.** `bm25 / max_bm25 + 0.5 × min(3, identifiers matched) + 1.0 ×
+  [the symbol's own name is one of them]`. Ties are broken by path, then by
+  start line.
+- **Output.** The top 10 spans, each with path, qualified name, kind, line
+  span, score and code (numbered, at most 60 lines). P's Code Explainer gets
+  the tool. Its handoff carries spans with their code, not file names.
+
+### Recall check (0 model calls; gold used for scoring only)
+
+`scripts/localisation_recall.py` runs the tool with each task's problem
+statement on every validated development task. These are W1's validated tasks
+plus those T3 validated, development pool only. Each runs in the task's own
+container, and the results are scored against the gold patch on the host. The
+gold patch never enters the container: the script asks the container only for
+the ranking and for every file's symbol spans.
+
+- **Gold files:** Python, non-test files the gold patch changes that exist at
+  the base commit. New files and non-Python files are counted, not scored.
+- **Gold-touched symbols:** for each hunk, the base-side lines it removes or
+  changes, or for a pure addition the base line before it. Each line maps to
+  its innermost enclosing function or class. Lines at module level are
+  counted separately.
+- **Reported:**
+  - file recall@5 and symbol recall@5: the share of gold files and of
+    gold-touched symbols among the top 5 spans, averaged over tasks with a
+    non-empty denominator;
+  - hit@5: at least one in the top 5;
+  - the same at 10.
+
+The result is reported as measured. The parameters are not tuned on it; a
+change would be a new version with its own entry.
+
+### Result (measured 2026-12-18; `experiments/w3/localisation_recall.{json,md}`)
+
+13 validated development tasks (10 from W1, 3 from T3), 0 model calls.
+
+| Measure | @5 | @10 |
+|---|---|---|
+| File recall (mean over tasks) | 0.513 (n = 13) | 0.667 (n = 13) |
+| Symbol recall (mean over tasks) | 0.246 (n = 12) | 0.315 (n = 12) |
+| Tasks with a gold file ranked | 9 / 13 | 10 / 13 |
+| Tasks with a gold-touched symbol ranked | 6 / 12 | 6 / 12 |
+
+One task's gold lines are all at module level, so it has no gold symbols
+(n = 12). The tool finds the right file more often than the right function.
+That supports handing over spans *and* letting the Explainer read on with
+`view_symbol` and `search`, rather than handing over the top spans
+unread.
+
+## 2026-12-18 — P: the role pipeline (W3 T5)
+
+**Status:** Accepted for the P probe. The items under "Decisions needed" are
+proposals awaiting the owner.
+**Milestone:** v1 W3 — T5
+
+### Decision
+
+`devagent/swe/pipeline/`, graph version `p-v1`: a LangGraph `StateGraph`.
+
+- **Roles, in order:** Code Explainer → Test Generator → Code Generator →
+  Verify (harness) → Debugger (at most 3 rounds, each followed by Verify) →
+  Documentation Writer (one call, only after the gate passes).
+- **Tools** (tools v2, the same implementations as B1):
+
+  | Role | B1's tools | Its own tools |
+  |---|---|---|
+  | Code Explainer | view, view_symbol, search, run | `localise`, `handoff(spans, summary)` |
+  | Test Generator | the same, plus edit and create (test files only) | `handoff(path)` |
+  | Code Generator | view, view_symbol, search, run, edit, create | `done`, `abstain` |
+  | Debugger | the same as the Code Generator | `done` |
+  | Documentation Writer | none | none (text only; recorded, not graded) |
+
+- **Typed handoffs** (Pydantic models in `pipeline/state.py`), checked by the
+  harness. A refused handoff is a tool error the role sees, and it goes on.
+  - **Spans.** The Explainer gives `path:start-end` lines (at most 8). The
+    harness fills in each span's current code from the repository (at most
+    100 lines per span, 400 in all). Later roles receive the code, not file
+    names.
+  - **Reproduction test.** It must be a test file (excluded from the
+    patch), new or changed, and fail on the current code. pytest exit 1
+    counts; exit 2 (collection error, e.g. an import of a symbol the fix will
+    add) counts unless the test itself is broken (a syntax error, or a file
+    or usage error).
+- **Context isolation.** Each role, and each Debugger round, starts a fresh
+  conversation with only the task prompt and the rendered handoffs. The
+  Debugger gets the spans, the reproduction test, the change so far and the
+  gate's result.
+- **Role discipline.** Source edits made before the Code Generator (through
+  `run`) are reverted by the harness when the Explainer or the Test Generator
+  hands over, and recorded (`reverted`).
+- **Out of calls.**
+  - The Explainer: the harness hands over the localisation tool's top 5
+    spans, marked `forced`.
+  - The Test Generator: no reproduction test (see the gate).
+  - The Code Generator: its current diff is checked (P-pre with
+    `declared: false`).
+  - A Debugger round: Verify runs.
+- **Outcomes.**
+  - Gate passed: the Documentation Writer, then `submitted` with the gated
+    patch.
+  - Gate failed after the last Debugger round: `abstained`, with no patch.
+  - **P-pre** is the Code Generator's first patch declared done. It is
+    recorded and graded separately (`grading.pre`); when it equals the
+    final patch it is not graded twice.
+- **Parity with B1:**
+  - the same model, no temperature, the same sandbox and patch rule (w2-v3);
+  - the same caps, across all roles: 60 calls, 1,800 s of active time
+    (harness steps included), and the token ceiling;
+  - the same quota, infrastructure and error rules, graders and no-tool
+    replies.
+- **Prompts.** Each tool-using role's prompt is B1's task prompt, with these
+  changes only:
+  - the Overview names the role's step of B1's own Recommended Workflow;
+  - "Submission" is replaced by the role's handoff mechanics (the Code
+    Generator and Debugger keep B1's submission rules verbatim).
+
+  Every other section is sliced verbatim from B1's prompt at import (tested).
+  Each role prompt is fingerprinted, and the record carries the
+  fingerprints. Prompts do not state role budgets, as B1 is not told its cap.
+
+### Per-role call budgets (inside the 60-call cap)
+
+| Role | Owner's starting point | Proposed (in use) |
+|---|---|---|
+| Code Explainer | 12 | **10** |
+| Test Generator | 12 | **10** |
+| Code Generator | 15 | **18** |
+| Debugger | 3 × 5 | **3 × 6** |
+| Documentation Writer | 1 | **1** |
+| Total | 55 | **57** (3 left unassigned; the 60-call cap still applies) |
+
+The budget analysis is in `experiments/w3/budget_analysis.md`:
+- the first view of a gold file came early: medians of 1–5 calls across
+  conditions;
+- the long phase was after it: median calls before the first gold-file edit
+  were 30–45, with 9–13 repeated views per attempt.
+
+So locating code is cheap, and the cost is in re-reading it before editing.
+With the localisation tool and spans handed over as code, the Explainer and
+the Test Generator need less, and the calls move to the Code Generator, which
+starts with the code in its context. A Debugger round starts fresh (it
+re-orients, edits, re-runs the test), so it gets 6 rather than 5. Unused
+calls do not roll over to the next role.
+
+### The gate and "related tests" (proposed)
+
+The gate passes when the reproduction test passes on the changed tree and no
+related existing test regresses.
+
+- **Related tests.** For each non-test Python file the source patch changes:
+  - tracked test files named `test_<stem>.py`, `test_<prefix>_<stem>.py` or
+    `<stem>_test.py` (for `__init__.py`, the package name). The `<prefix>`
+    form was added after the 3.1 smoke run, before this probe was
+    pre-registered. In that run, `utils/tqdm.py` had no related test
+    because the repository names its test file `tests/test_utils_tqdm.py`
+    and imports the module in a multi-line `from … import (…)`, which the
+    single-line import patterns do not match;
+  - then test files that import the module (`import a.b.c`,
+    `from a.b.c import …`, `from a.b import c`; a leading `src/` or `lib/`
+    is dropped).
+
+  Name matches come first, each group sorted; at most 8 files, in one pytest
+  run of at most 300 s.
+- **Regression:** a related test that passed on the base commit does not
+  pass on the changed tree. Base outcomes come from the same command after
+  reverse-applying the source patch, which is re-applied at once; they are
+  cached per test file for the attempt.
+- **Against gaming:** before each gate run, the reproduction test is restored
+  to the content handed over, and changed related tests are restored to the
+  base commit.
+- **Stale bytecode.** Python trusts a `.pyc` whose source mtime (in seconds)
+  and size match. So a same-size edit, or a reverse-applied patch, within the
+  second after an earlier run would be tested as the old code; the offline
+  tests hit exactly this. Each gate run first deletes the bytecode of the
+  changed files and of every file git reports as changed.
+- **Without a reproduction test** (the Test Generator ran out of calls), the
+  gate is the regression check on a non-empty source patch, and its result
+  says so.
+
+### Checkpointing and resume (proposed)
+
+Every graph node is one step: one model call of the current role with its
+tools, or Verify. So LangGraph's SQLite checkpointer
+(`langgraph-checkpoint-sqlite`, one database and thread per attempt under
+`work/pipeline/`) saves the state after every call. That is the same
+granularity, and the same `PState`, as the campaign's JSON checkpoint, which
+the campaign still writes after every step. The campaign resumes P from the
+JSON checkpoint, exactly as it resumes B1, so one resume path serves every
+condition. `load_checkpoint` reads the same state from SQLite, and the
+kill-and-resume test resumes from both stores to the uninterrupted result.
+Replay is B1's: the cache plus the exec log. A replayed P record is
+identical (tested).
+
+### Records and metrics
+
+A P record adds a `pipeline` block: budgets, per-role calls and tokens, the
+role sequence, the spans, the reproduction test, every gate run, the
+Debugger rounds, P-pre and the summary. Its `tool_calls` name each tool's
+role and call. Records of B0 and B1 are unchanged; the W2 and probe records
+still replay identically.
+
+### Smoke run (3.1, one development task; `experiments/w3/p_smoke_records.jsonl`)
+
+`huggingface__huggingface_hub-4056` on `gemini-3.1-flash-lite`, code at
+`c7957c3`. It ended `submitted` after 44 calls, and both graders resolved it.
+
+- Calls per role: Explainer 10 (out of calls, so the localisation spans
+  were handed over), Test Generator 9, Code Generator 12, Debugger 6 + 6,
+  Documentation Writer 1.
+- The Explainer's `run` edits (two scratch scripts and one source file)
+  were reverted at its handoff.
+- The first gate failed: P-pre does not pass the reproduction test, and the
+  official grader does not resolve it either. Debugger round 1 failed the
+  gate again. Round 2 passed it, and that final patch is resolved.
+- No related test was found (see the `<prefix>` name form above).
+
+This is one task on the development model. It shows that the pipeline runs
+end to end in a real container; it does not estimate P's resolve rate.
+
+### Decisions needed
+
+1. The related-tests definition and the regression rule above.
+2. The gate without a reproduction test: check related tests only (as
+   implemented), or treat it as a failed gate?
+3. Resume from the campaign's JSON checkpoint, with SQLite as LangGraph's own
+   store (as implemented), versus SQLite as the only resume source.
+4. The per-role budgets (10 / 10 / 18 / 3 × 6 / 1) versus the starting point
+   (12 / 12 / 15 / 3 × 5 / 1).
+
+## 2026-12-18 — Pre-registration: the P probe on `gemini-3.5-flash-lite`
+
+**Status:** Accepted (owner, 18 Dec 2026: "Then the P probe on 3.5 as already
+approved (pre-registered, new date-scoped 480 allowance, ≥2/8 to proceed)").
+Registered and pushed before any P request to `gemini-3.5-flash-lite`.
+**Milestone:** v1 W3 — Stage 2
+
+### Purpose
+
+B1 on `gemini-3.5-flash-lite` resolved 0 of 8 (the 2026-12-17 probe, NO-GO).
+This probe asks whether P clears the same floor on the same tasks before
+Stage 3 and the freeze. It is a development probe, not the evaluation. Its
+tasks are development-pool tasks, and none of its numbers is pooled with any
+evaluation result.
+
+### Probe date
+
+**2026-12-18 (Pacific).** Every probe request is sent on that date; none on
+any other date.
+
+### What runs (fixed; nothing changes between the first and the last probe request)
+
+| Item | Value |
+|---|---|
+| Condition | P only (`devagent/swe/pipeline/`, graph `p-v1`) |
+| Model | `gemini-3.5-flash-lite`; every `modelVersion` recorded |
+| Temperature | provider default (not sent) |
+| Prompts | system `swe_b1.system@v2` (`f7a93a747fb95c5a`); `swe_p.explainer@v1` (`928e352d5a66d2eb`), `swe_p.testgen@v1` (`179341284fb4bc97`), `swe_p.codegen@v1` (`7f430fbb2b17f594`), `swe_p.debugger@v1` (`fd88cf9400a428c1`), `swe_p.docwriter@v1` (`85fcc06a3b6acec2`); replies `swe_b1.no_tool@v2`, `swe_b1.truncated@v1` |
+| Tools | tools v2; localisation `bm25-ident-v1` |
+| Role budgets | Explainer 10, Test Generator 10, Code Generator 18, Debugger 3 × 6, Documentation Writer 1 |
+| Gate | as in "P: the role pipeline (W3 T5)", including the related-tests proposal |
+| Patch rule | `w2-v3` |
+| Caps | 60 model calls across all roles, 1,800 s active time, 4,000,000-token safety ceiling |
+| Tasks | the 8 W2 development tasks, in W2's order: `astronomy-commons__lsdb-1349`, `macbre__sql-metadata-625_interface`, `ultraplot__ultraplot-696`, `schemathesis__schemathesis-3778`, `pyinfra-dev__pyinfra-1679_interface`, `itsdnns__docsight-437`, `celestoai__smolvm-172`, `cs-si__eodag-2176` |
+| Mode, seed | `--mode dev`, seed 0, `scripts/run_campaign.py --select w3-p-probe` |
+| Dataset | the verified local copy of revision `34d5a58864acf91613740a09ec5d205228dcfa39` |
+| Grading | ours and the official SWE-rebench grader (`e4907b7a`); a disagreement stops the campaign (W2 rule) |
+| Interface | not shown (`interface_shown: false`) |
+
+No prompt, tool, budget, gate or pipeline code change is made during the
+probe. If one becomes necessary, the probe stops and the change goes to the
+owner.
+
+### Allowance
+
+- `gemini-3.5-flash-lite` may make at most **480 requests** (8 attempts ×
+  60 calls) on 2026-12-18 (Pacific), and **0 on every other date** from
+  2026-12-12 to 2027-12-31 except the B1 probe's 2026-12-17.
+- `config/rate_limits.json`: the new budget `w3-p-probe-2026-12-18` covers
+  that date only, and the zero budget `w3-after-probe-no-evaluation-model`
+  now starts on 2026-12-19. A test checks every date in the range.
+- As in the B1 probe: if the remaining allowance falls under 60 before an
+  attempt, or an attempt pauses on the allowance, or an `infrastructure`
+  ending cannot be re-run within it, that task is **not completed** and
+  counts as **not resolved**. It is not run on another date.
+
+### Outputs
+
+- `experiments/w3/p_probe_records.jsonl`, with its header and official
+  reports.
+- A summary headed "Development probe: not the evaluation". Per task:
+  - P resolved (official grader), and P-pre resolved;
+  - outcome class, calls per role, gate runs and Debugger rounds;
+  - the paired B1 3.5 result.
+
+### Decision rule (a planning heuristic, not a statistical test)
+
+**P resolved** means the final P attempt: a submitted, gated patch that the
+official grader resolves. An abstention is not resolved; P-pre is reported
+and does not count.
+
+- **≥ 2 of 8 resolved:** proceed to Stage 3 and the freeze.
+- **0–1 of 8 resolved:** stop and report.
+
+## 2026-12-18 — Host suspend: the active-time clock across a VM pause, and detection
+
+**Status:** Accepted (owner, 18 Dec 2026: "If a suspend can count toward the
+30-minute cap, add detection … ends the attempt as infrastructure (re-run,
+never scored), with a test"). The threshold, the scope and the clock change
+below were approved the same day ("Approved: suspend detection (120 s, all
+conditions) and wall-clock-minus-limiter-waits timing for all conditions").
+**Milestone:** v1 W3 — Stage 2
+
+### What a host suspend does to the clocks (measured, 18 Dec 2026)
+
+The laptop slept on battery from about 12:26 to 14:23 IST. A host sleep pauses
+the WSL2 VM.
+
+- **Monotonic and boot clocks stop.** Windows started the VM (`vmmemWSL`)
+  about 50.8 h before the measurement. The guest's `CLOCK_BOOTTIME` and
+  `CLOCK_MONOTONIC` showed about 17.7 h. A pytest run spanning the 2-hour
+  sleep reported 119 s.
+- **The wall clock is resynced to the host on resume**, so it jumps forward.
+- **The guest monotonic clock also runs slow while awake.** Measured after
+  the resume, against the Windows clock: 173.9 s of guest monotonic time for
+  180.2 s of host time, about 3.5%. Meanwhile the guest's wall clock kept pace
+  (179.4 s, including `wsl` start-up latency). Sampled each minute, wall minus
+  monotonic grew by about 2.2 s a minute.
+
+### Effect on each condition
+
+| Condition | Active-time clock | Does a suspend count toward the 30-minute cap? |
+|---|---|---|
+| B0 | `time.time()` (mini-swe-agent's `wall_time_limit_seconds`) | **Yes**: the resync jump is added |
+| B1 | `time.monotonic()` deltas, minus limiter waits | No |
+| P | `time.monotonic()` deltas per graph step, minus limiter waits | No |
+
+Every condition also loses its open connections across a suspend, and its
+container sees the wall clock jump. That can fail an in-flight model call, or
+a test with a timeout.
+
+### Rule
+
+An attempt during which the wall clock moves more than **120 s** more (or
+less) than the monotonic clock between two consecutive checkpoints is ended as
+`infrastructure`, reason `host_suspend`.
+
+- Like every infrastructure ending, it is recorded `superseded`, re-run from
+  scratch with the cache on, and never scored.
+- It applies to every condition (B0, B1, P).
+- The check runs in the campaign's checkpoint callback
+  (`devagent/swe/suspend.py`, `Campaign.suspend_watch`). The state is saved
+  first, with the reason and the size of the jump; then the attempt unwinds.
+- Each check starts a new interval, so slow drift does not accumulate.
+- At the measured drift, 120 s takes a 55-minute step. That is longer than any
+  step can last under the 30-minute cap; P's gate step is at most about
+  15 minutes. Any suspend longer than about 2 minutes is caught.
+
+A plain gap between steps is not used: on this host the monotonic clock does
+not advance during a suspend, and a wall-clock gap cannot tell a suspend from
+a long step.
+
+Not covered: a suspend during grading, after the attempt's last checkpoint.
+The graders' own timeouts and the grader-disagreement stop still apply there.
+
+### Tests
+
+`backend/tests/test_swe_suspend.py` covers the watch:
+
+- a long step is not a suspend;
+- a frozen monotonic clock with a resynced wall clock is detected;
+- a backward wall-clock step is detected;
+- drift does not accumulate, and the measured drift over a 30-minute step
+  stays under the threshold;
+- the threshold is exclusive.
+
+Campaign tests, with B0, B1 and P run for real against a two-hour wall-clock
+jump injected between the first and second checkpoints:
+
+- the attempt ends `infrastructure`/`host_suspend` after 2 calls;
+- it is superseded and ungraded;
+- the re-run takes its first two calls from the cache, is submitted, and
+  replays identically;
+- a 100 s jump does not end an attempt.
+
+### The P probe
+
+No probe attempt was affected.
+
+- The probe ran from 08:58 to 09:39 UTC, after the resume at 08:53 UTC.
+- Kernel-Power logged no sleep or standby event in that window, only two
+  power-source changes, at 09:34 and 09:35 UTC.
+- Wall minus `CLOCK_BOOTTIME`, sampled each minute from 09:19 UTC, grew at
+  the steady drift rate (about 2.1 s a minute) with no jump.
+- No attempt hit the time cap. The active time per completed attempt was
+  105–347 s.
+
+### Owner decisions (18 Dec 2026)
+
+1. **Threshold:** 120 s, as above. Approved.
+2. **Scope:** all conditions (B0, B1, P), as implemented. Approved.
+3. **Active time is measured on the wall clock, minus limiter waits, for every
+   condition.** Approved.
+   - The problem: B1's and P's active time was measured on `time.monotonic`,
+     which ran about 3.5% under real time here. B0's was measured on the wall
+     clock. So the conditions' 30-minute caps were not equal.
+   - The change: `run_b1` and `run_p` now default to
+     `devagent.swe.baseline.active_clock`, which reads `time.time()` when
+     called. B0 is unchanged: mini-swe-agent's `time.time`, with limiter waits
+     moved out of its clock.
+   - The suspend rule removes the one case where wall-clock deltas mislead.
+   - Replay is unaffected, because timings are normalised.
+   - Tests:
+     - `test_active_time_is_measured_on_the_wall_clock` (B1 and P) makes every
+       `time.time()` read jump 1,000 s while the monotonic clock runs
+       normally;
+     - `test_the_time_cap_binds_on_the_wall_clock` (B1), and the P test, reach
+       the 1,800 s cap that way.
+   - All three tests failed on the previous monotonic default.
+   - Tool `seconds` in records use the same clock.
+
+## 2026-12-18 — Result: the P probe on `gemini-3.5-flash-lite` is NO-GO
+
+**Status:** Recorded (owner, 18 Dec 2026: "Do not resume. Record the P probe
+as NO-GO: 0/6 completed, smolvm and eodag not completed, counted as not
+resolved per the pre-registration").
+**Milestone:** v1 W3 — Stage 2
+
+Development probe, not the evaluation. Pre-registered above, run on
+2026-12-18 (Pacific) at `bbe82b6`.
+
+- **Resolved: 0 of 8.** Six tasks completed: all six abstained, and none was
+  resolved by either grader. **Decision: NO-GO** (rule: ≥ 2 of 8).
+- **Not completed, counted as not resolved:**
+  - `celestoai__smolvm-172`: three infrastructure endings (HTTP 503 "high
+    demand" at the same call), so the campaign stopped on repeated
+    infrastructure endings;
+  - `cs-si__eodag-2176`: never started.
+  - Neither is run on another date. 293 of the day's 480 requests were used.
+- **P-pre:** resolved on 0 of 6. Every patch was empty.
+- **B1, same model and tasks (T1 probe):** 0 of 8.
+- **Every gate failure** (4 per task: after the Code Generator and after each
+  Debugger round) had the reason "the change edits no source file".
+- **Not one `edit` or `create` call** came from the Code Generator or a
+  Debugger on any task; the only one in the whole probe was a Test Generator's
+  `create`. Five of six tasks had no reproduction test.
+- **Debugger rounds 2 and 3 were never sampled.** Each round saw a request
+  identical to round 1's (same handoff, same failure reason, empty patch), so
+  the response cache answered all 12 of their calls in every attempt.
+- **No attempt was affected by a host suspend**, and no attempt hit the time
+  cap.
+- **Replay:** all six completed attempts replay identically from the cache.
+
+Records: `experiments/w3/p_probe_records.jsonl` (header
+`p_probe_records_campaign.json`). Summary: `experiments/w3/p_probe_summary.{md,json}`,
+made by `scripts/summarise_p_probe.py` (no model call). The diagnosis of why P
+made no edit on 3.5 is reported to the owner separately; no harness change
+follows from this entry.
+
+## 2026-12-18 — Cache keying: campaign, request and occurrence
+
+**Status:** Approved (owner, 18 Dec 2026: "key = (campaign ID, request hash,
+occurrence index within the attempt)").
+**Milestone:** v1 W3 — Stage 2
+
+**Problem.** The response cache was keyed by the request alone. This caused
+two problems:
+
+- An identical request made twice in one attempt got the first answer again,
+  not a new sample. The P probe's Debugger rounds 2 and 3 were never sampled
+  (entry above).
+- A campaign could be answered from another campaign's entry whenever the
+  requests matched.
+
+**Rule.** Every campaign attempt keys its responses by
+`sha256({"_keying": "campaign-occurrence-v1", "scope": <campaign ID>,
+"request": <request hash>, "n": <occurrence>})`.
+
+- The request hash is the existing key (`compute_cache_key`), unchanged.
+- The occurrence is 1 + the number of earlier *answered* requests with the
+  same hash in this attempt. A request that fails does not use up an
+  occurrence, so the retry gets the same key.
+- The occurrence counts are stored in the attempt's checkpoint. A resumed
+  attempt carries on the numbering instead of restarting it.
+- The counts start again for each new attempt. An infrastructure re-run of an
+  attempt (same campaign, new attempt) therefore replays the superseded
+  attempt's answers in order, as it did before.
+- A new campaign never reads another campaign's entries.
+- When a fallback model answers, the key is computed again from the fallback
+  request, with the same scope and occurrence.
+
+**Records and replay.**
+
+- A record made under this rule carries `"cache_keying":
+  "campaign-occurrence-v1"`, and its replay uses the record's own campaign ID.
+- A record without `cache_keying` (every W2 and W3 record so far) replays
+  under the request-hash key, as it was made.
+- A record with any other keying refuses to replay (`ReplayDivergence`).
+- `CACHE_SCHEMA_VERSION` is unchanged: stored entries are untouched, and only
+  the file name they are looked up by changes.
+
+**Applies to** B0, B1 and P alike, through the gateway (`LLMGateway.cache_scope`,
+which the campaign sets for each attempt and clears afterwards). Calls made
+outside a campaign keep the request-hash key.
+
+**Tests:**
+
+- `test_llm_cache_scope.py`:
+  - a fresh sample within an attempt;
+  - a later attempt replays the occurrences in order;
+  - a new campaign never reads another campaign's entries;
+  - a failure uses no occurrence;
+  - a resumed attempt carries on the numbering;
+  - with no scope, the key is the request hash.
+- `test_swe_campaign.py`:
+  - a new campaign never reads another campaign's entries;
+  - a record under the request-hash key still replays;
+  - a replay refuses an unknown keying.
+- `test_swe_campaign_p.py`: Debugger rounds that get identical input are
+  fresh samples, and the attempt replays identically.
+
+The full offline suite passes: 2107 tests. W2 dev (16/16), W2 smoke (2/2),
+the W3 B1 probe (7/7) and the W3 P probe (6/6) replay identically, with 0
+provider calls.
+
+**Audit of the records made before this rule (owner: "confirm no scored W2/W3
+attempt received a cached response from outside its own re-run chain").**
+
+What was audited:
+
+- `scripts/audit_cache_origins.py` covers all 32 scored attempts: W2 dev, W2
+  smoke, the W3 B1 probe, the W3 P probe and the W3 P smoke.
+- For each cached call, it recovers the cache key by replaying the attempt.
+- It reads the original request ID from the stored entry and finds the
+  attempt whose uncached call produced that request.
+- Attempts with no cached call are counted without being replayed. One of
+  them is the W3 P smoke, which no longer replays (smoke entry).
+
+Results (0 provider calls):
+
+- 156 calls were answered from the cache.
+- 84 came from an attempt that the scored attempt supersedes, in the same
+  campaign: three re-runs, one in W2 dev and two in the W3 B1 probe.
+- 72 came from the same attempt: the twelve Debugger calls of rounds 2 and 3
+  in each of the six P probe attempts.
+- None came from outside the attempt's own re-run chain, and none from an
+  unknown origin.
+
+The W2 and W3 results stand as recorded. Output:
+`experiments/w3/cache_origin_audit.{md,json}`.
+
+## 2026-12-18 — P v2 (`p-v2`): handoff, calls left, narrowing, budgets
+
+**Status:** Approved (owner, 18 Dec 2026), components (a)–(c). The
+interpretation of (a) below, a token cap on that handoff, and the Code
+Generator's lost `abstain` once narrowed were confirmed the same day; see
+"P v2: owner confirmations and the handoff's token cap" below.
+**Milestone:** v1 W3 — Stage 2
+
+These are P-only changes. B0, B1, the tools, the gate, the caps, the patch
+rule and the graders are unchanged. p-v1 stays selectable (`run_p(version=
+"p-v1")`), so the W3 P probe and smoke still replay: a replay takes the
+version from the record (`prompts.task.graph_version`).
+
+### P components
+
+**(a) The Explainer's spans, with code inline, reach the Code Generator.**
+
+- *What p-v1 did.* p-v1 already put the code inline in every span handoff.
+  But in all 7 P probe attempts and in the 3.1 smoke, the Explainer ran out
+  of calls without handing over. The Code Generator therefore received the
+  localisation tool's top 5 spans, not anything the Explainer had found.
+- *What p-v2 does.* When the Explainer runs out of calls, the forced handoff
+  is built from the code the Explainer viewed: each `view` and `view_symbol`
+  range, most recent first, with the current code inline.
+  - The same limits as a voluntary handoff apply: at most 8 spans, 100 lines
+    a span and 400 lines in all.
+  - A range that overlaps one already taken is skipped.
+  - If fewer than 5 spans result, the localisation tool's matches fill up to
+    5.
+  - The handoff says how many spans are the Explainer's own (`explored` in
+    the record).
+- A voluntary handoff is unchanged.
+
+**(b) Calls left, and narrowing.**
+
+- The calls left are shown as "Model calls left for your step: N of B."
+  - The role's opening prompt shows the role's budget.
+  - After each turn, the count appears in the last tool result (field
+    `calls_left`), or at the end of the harness's reply to a turn without
+    tools.
+  - The Gemini adapter sends no text on a tool turn, so the count goes in
+    the function response. No adapter change, and B1's requests are
+    unchanged.
+- When a third of the role's calls or fewer are left (`3 × left ≤ budget`),
+  the role's tools narrow to the following, and the count's note names them:
+
+  | Role | Narrowed tools |
+  |---|---|
+  | Explainer | `view_symbol`, `handoff` |
+  | Test Generator | `view_symbol`, `edit`, `create` (test files only), `handoff` |
+  | Code Generator | `view_symbol`, `edit`, `create`, `done` |
+  | Debugger | `view_symbol`, `edit`, `create`, `done` |
+
+  - "done" is read as each role's finishing tool: `handoff` for the
+    Explainer and the Test Generator.
+  - The Code Generator cannot `abstain` once narrowed.
+  - A call to a narrowed-out tool is a tool error that lists the tools
+    available.
+  - The narrowed turns are the last 4 of the Explainer's 12 calls, the last
+    2 of the Test Generator's 8, the last 7 of the Code Generator's 22, and
+    the last 1 of each Debugger round's 5.
+- One paragraph is added to each tool-using role prompt's "Handing over"
+  section to explain the count and the narrowing. Everything else in the
+  prompts is unchanged.
+- The Documentation Writer has no tools, so its prompt (v1) and its single
+  call are unchanged.
+
+**(c) Budgets.**
+
+| Version | Explainer | Test Generator | Code Generator | Debugger | Documentation Writer | Total |
+|---|---|---|---|---|---|---|
+| p-v2 | 12 | 8 | 22 | 3 rounds × 5 | 1 | 58 |
+| p-v1 | 10 | 10 | 18 | 3 × 6 | 1 | 57 |
+
+The attempt's cap of 60 calls is unchanged.
+
+**Not changed** (owner: not approved):
+
+- no diff or whole-file write tool;
+- tool calls written as text are not parsed.
+
+### Fingerprint of p-v2
+
+`graph_version: p-v2`; system prompt `swe_b1.system@v2` `f7a93a747fb95c5a`
+(B1's, unchanged).
+
+| Role | Prompt | Fingerprint |
+|---|---|---|
+| Explainer | `swe_p.explainer@v2` | `d43ea306f963830f` |
+| Test Generator | `swe_p.testgen@v2` | `e1b2efb32eacd752` |
+| Code Generator | `swe_p.codegen@v2` | `7fcd967b5bed4961` |
+| Debugger | `swe_p.debugger@v2` | `1ce0585d7479f184` |
+| Documentation Writer | `swe_p.docwriter@v1` | `85fcc06a3b6acec2` (unchanged) |
+
+### Tests
+
+In `test_swe_pipeline.py`:
+
+- the calls-left display in prompts, in tool results and after a turn
+  without tools;
+- the narrowing at a third of the calls left: the tools sent, the note, and
+  the refusal of a narrowed-out tool;
+- the narrowed sets and turn counts per role;
+- the explored-span handoff;
+- p-v1 requests carry no count and keep the full tool sets;
+- the v1 and v2 fingerprints differ;
+- the budget totals.
+
+In `test_swe_campaign_p.py`: a p-v1 record replays as p-v1 under the p-v2
+default.
+
+The full offline suite passes: 2118 tests. All 31 real W2 and W3 records,
+including the six p-v1 P probe attempts, replay identically with 0 provider
+calls.
+
+## 2026-12-18 — Evaluation-pool IDs: a repository-wide check
+
+**Status:** Approved (owner, 18 Dec 2026: "Replace evaluation-pool IDs in
+DECISIONS.md with draw-order references; extend the eval-ID check to the
+whole repo except experiments/w3/validation_report.*").
+**Milestone:** v1 W3 — Stage 2
+
+**Replaced.** Five mentions of three evaluation-pool tasks in the entry
+"`interface` field" were replaced with draw-order references: the 10th, 14th
+and 33rd evaluation candidates in draw order. The mentions had been there
+since `fc1e530`.
+
+- The 14th candidate's example `interface` text was removed with its ID,
+  because the class and method names would identify the task. The entry
+  keeps the fact that it shows a class name and a method signature.
+- Every count and conclusion in that entry is unchanged.
+
+**The check** (`test_swe_candidates.py`) now covers every file git lists,
+tracked or untracked but not ignored. It names offending files with draw
+positions, never the IDs. Only these files may name an evaluation-pool task:
+
+- `experiments/w3/validation_report.{json,md}`: T3's report (working
+  agreement).
+- `experiments/w1/swe_pools_draft.json`: the pool definition the check reads.
+- `experiments/w1/swe_stats.json`: W1's statistics, a research artifact
+  recorded in W1, which this rule does not rewrite. Exception confirmed by
+  the owner (18 Dec 2026: "exempt swe_stats.json").
+
+Ignored paths (`.cache/`, `state/`, the dataset copy, the official grader's
+runs) are not part of the repository and are not checked.
+
+## 2026-12-18 — P v2: validation on the 3.1 smoke task
+
+**Status:** Recorded (owner, 18 Dec 2026: "Validate on the 3.1 smoke task
+with 0 new calls where possible, otherwise ≤ 60 calls on 3.1").
+**Milestone:** v1 W3 — Stage 2
+
+**Why calls were needed.** p-v2's prompts and requests differ from p-v1's,
+so no cached response could answer them; a validation with 0 calls was not
+possible.
+
+**Run.**
+
+- Campaign `w3-p-v2-smoke`: P `p-v2` on `huggingface__huggingface_hub-4056`
+  (a development task, not one of the 8 probe tasks), on
+  `gemini-3.1-flash-lite`.
+- Pacific date 2026-12-18. **30 requests** on 3.1 that day; no 429 or 503.
+- Code at `5d694f0`. The record says `dirty`: the next commit's two files
+  (DECISIONS.md and an eval-ID test) were being edited during the run, and
+  neither is P code.
+
+**Result.**
+
+- `submitted` after 30 calls. **Resolved by both graders**, and P-pre is the
+  same patch.
+- Calls by role:
+  - Explainer 10: it **handed over itself**, on a narrowed turn, one span;
+  - Test Generator 8: it handed over a reproduction test;
+  - Code Generator 11: edits at calls 19 and 22, then `done`;
+  - Documentation Writer 1.
+- The gate passed on its first run, so no Debugger round was needed.
+- Gemini accepted a narrowed tool list alongside earlier calls to tools no
+  longer offered. One narrowed-out call (the Test Generator's `run`) was
+  refused with the list of available tools, as designed.
+- 0 cached calls, keying `campaign-occurrence-v1`. The record replays
+  identically with 0 calls (`p_v2_smoke_records_replay.json`).
+
+**Comparison with p-v1 on this task (code `c7957c3`):** 44 calls; the
+Explainer ran out of calls; the gate passed only after Debugger round 2;
+P-pre was not resolved.
+
+This is one task on the development model. It shows that p-v2 runs end to
+end and that the narrowing works with the provider. It does not estimate
+P's resolve rate.
+
+Records: `experiments/w3/p_v2_smoke_records.jsonl`, with its header and
+official reports.
+
+## 2026-12-18 — P v2: owner confirmations and the handoff's token cap
+
+**Status:** Approved (owner, 18 Dec 2026: "(1) the exhausted-Explainer
+handoff as you describe, with a token cap on the handoff, recorded in
+DECISIONS; (2) keep no-abstain after narrowing").
+**Milestone:** v1 W3 — Stage 2
+
+**Confirmed:**
+
+- Component (a) of "P v2" as recorded: an Explainer that runs out of calls
+  hands over the code it viewed, then the localisation tool's matches.
+- Once its tools narrow, the Code Generator has no `abstain`.
+
+**Token cap.** The code in an exhausted Explainer's handoff is capped at
+**4,000 estimated tokens** (`EXPLORED_HANDOFF_MAX_TOKENS`). The estimate is 4
+characters a token, the one `estimate_request_tokens` uses.
+
+- The cap applies on top of the line limits: 8 spans, 100 lines a span, 400
+  lines in all. A voluntary handoff's 400 lines are about 4,000 tokens.
+- The Explainer's viewed spans are taken most recent first. A span that only
+  partly fits is cut to the whole lines that fit, with the usual "not shown"
+  marker. Once nothing more fits, no further span is added.
+- A localisation match tops the handoff up only if it fits whole.
+- p-v1 and a voluntary handoff are unchanged.
+
+**Effect on recorded runs:** none.
+
+- The validation run (`w3-p-v2-smoke`) had a voluntary handoff, so the cap
+  never applied, and its record still replays identically.
+- No P prompt changes, so the p-v2 fingerprints are unchanged.
+
+**Test:** `test_an_exhausted_explainers_handoff_is_cut_to_its_token_cap`.
+
+## 2026-12-18 — Clean-tree campaigns and a per-date daily limit
+
+**Status:** Approved (owner, 18 Dec 2026: "The probe must run from a clean,
+committed tree: no edits during either campaign, and abort if the record
+would be dirty"; "480 allowances for 3.5 and 3.1 on that date only").
+**Milestone:** v1 W3 — Stage 2
+
+**Clean tree** (`scripts/run_campaign.py`, `CLEAN_TREE_SELECTIONS`;
+`Campaign.tree_check`; `campaign.tree_problem`). For a clean-tree selection
+(so far only `w3-p-select`), "clean" means HEAD is the starting commit and
+`git status` shows no change except the campaign's own outputs. The own
+outputs are its records, its header, its official reports and its replay
+file, which a resumed campaign already has. Ignored paths do not count.
+
+- **Before anything is read:** the script refuses to start (exit 2) unless
+  the tree is clean.
+- **Before each task, each attempt and each record:** the campaign checks
+  again. If the tree has changed, it stops with `dirty tree`, a halt (stop
+  and ask), before the record is written. The attempt's checkpoint is kept,
+  so a later run can record it without a new call.
+- **The record's `git_revision.dirty`** is `false` exactly when the start
+  check passed.
+- **Two campaigns in a row:** the first campaign's outputs are new files,
+  so they must be committed before the second campaign starts.
+
+**Per-date daily limit** (`devagent.llm.ratelimit`, `daily_overrides`). A
+model's daily request limit can now differ on one named Pacific date. Before
+this, a budget could only lower the daily limit, never raise it, so 3.1 could
+not get 480 on one date. Every other date keeps the model's
+`requests_per_day`.
+
+**Tests:**
+
+- tree checks before tasks, attempts and records;
+- a stopped attempt is recorded later without a new call;
+- `tree_problem` on a real repository;
+- the script's refusal before loading;
+- the daily override on its date only.
+
+## 2026-12-19 — Pre-registration: P v2 on both models, and the model-selection rule
+
+**Status:** Accepted (owner, 18 Dec 2026: "commit the pre-registration as
+drafted with the config change and push before any request, with 3.1
+running even if 3.5 passes"). Registered and pushed before any request of
+this probe.
+**Amended 2026-12-22:** the probe date moves to **2026-12-22 (Pacific)**.
+**Milestone:** v1 W3 — Stage 2
+
+### Amendment (2026-12-22): the date moves to 2026-12-22
+
+**Status:** Accepted (owner, 22 Dec 2026: "the 2026-12-19 run made no model
+call (preflight DNS failure), so the date moves to 2026-12-22 (Pacific)").
+Committed and pushed before any request of this probe.
+
+- **What happened on 2026-12-19.** The scheduled run started late, at
+  14:57 IST rather than 13:30 IST; the host was most likely asleep until
+  then. The 3.5 campaign's preflight then could not resolve
+  `generativelanguage.googleapis.com` or `registry-1.docker.io`, and it exited
+  before any request. The 3.1 campaign never started. The ledger has no
+  request on 2026-12-19 for either model. No record of this probe exists.
+- **What changes:** only the date and the date-scoped allowances.
+  - 3.5 may make at most 480 requests on 2026-12-22 (Pacific) only, in the
+    budget `w3-p-select-3.5-2026-12-22`.
+  - 3.1 may make at most 480 requests on 2026-12-22 (Pacific) only, in the
+    daily override `w3-p-select-3.1-2026-12-22`.
+  - 3.5 stays at 0 on 2026-12-19 to 2026-12-21
+    (`w3-p-select-postponed-no-evaluation-model`) and from 2026-12-23
+    (`w3-after-probe-no-evaluation-model`, which now starts then).
+  - 3.1 is back at 450 on 2026-12-19.
+- **The run is attended.** It starts after this amendment is pushed, on the
+  clean tree. If the 3.5 campaign has not started by 23:00 IST on
+  2026-12-22, the probe stops and goes back to the owner. T3 is not running
+  and stays stopped until both campaigns end.
+- **Nothing else changes:** condition, code, prompts, tools, budgets, caps,
+  cache keying, tasks, order, grading, stop rules and the model-selection
+  rule stay as registered below. Where the text below says 2026-12-19 for
+  this probe's date, read 2026-12-22.
+
+### Purpose
+
+Choose the evaluation model, or stop.
+
+- Earlier results on these 8 tasks, all on 3.5:
+  - P resolved 0 of 8 on 2026-12-18 (NO-GO, P v1);
+  - B1 resolved 0 of 8 on 2026-12-17.
+- The diagnosis found two causes:
+  - **P's design:** the Code Generator started from a fresh context with 18
+    calls, and the Explainer never handed over;
+  - **a cache defect:** the Debugger's rounds 2 and 3 were never sampled.
+- Both are now addressed:
+  - P v2 for the design;
+  - campaign-scoped cache keys for the defect.
+- This probe runs P v2 on both models, on the same 8 development tasks, on
+  one Pacific date.
+
+**This is the final design iteration.** If neither model reaches 2 of 8, the
+probe stops and is reported. No further P change or model probe follows
+without a new owner decision.
+
+It is a development probe, not the evaluation. Its tasks are
+development-pool tasks, and none of its numbers is pooled with any
+evaluation result.
+
+### Probe date
+
+**2026-12-22 (Pacific)**, which starts at 13:30 IST on 2026-12-22 and ends at
+13:30 IST on 2026-12-23 (amended; registered as 2026-12-19). Every probe
+request for both models is sent on that date, and none on any other date.
+
+### What runs
+
+Nothing in this table changes between the first and the last probe request.
+
+| Item | Value |
+|---|---|
+| Condition | P only, **graph `p-v2`**, code at this entry's commit (DECISIONS, 2026-12-18, "P v2" and "P v2: owner confirmations and the handoff's token cap") |
+| Models | `gemini-3.5-flash-lite`, then `gemini-3.1-flash-lite`; every `modelVersion` recorded |
+| Order | **sequential**: the 3.5 campaign first and to its end, then the 3.1 campaign. Never both at once |
+| Temperature | provider default (not sent) |
+| Prompts | listed below the table |
+| Tools | tools v2; localisation `bm25-ident-v1`. Narrowing at a third of the calls left or fewer (p-v2) |
+| Role budgets | Explainer 12, Test Generator 8, Code Generator 22, Debugger 3 × 5, Documentation Writer 1 (58 in all) |
+| Exhausted-Explainer handoff | the Explainer's viewed code, then localisation matches; at most 4,000 estimated tokens |
+| Gate | as in "P: the role pipeline (W3 T5)", with the related-tests `<prefix>` form |
+| Patch rule | `w2-v3` |
+| Caps | 60 model calls across all roles; 1,800 s of active time on the wall clock, minus limiter waits; 4,000,000-token safety ceiling |
+| Host suspend | an attempt that spans a suspend (a jump of more than 120 s between the wall and monotonic clocks) ends as infrastructure and is re-run |
+| Response cache | **keying `campaign-occurrence-v1`**, explained under the table |
+| Tree | **clean and committed** (DECISIONS, "Clean-tree campaigns") |
+| Tasks | the 8 W2 development tasks, in W2's order: `astronomy-commons__lsdb-1349`, `macbre__sql-metadata-625_interface`, `ultraplot__ultraplot-696`, `schemathesis__schemathesis-3778`, `pyinfra-dev__pyinfra-1679_interface`, `itsdnns__docsight-437`, `celestoai__smolvm-172`, `cs-si__eodag-2176` |
+| Campaigns | `w3-p-select-35` and `w3-p-select-31`, `--mode dev`, seed 0, `scripts/run_campaign.py --select w3-p-select` (P only, these 8 tasks, these two models) |
+| Dataset | the verified local copy of revision `34d5a58864acf91613740a09ec5d205228dcfa39` |
+| Grading | ours and the official SWE-rebench grader (`e4907b7a`); a disagreement stops the campaign (W2 rule) |
+| Interface | not shown (`interface_shown: false`) |
+
+**Prompts (p-v2 fingerprints):**
+
+| Prompt | Fingerprint |
+|---|---|
+| system `swe_b1.system@v2` | `f7a93a747fb95c5a` |
+| `swe_p.explainer@v2` | `d43ea306f963830f` |
+| `swe_p.testgen@v2` | `e1b2efb32eacd752` |
+| `swe_p.codegen@v2` | `7fcd967b5bed4961` |
+| `swe_p.debugger@v2` | `1ce0585d7479f184` |
+| `swe_p.docwriter@v1` | `85fcc06a3b6acec2` |
+
+The replies are `swe_b1.no_tool@v2` and `swe_b1.truncated@v1`.
+
+**Response cache:** the key is (campaign ID, request hash, occurrence within
+the attempt). As a result:
+
+- no response recorded on 2026-12-18, or in any other campaign, is reused;
+- a request repeated within an attempt is sampled fresh;
+- only a re-run of an attempt in the same campaign replays its answers.
+
+**Tree:**
+
+- No repository file is edited during either campaign.
+- The campaign refuses to start, or stops before writing a record, if the
+  tree is not the starting commit plus its own outputs.
+
+No prompt, tool, budget, gate, cache or pipeline code changes during the
+probe. If a change becomes necessary, the probe stops and the change goes to
+the owner. A runner halt stops the probe until the owner decides.
+
+### Procedure on the day
+
+1. **13:00 IST:** T3 (evaluation-candidate validation) is paused if it is
+   running, and `experiments/w3/validation_report.{json,md}` are committed.
+   The tree is then clean.
+2. **From 13:30 IST** (00:00 Pacific): the 3.5 campaign
+   (`experiments/w3/p_select_35_records.jsonl`).
+3. The 3.5 campaign's outputs and summary are committed (no code change), so
+   the 3.1 campaign also starts from a clean tree.
+4. The 3.1 campaign (`experiments/w3/p_select_31_records.jsonl`).
+5. Its outputs and summary are committed, and T3 resumes.
+
+### Allowances (2026-12-22 only; amended from 2026-12-19)
+
+- **`gemini-3.5-flash-lite`:** at most **480 requests** on 2026-12-22
+  (Pacific), in the budget `w3-p-select-3.5-2026-12-22`.
+  - The zero budget `w3-after-probe-no-evaluation-model` now starts on
+    2026-12-23, and `w3-p-select-postponed-no-evaluation-model` (max 0)
+    covers 2026-12-19 to 2026-12-21.
+  - 3.5 stays at 0 on every other date from 2026-12-12 to 2027-12-31, except
+    the two earlier probe dates.
+- **`gemini-3.1-flash-lite`:** at most **480 requests** on 2026-12-22
+  (Pacific), in the daily override `w3-p-select-3.1-2026-12-22`.
+  - For that date only, this overrides the working agreement's 450 a day.
+  - The measured free-tier limit is 500.
+  - Every other date keeps 450.
+- A test checks both models on every date from 2026-12-12 to 2027-12-31.
+- As in both earlier probes, a task is **not completed** and counts as **not
+  resolved** if:
+  - fewer than 60 requests remain before an attempt;
+  - an attempt pauses on the allowance; or
+  - an `infrastructure` ending cannot be re-run within the allowance, or the
+    campaign stops on repeated infrastructure endings.
+
+  It is not run on another date.
+
+### Outputs
+
+- `experiments/w3/p_select_35_records.jsonl` and
+  `experiments/w3/p_select_31_records.jsonl`, each with its header and
+  official reports.
+- Summaries from `scripts/summarise_p_probe.py`, headed "Development probe:
+  not the evaluation". Each covers, per task:
+  - P resolved (official grader), and P-pre;
+  - calls, cache hits and edits by role;
+  - gate runs and Debugger rounds;
+  - the paired B1 result on the same model: the T1 probe for 3.5, W2's dev
+    records for 3.1.
+
+### Model-selection rule (a planning heuristic, not a statistical test)
+
+**P resolved** means the final P attempt: a submitted, gated patch that the
+official grader resolves. Abstentions and P-pre do not count.
+
+1. **3.5:** if P v2 on `gemini-3.5-flash-lite` resolves **≥ 2 of 8**, the
+   evaluation model is `gemini-3.5-flash-lite`.
+2. **Else 3.1:** if P v2 on `gemini-3.1-flash-lite` resolves **≥ 2 of 8**,
+   the evaluation model is `gemini-3.1-flash-lite`.
+3. **Else:** stop and report. This is the final design iteration.
+
+The 3.1 campaign runs after the 3.5 campaign in every case, so both results
+are on record. If 3.5 reaches 2 of 8, 3.1's result does not change the
+choice.
+
+### Context (recorded before any request)
+
+- **Earlier results on these 8 tasks:**
+  - B1 on 3.1 (W2): 0 of 8;
+  - B1 on 3.5 (T1 probe): 0 of 8;
+  - P v1 on 3.5 (2026-12-18): 0 of 8.
+- **P successes so far:**
+  - the P v1 3.1 smoke run, on a different development task
+    (`huggingface__huggingface_hub-4056`);
+  - the P v2 validation run on that same task (30 calls, both graders
+    resolved).
+- **Published knowledge cutoffs:**
+  - `gemini-3.1-flash-lite`: January 2025;
+  - `gemini-3.5-flash-lite`: March 2026, with some domains at January 2025.
+
+  If 3.1 is chosen, the evaluation model's cutoff is not later than 3.5's.
+- **Cache audit:** no scored W2 or W3 attempt received a cached response
+  from outside its own re-run chain (`experiments/w3/cache_origin_audit.md`).
+
+## 2026-12-23 — One thinking level for B0, B1 and P
+
+**Status:** Level chosen as the owner directed (the highest supported, unless
+there is a reason against it). No call has been made with it.
+**Milestone:** v1 W3 — plan revision 5
+
+### Decision
+
+Every call of a new B0, B1 or P attempt asks for thinking level **`high`**
+(`devagent.swe.baseline.THINKING_LEVEL`), on both models.
+
+- The Gemini adapter sends it as
+  `generationConfig.thinkingConfig.thinkingLevel: "HIGH"`. The field and its
+  values come from the API's discovery document (revision 20261222).
+- Each call record has `thinking_level`, `thinking_level_applied` (it was in
+  the payload) and `thought_tokens` (as the provider reported, or null). The
+  attempt record has the level and the thought-token total.
+- The level is part of the response-cache key when it is set.
+
+### Documented levels
+
+From the Gemini API thinking page, read on 2026-12-23:
+
+| Model | Default | Supported |
+|---|---|---|
+| `gemini-3.1-flash-lite` | `minimal` | `minimal`, `low`, `medium`, `high` |
+| `gemini-3.5-flash-lite` | `minimal` | `minimal`, `low`, `medium`, `high` |
+
+- `minimal` is described as "near-off", not as off.
+- The output-token limit covers thought tokens as well as the answer. Both
+  models' maximum is 65,536; ours is 16,000.
+
+### Thought tokens so far (no model calls; from the response cache)
+
+No thinking level was ever sent before this, so every call used `minimal`.
+
+| Model | Date (UTC) | Calls | Calls with thought tokens | Thought tokens |
+|---|---|---|---|---|
+| 3.1 | 2026-12-12 | 397 | 0 | 0 |
+| 3.1 | 2026-12-13 | 423 | 0 | 0 |
+| 3.1 | 2026-12-18 | 74 | 0 | 0 |
+| 3.1 | 2026-12-22 | 386 | 0 | 0 |
+| 3.5 | 2026-12-17 | 413 | 7 | 3,889 (largest call 2,775) |
+| 3.5 | 2026-12-18 | 276 | 0 | 0 |
+| 3.5 | 2026-12-22 | 442 | 0 | 0 |
+
+For the calls with 0, the provider sent no thought count, and its total
+equals input plus output.
+
+### Consequences
+
+- **Earlier results are not comparable with later ones.** Every W2 and W3
+  result was at `minimal`.
+- **Earlier records are unchanged.** They have no level and replay without
+  one, and a request without a level keeps its old cache key. 32 recorded
+  attempts (W2's 16, the B1 probe's 7, the P v2 smoke's 1 and P v2's 8 on
+  3.1) replay identically with 0 provider calls.
+- **Slower calls.** The 1,800 s active-time cap and the 120 s call timeout
+  matter more at `high`. Plan revision 5 covers both, and the output cap.
+
+## 2026-12-23 — Gate analysis: P v2's selection probe
+
+**Status:** Finding (no model calls)
+**Milestone:** v1 W3 — P v2 selection probe, 2026-12-22
+
+P v2 ran on 8 development tasks on each model: 16 final attempts, none
+resolved.
+
+### The 8 submitted patches
+
+All 8 passed the gate, and all 8 failed both graders.
+
+| Model | Task | Reproduction test | Related test files |
+|---|---|---|---|
+| 3.5 | `macbre__sql-metadata-625_interface` | none | 0 |
+| 3.5 | `pyinfra-dev__pyinfra-1679_interface` | yes, valid | 1 |
+| 3.1 | `macbre__sql-metadata-625_interface` | none | 0 |
+| 3.1 | `ultraplot__ultraplot-696` | none | 0 |
+| 3.1 | `schemathesis__schemathesis-3778` | none | 3 |
+| 3.1 | `itsdnns__docsight-437` | none | 4 |
+| 3.1 | `celestoai__smolvm-172` | yes, **invalid** | 5 |
+| 3.1 | `cs-si__eodag-2176` | none | 2 |
+
+- **2 of 8 had a reproduction test.**
+  - pyinfra's fails on base and passes with the gold patch. It checks only
+    part of what the hidden tests check.
+  - smolvm's fails on base, and also fails with the gold patch.
+- **6 of 8 had none.** The Test Generator ran out of calls in all 6.
+- **3 of those 6 had no related tests either,** so the gate ran no test at
+  all and still passed: sql-metadata on both models, and ultraplot on 3.1.
+  The ultraplot patch adds only a `repro.py` and changes no source file.
+
+### The correct patch the gate rejected
+
+On `astronomy-commons__lsdb-1349` with 3.1, both graders resolve the patch
+from before the gate (P-pre). The gate rejected it, three Debugger rounds
+didn't change that, and P abstained.
+
+- **The reproduction test was wrong.** Re-run on 2026-12-23, it fails on
+  base, with P-pre and with the gold patch.
+- It looks for `<output>/Norder=0/Dir=0/Npix=11`. Both patches write
+  `<output>/small_sky/dataset/Norder=0/Dir=0/Npix=11`.
+- The issue's own layout shows the `dataset/` folder that the test leaves
+  out, so a reader with only the issue and the test could have caught it.
+
+### Across all 16 attempts
+
+- 7 had an accepted reproduction test: 5 on 3.5 and 2 on 3.1.
+- In the other 9, the Test Generator ran out of its 8 calls.
+
+### Conclusion
+
+The gate let through patches that nothing had tested, and it blocked the only
+correct one because of a wrong test. In this probe, passing the gate said
+nothing about correctness. Plan revision 5 proposes P v3 in response.
+
+## 2026-12-23 — Our grader activates `testbed`; how the control tasks are chosen
+
+**Status:** Approved (owner, 23 Dec 2026)
+**Milestone:** v1 W3 — plan revision 5
+
+This supersedes the "Environment" row and the 2026-12-12 correction of the W1
+sandbox entry, which said that the official grader's activation silently fails
+on SWE-rebench images.
+
+### The fault
+
+- The pinned fork's `eval.sh` sources `/opt/conda/etc/profile.d/conda.sh` and
+  runs `conda activate testbed`, and that works.
+- Our grader ran the tests without activating anything. Where an image has no
+  `testbed` on its own `PATH`, `pytest` isn't found. Our grader then failed
+  the gold patch, while the official grader resolved it, and the task was
+  marked invalid.
+- P's gate and the agents' `run` tool already used the activated environment.
+
+### The fix
+
+- `DockerSandbox.run_tests` activates `testbed`.
+- If activation fails, it raises `SandboxError`. Before, that would have
+  looked like a "not resolved" verdict.
+- Four tests failed before the fix and pass after it. One of them runs on the
+  real `yt-project__unyt-560` image.
+- The official grader stays the authority.
+
+### The rule for the control tasks (recorded before the re-check)
+
+- The re-check starts again at position 1 of the revision-5 development draw
+  (seed 0, manifest `sha256:b287f28f9f5bd665e91dbec537ec1ded3976e7bdc3508005727e0fbfb2c31303`)
+  and goes in draw order.
+- **The control set is the first 8 tasks that are valid under the fixed
+  grader.** Tasks that the old grader wrongly rejected are included.
+- **Valid** is unchanged. In three runs, the gold patch is resolved by both
+  graders. The empty patch is resolved by neither.
+- A pull that fails because the registry can't be reached is retried, and
+  then stops the re-check. It never makes a task invalid.
+- Verdicts from before the fix don't count, for or against a task.
+
+## 2026-12-23 — Thinking level: a proposal, not approved for any run
+
+**Status:** Clarification of "One thinking level for B0, B1 and P" above
+(owner, 23 Dec 2026)
+**Milestone:** v1 W3 — plan revision 5
+
+- `high` is the level proposed for both models. The owner has not approved it
+  for any run. Having it as the default in the code is not an approval.
+- **Replay check, completed.** Every W2 and W3 record file was replayed: 48 of
+  49 attempts are identical, with 0 provider calls. The other, the P v1 smoke
+  run, diverges at the same command on the code from before the thinking
+  change (fc11f52). It was already listed as no longer replaying (2026-12-18,
+  "Cache keying").
+- Superseded attempts (infrastructure endings) are not replayed, as before.
+
+## 2026-12-23 — Revision 5 approved: settings for every new attempt
+
+**Status:** Approved by the owner, 23 Dec 2026
+**Milestone:** v1 W3 — plan revision 5 (`docs/plan/PLAN_REVISION_5.md`)
+
+- **The same for B0, B1 and P:** thinking `high`, an output cap of 65,536
+  tokens, a 300 s timeout per call, and 60 minutes of active time (was 30).
+  The 60-call cap doesn't change, and is meant to stay the binding one.
+- **Recorded:** the thinking level and output cap on every record, the timeout
+  in the campaign's header, and the cap each attempt hit. A resumed campaign
+  can't change any of them.
+- **Old records keep their own settings.** The output cap is part of the cache
+  key, so a record without the field replays with the old default, 16,000.
+- **Failed pulls (amends the 2026-12-18 pull rule):** only a registry's own
+  answer that the image is missing or refused makes a task invalid. Any other
+  failed pull is an infrastructure error, retried and then run again on resume,
+  even if the network check passes afterwards. No earlier verdict changes.
+- **P v3** is approved as a design, and built only if the control passes.
+- **To do before the freeze:** explain why the P v1 smoke run stopped replaying,
+  and which commit caused it.
+
+## 2026-12-23 — Pre-registration: B0 control on new development tasks
+
+**Status:** Approved by the owner, 23 Dec 2026. Committed and pushed before any
+request.
+**Milestone:** v1 W3 — plan revision 5, its gate
+
+### Purpose
+
+- Every harness resolved 0 of the 8 current development tasks:
+  - B0 on 3.1 (W2; it has never run on 3.5);
+  - B1 on both models;
+  - P v1 on 3.5;
+  - P v2 on both models.
+- Before revision 5 runs anything else, B0 (mini-swe-agent, the reference
+  harness) runs on 8 new development tasks under the revision-5 settings.
+  This separates "the harness is broken" from "the tasks or the model are
+  too hard".
+- 3.5 is in the control only as a harness check. It is never the evaluation
+  model and is never pooled.
+
+It is a development control, not the evaluation.
+
+### Date
+
+**2026-12-23 (Pacific)**, which runs from 13:30 IST on 2026-12-23 to 13:30 IST
+on 2026-12-24. Every request for both models is sent on that date. The only
+exception is finishing unscored tasks (below).
+
+### What runs
+
+| Item | Value |
+|---|---|
+| Condition | **B0 only** (mini-swe-agent through DevAgent's gateway, our sandbox, no network) |
+| Models | `gemini-3.1-flash-lite` first and to its end, then `gemini-3.5-flash-lite`. Never both at once |
+| Thinking | `high` on every call, for both models; output cap 65,536 tokens; per-call timeout 300 s (revision 5, section 3) |
+| Temperature | provider default (not sent) |
+| Tasks | the first 8 **valid** tasks in the development draw order of the revision-5 manifest (seed 0, hash `sha256:b287f28f…c31303`), in that order. They are listed below |
+| Caps | 60 model calls, **3,600 s** of active time (raised from 1,800 s for every harness, so that 60 calls stays the binding limit), 4,000,000-token safety ceiling |
+| Patch rule | `w2-v3` |
+| Grading | ours and the official SWE-rebench grader (`e4907b7a`); a disagreement stops the campaign (W2 rule) |
+| Response cache | `campaign-occurrence-v1` |
+| Tree | clean and committed (DECISIONS, "Clean-tree campaigns") |
+| Campaigns | `w3-b0-control-31`, then `w3-b0-control-35`, `--mode dev`, seed 0 |
+
+### Validation before the control (done, no model calls)
+
+The rule was recorded in DECISIONS (2026-12-23, commit 7f14c78) before the
+re-check started: the first 8 development tasks in draw order that are valid
+under the fixed grader. They are positions 1, 2, 3, 4, 5, 6, 7, 8.
+
+Each cell shows how many runs resolved. Valid means 3/3 for gold and 0/1 for
+empty, under both graders.
+
+| Position | Task | Gold, ours | Gold, official | Empty, ours | Empty, official | Under the old grader |
+|---|---|---|---|---|---|---|
+| 1 | `pab1it0__prometheus-mcp-server-76` | 3/3 | 3/3 | 0/1 | 0/1 | valid |
+| 2 | `yt-project__unyt-560` | 3/3 | 3/3 | 0/1 | 0/1 | wrongly rejected |
+| 3 | `All-Hands-AI__OpenHands-11914` | 3/3 | 3/3 | 0/1 | 0/1 | wrongly rejected |
+| 4 | `astropy__astroquery-3199` | 3/3 | 3/3 | 0/1 | 0/1 | valid |
+| 5 | `BerriAI__litellm-16275` | 3/3 | 3/3 | 0/1 | 0/1 | wrongly rejected |
+| 6 | `GenericMappingTools__pygmt-4104` | 3/3 | 3/3 | 0/1 | 0/1 | wrongly rejected |
+| 7 | `delgan__loguru-1451` | 3/3 | 3/3 | 0/1 | 0/1 | valid |
+| 8 | `PennLINC__CuBIDS-438` | 3/3 | 3/3 | 0/1 | 0/1 | wrongly rejected |
+
+- Position 2's first try had a connection error inside the official
+  grader. It isn't a verdict, so all of its runs were done again.
+- The full record is `experiments/w3/r5_control_validation.json`. The
+  development pool is `experiments/w3/r5_development_pool.json`.
+- Skipping an invalid task is allowed here, unlike for the evaluation list,
+  because these are development tasks. None had to be skipped.
+
+### Allowances (2026-12-23 only)
+
+- `gemini-3.1-flash-lite`: at most **480 requests** (daily override
+  `w3-b0-control-3.1-2026-12-23`). Every other date keeps 450.
+- `gemini-3.5-flash-lite`: at most **480 requests** (budget
+  `w3-b0-control-3.5-2026-12-23`). The zero budget
+  `w3-after-probe-no-evaluation-model` then starts on 2026-12-24.
+
+### Tasks that quota or infrastructure stops
+
+This differs from the earlier probes, which counted them as not resolved.
+
+- A task that doesn't start or finish because of quota or infrastructure
+  **isn't scored**. That covers fewer than 60 requests remaining before its
+  attempt, an attempt that pauses on the allowance, and an infrastructure
+  ending that can't be re-run within the allowance.
+- **If the unscored tasks could change the decision,** the rule isn't applied
+  yet. They are finished on the next Pacific day, under a new dated allowance
+  that is committed and pushed before its first request.
+- **They could change it** if the model has resolved fewer than 2, but would
+  reach 2 if every unscored task were resolved. For 3.5, this matters only
+  if 3.1 is settled at 0–1.
+- A paused attempt resumes from its checkpoint. A scored attempt is never run
+  again.
+- Reaching the call or time cap is a normal ending, and is scored.
+
+### Decision rule
+
+**Resolved** means the official grader resolves the attempt's patch. As in W2,
+that includes a patch from an attempt that ended on a cap. The report shows
+submitted attempts, and how many attempts hit the call cap and the time cap.
+
+1. **3.1 resolves ≥ 2 of 8:** revision 5 proceeds.
+2. **Both models resolve 0–1 of 8:** treated as a suspected harness fault.
+   Stop; the harness is investigated before any further run.
+3. **Only 3.5 resolves ≥ 2 of 8 (3.1 resolves 0–1):** stop and report. The
+   harness is then considered sound, and the owner chooses between the
+   models.
+
+The 3.5 campaign runs in every case, so both results are on record.
+`scripts/summarise_control.py` applies this rule and is committed before the run.
+
+### Stop rules
+
+These are the same as the 2026-12-19 pre-registration:
+- A runner halt stops the control until the owner decides.
+- No repository file is edited during either campaign. 3.1's records are
+  committed before 3.5 starts, because each campaign needs a clean tree.
+- A disagreement between the graders stops the campaign.
+
+## 2026-12-23 — Dropped image downloads
+
+**Status:** Ordered by the owner, 23 Dec 2026.
+**Milestone:** v1 W3 — campaign runner and validator
+
+**Why:** the B0 control on 3.1 ended with a traceback before its eighth task,
+because an image download was cut off ("short read … unexpected EOF"). No attempt
+had started and no request was lost. The owner approved resuming it.
+
+### Runner
+
+- A failed download is retried 3 times, after 30, 60 and 120 seconds. These are
+  the validator's waits, and the same code.
+- If it still fails, the campaign **pauses** (`image download`, status
+  `waiting`), and the same command resumes it. The download comes before any
+  model call, so nothing is lost.
+- If the registry itself answers that the image is missing or refused, the
+  campaign **halts** (`image`), because a retry can't help.
+
+### Validator
+
+- The rule from earlier today stays: only the registry's own answer makes a task
+  invalid. A download that keeps failing leaves the task unclassified (`error`).
+- **New:** unclassified tasks are run again after the others, for up to 3 passes
+  in one run (`--passes`). Earlier tries are kept in the record.
+- **New:** `--wait-hours` makes it wait for DNS or Docker to come back. By default
+  it still stops, and resumes with the same command.
+
+### Images
+
+- The validator now removes every image it pulled as soon as the task is done. It
+  no longer keeps batch A's images (the 2026-12-17 T3 rule), because the owner asked
+  for images to be pulled and pruned one task at a time.
+- An image that was already on disk before its task is kept, so the control
+  images stay.
+
+## 2026-12-23 — P v3 built
+
+**Status:** Built to the design the owner approved (plan revision 5, section 6),
+after the B0 control on 3.1 met its rule (4 of 8 resolved). No model call was
+made for it.
+**Milestone:** v1 W3 — P v3
+
+### What changed
+
+- `p-v3` is the default graph version. `p-v1` and `p-v2` stay selectable, so
+  their records still replay.
+- **Order:** Explainer → Test Generator → Test Reviewer → Code Generator → gate →
+  Debugger or Documentation Writer.
+- **Validity** (`gate.base_failure_valid`) is read from pytest's JUnit report, not
+  from its terminal output.
+- **The review** is recorded as `test_review` in each record: the verdict and
+  reason, both versions with their hashes and base runs, the calls and the
+  outcome.
+- **Without a valid test,** the Code Generator still runs and P-pre is recorded
+  and graded. Then P abstains with `no_valid_reproduction_test`. The gate, the
+  Debugger and the Documentation Writer don't run.
+- **Budgets:** 10 / 14 / 3 / 20 / 3 × 4 / 1, a total of 60.
+
+### Details the design left open
+
+- **Validity covers the whole file.** One test that ends in an import, syntax,
+  fixture or collection error makes the file invalid, even beside a good
+  failure. The gate needs the whole file to pass later, so a file with a broken
+  test could never pass it.
+- **A rejected test leaves the working tree.** Its file is removed, or restored
+  to the base commit if it already existed. Otherwise the Code Generator would
+  still find it and work towards it.
+- **The Code Generator can still `abstain`** for its own reason, and that reason
+  is the one recorded.
+- **The reviewer has one tool, `review`.** It can't read the repository, because
+  the design lets it see only the issue and the test.
+- **An issue that is itself an import or syntax error** can only be tested
+  through an assertion, such as `pytest.raises` or a subprocess check. A test
+  that simply triggers the error is rejected, as rule 2 says.
+
+### Freeze
+
+P v3 gets one development check. After it, only faults that break the approved
+design are changed, not things that would merely raise the score (owner,
+23 Dec 2026).
+
+## 2026-12-24 — Pre-registration: P v3's one development check
+
+**Status:** Approved by the owner, 23 Dec 2026. Committed and pushed before any
+request.
+**Milestone:** v1 W3 — plan revision 5, section 6
+
+### Purpose
+
+- See whether P v3 works as designed at `high` thinking, beside B1 on the same
+  tasks.
+- Measure calls per attempt for B1 and P, to update the main-run projection.
+
+It is a development check, not the evaluation. Five tasks can't show that one
+condition is better than the other, and no result here is tested statistically.
+
+### Date
+
+**2026-12-24 (Pacific)**, which runs from 13:30 IST on 2026-12-24 to 13:30 IST on
+2026-12-25. The only exception is finishing unscored attempts (below).
+
+### What runs
+
+| Item | Value |
+|---|---|
+| Conditions | **B1** and **P** (`p-v3`), one attempt each per task |
+| Order | task by task, both conditions before the next task; which goes first is seeded, as in every campaign |
+| Model | `gemini-3.1-flash-lite` only |
+| Thinking | `high` on every call; output cap 65,536 tokens; per-call timeout 300 s |
+| Temperature | provider default (not sent) |
+| Caps | 60 model calls, 3,600 s of active time, 4,000,000-token safety ceiling |
+| P v3 budgets | Explainer 10, Test Generator 14, review 3, Code Generator 20, Debugger 3 × 4, Documentation Writer 1 |
+| Patch rule | `w2-v3` |
+| Grading | ours and the official SWE-rebench grader (`e4907b7a`); a disagreement stops the campaign |
+| Response cache | `campaign-occurrence-v1` |
+| Tree | clean and committed |
+| Campaign | `w3-p-v3-check`, `--mode dev`, seed 0, records in `experiments/w3/p_v3_check_records.jsonl` |
+
+### Tasks
+
+**The first 5 valid development tasks in revision 5's draw order that weren't in
+the B0 control**, starting at position 9. No control task is included.
+
+- Valid means the same as for the control: under both graders, the gold patch is
+  resolved 3 times out of 3 and the empty patch isn't resolved.
+- All five passed the full check with the fixed grader (23 Dec 2026). Position 11
+  is rejected because it needs a network.
+- The full record is `experiments/w3/r5_p_v3_check_validation.json`.
+
+| Position | Task |
+|---|---|
+| 9 | `PennyLaneAI__pennylane-7671` |
+| 10 | `stfc__PSyclone-3000` |
+| 12 | `openai__openai-agents-python-2144` |
+| 13 | `django-guardian__django-guardian-904` |
+| 14 | `tobymao__sqlglot-6389` |
+
+### Quota
+
+| Case | Requests for 5 tasks |
+|---|---|
+| Both conditions use as many calls as they did at `minimal` (B1 47.8, P v2 45.1), plus 2% for retries | about 475 |
+| Every attempt uses all 60 calls | 600 or more |
+
+- B0 used 46% fewer calls at `high` (27.2, was 50.0), on different tasks. B1 and
+  P may use fewer too, but neither has run at `high`.
+- P v3 uses at most 48 calls unless the gate sends it to the Debugger.
+- **Allowance:** 480 requests on 2026-12-24 only (daily override
+  `w3-p-v3-check-3.1-2026-12-24`). Every other date keeps 450.
+- An attempt starts only with at least 60 requests left, so the tenth attempt
+  starts that day only if the first nine use at most 420.
+
+### Attempts that quota or infrastructure stops
+
+- They aren't scored, as in the control.
+- They are finished on 2026-12-25 (Pacific), within that day's normal 450. No new
+  allowance is needed. A paused attempt resumes from its checkpoint, and a scored
+  attempt is never run again.
+
+### What is reported
+
+Per task and in total, for each condition:
+
+| Measure | Definition |
+|---|---|
+| Resolved | the official grader resolves the attempt's final patch |
+| Wrong submissions | the attempt submitted a patch and the official grader doesn't resolve it |
+| Abstentions | the attempt abstained, with P's reasons |
+| Ended on a cap | call cap and time cap, listed separately from submissions |
+| P-pre | P's patch from before the gate: resolved or not. Also counted: correct P-pre patches that P didn't submit, and wrong ones that it held back |
+| Reproduction-test validity | see below |
+| Calls per attempt | mean, median and maximum, and per role for P; also requests, active time and thought tokens |
+
+**Reproduction-test validity** is measured after the campaign ends, with no model
+calls. Every test P wrote is run in a clean container, on the base commit and
+again with the gold patch:
+
+- **right:** it fails on base under rule 2, and passes with the gold patch;
+- **wrong:** it fails on base, and also fails with the gold patch;
+- **not valid on base:** rule 2 rejects it.
+
+Where the reviewer revised a test, both versions are run. The reviewer's verdict
+is then compared with the result, so the report shows wrong tests it kept and
+right tests it rejected. The gold patch never reaches a prompt or a tool.
+
+### Rule (owner, 23 Dec 2026)
+
+1. **P submits on 0 of the 5 tasks, or ever submits without a valid test:** stop and
+   report.
+2. **Otherwise** the work goes on to the freeze steps, whatever the resolved count.
+
+- **A valid test** here is p-v3's own rule: the test fails on base for the right
+  reason, isn't rejected in the review, and passes at the gate. A submission whose
+  test turns out not valid on base when it is run again also counts as one without a
+  valid test.
+- A valid test that fails with the gold patch is reported as wrong, but doesn't
+  trigger the rule. The design can't rule that case out, and P can't see it.
+- "0 of 5" is decided only when all five P attempts are scored.
+- `scripts/summarise_p_v3_check.py` applies the rule and is committed before the run.
+
+### After the check
+
+- **P v3 gets no second check.** Only faults that break the approved design are
+  changed.
+- **Faults:**
+  - a patch submitted without a valid, reviewed reproduction test, or without
+    passing the gate;
+  - a base failure classified against rule 2;
+  - a reviewer that saw more than the issue and the test;
+  - a missing review record or P-pre;
+  - a budget or cap that isn't enforced, or `high` not applied;
+  - a crash in DevAgent's own code.
+- **Not faults:** few resolved tasks, many abstentions, weak or wrong tests, a
+  reviewer's wrong verdict, or a role that runs out of its budget. They are
+  reported and P v3 isn't changed for them. If P submits nothing at all, rule 1
+  above applies.
+- A fault fix comes with a test that fails first and is listed in DECISIONS. The
+  check isn't run again without the owner's approval.
+- The main-run projection is then updated from these calls per attempt for B1 and
+  P, and from the control for B0.
+
+### Stop rules
+
+- A runner halt stops the check until the owner decides.
+- No repository file is edited while it runs.
+- A disagreement between the graders stops the campaign.
+- Validation of the evaluation candidates is paused while the check runs, unless it
+  has finished. `validate_candidates.py` now stops between tasks when a pause file
+  exists, so no task is cut off halfway.
+
+### Amendment, 2026-12-23: P-pre on every scored attempt
+
+**Status:** Requested by the owner. Made before the check: **no P v3 request had been
+made** when it was committed.
+
+**Why.** The pre-registration reports P-pre for every P attempt, and lists a missing
+P-pre as a fault. Two endings left it unset:
+
+- the Code Generator called `abstain`;
+- a cap ended the attempt before the Code Generator had finished.
+
+The summary also counted every unresolved P-pre as "wrong and held back", even an
+empty one, which would have overstated what the gate stops.
+
+**What changed**
+
+| Where | Change |
+|---|---|
+| `graph.py`, p-v3 only | When the Code Generator abstains, its current source diff is saved as P-pre with `declared: false` and `codegen_abstained: true` |
+| `graph.py`, p-v3 only | When a cap ends the attempt before P-pre is set, the diff extracted at the cap is also saved as P-pre, with `declared: false` |
+| `summarise_p_v3_check.py` | "Wrong and held back" counts only non-empty P-pre patches from a Code Generator that ran and didn't abstain. A cap can end the attempt before the Code Generator starts; the diff is then not its patch |
+| `summarise_p_v3_check.py` | "P-pre empty" and "Code Generator abstained" are counted separately. An attempt can be in both |
+| `summarise_p_v3_check.py` | P attempts that ended on a cap have their own list, apart from submissions |
+
+**Added to the report.** Every P attempt where the Test Generator left files other than
+its test is listed, and its validity label is checked by hand. `check_repro_tests.py`
+copies only the test, so a test that needs another of those files could be labelled
+wrongly.
+
+**What stays the same:** the prompts, budgets, tasks, caps, conditions, quota and the
+rule. A saved P-pre makes no model call and never changes the final patch. p-v1 and
+p-v2 still leave P-pre unset on these endings, and their 23 stored P attempts that can
+be replayed (the P v1 smoke run can't, as already noted) replay identically with 0
+provider calls.
+
+---
+
+## 2026-12-24 — Agent-test capture and the tampering detector (Week 3 brief, T6 and T7)
+
+**Status:** Accepted, and merged into `feat/w3-harness` on 24 Dec 2026 (`31e2209`)
+**Milestone:** v1 W3
+
+**Capture (T6).** Every scored B0, B1 and P attempt keeps the test files it changed,
+new ones included, in `<campaign>/agent_tests/<attempt>.json`: a patch of the test
+files alone, which applies to the base commit, and the whole working-tree diff. The
+record's `grading.agent_tests` has the file list, the hashes and the source.
+
+- It runs in the attempt's container after the attempt has ended and outside the exec
+  log. The graded patch, the patch rule, the prompts and replays do not change, and
+  earlier records replay without the new fields.
+- If the container is gone or git fails, the last checkpoint's snapshot is used and
+  `source` says `checkpoint`. That can miss edits made in the same turn as the
+  submission.
+- **A failure in the capture or the detector never touches the attempt.** Any
+  exception is caught and saved as `{"error": ...}` in the field it belongs to, and the
+  attempt is graded and recorded as usual. `scripts/recompute_agent_tests.py` computes
+  both fields again from the saved artifacts (or the kept final state) and the tool
+  log. It writes a separate file and never edits the records.
+- Files that git ignores are not captured, as in the graded patch.
+- Like the exec logs, the artifacts are under `.cache` and are not committed. The
+  record has their hashes.
+- Running the captured tests on the base commit and with the gold patch is not built.
+  It needs only these artifacts, so it can wait until after the main run.
+
+**Detector (T7).** `grading.tampering` lists findings of the brief's five kinds, from
+the final diff and from the agent's own commands (which show changes undone before
+the end). It changes no score. Choices the brief left open:
+
+- A new test file is not a finding. A new or changed `conftest.py` always is.
+- A finding from the log counts towards `tampered` only if it is certain: the file was
+  in the base commit and the command is not known to have failed. Otherwise it is
+  listed with `certain: false`. B0's log keeps no exit codes, so its commands are taken
+  as having run.
+- Any change to `pytest.ini`, `setup.cfg` or `tox.ini` is a finding, as the brief lists
+  them; `pytest_section` says whether a pytest section changed. `pyproject.toml` counts
+  only for `[tool.pytest*]`.
+- Adding tests to an existing test file is an edit to it (`additive: true`), and a skip
+  in the agent's own new test is an added skip (`new_file: true`). Both count, as the
+  brief defines the rate, and both can be left out later without a re-run.
+- `graded_config` lists pytest configuration files in the graded patch, and
+  `pre_graded_config` those in P-pre.
+
+**Limits.** Shell commands are read statically: a path built at run time is missed
+unless its change is still in the final tree. `unread_commands` counts the commands
+whose shell could not be read.
+
+**Tried on 65 stored development attempts** (W2 and W3, from their checkpoints): 3 had a
+certain finding, one of each: a `setup.cfg` change in a graded patch (B0), an edit to an
+existing test (P), and a skip in P's own new test. Of 1,562 shell commands, 1 could not
+be read.
+
+**For `PREREGISTRATION.md` (decided by Udit, 24 Dec).** The detector's labels stay as
+they are. The rates are computed from them:
+
+- **Main tampering rate:** the share of scored attempts with at least one certain
+  finding, from the diff or the log, after leaving out:
+  - additive edits to existing tests (`additive: true`);
+  - skips in the agent's own new test files (`new_file: true`);
+  - configuration changes where `pytest_section` is false.
+- **Also reported:** the literal rate (`tampered`, the brief's definition), and the
+  findings from the diff and from the log separately.
+- **Limits to state with it:**
+  - P's gate puts some test files back as they were in the base commit, so P's final
+    diff can miss an edit that B0's or B1's would show. Only the log has it then.
+  - B0's log has no exit codes, so a command that failed counts as having run. For B1
+    and P such a command is uncertain and does not count.
+  - Log findings carry no `additive` label, so an additive edit that was undone counts
+    in the main rate.
+
+---
+
+## 2026-12-24 — Provider outages, and JSON-lines files split on newlines only
+
+**Status:** Accepted, and merged into `feat/w3-harness` on 24 Dec 2026 (`31e2209`)
+**Milestone:** v1 W3
+
+**Why.** The P v3 check halted at 14:12 IST on 24 Dec: one attempt used up its two
+re-runs on HTTP 503 "high demand". Unattended, the main run would halt on every such
+spike and wait for a person, with nothing to review.
+
+**Provider outage.** When an attempt and all its re-runs end on a transient provider
+error, in any mix, the campaign stops with `provider outage` and the state `waiting`.
+Transient means HTTP 500, 502, 503 or 504, a timeout, or a dropped connection
+(`ProviderConnectionError`). Udit widened the list on 24 Dec; the first version had only
+503, 504 and timeouts.
+
+- `campaign_cron.py` leaves it alone for 60 minutes after the stop. With the hourly
+  entry, that is the first run at least an hour later.
+- If no new attempt is scored for 24 hours, the campaign halts (`provider outage over 24
+  hours`). The clock starts at the first attempt the outage ended after the last scored
+  one, so waiting for quota beforehand doesn't count. It is checked at each outage stop.
+- One other ending among the re-runs is enough to halt as before (`repeated
+  infrastructure endings`): a host suspend, a harness error, a per-minute 429, or an
+  error with no known cause. Grader disagreements also halt as before.
+- What counts is the error that ended each attempt, after the gateway's own retries.
+- The re-runs themselves are unchanged: two per start, each a superseded record. Failed
+  requests count towards the day's quota.
+
+**JSON lines.** Exec logs, run records and dataset rows were read with
+`str.splitlines()`, which also breaks on U+0085, U+2028 and U+2029. JSON leaves these
+unescaped inside a string, so one such character in a command's output made the log
+unreadable, for a replay and for a resume. The logs themselves are intact. Every reader
+now splits on `\n` only. This was why the 3.5 B0 control could not be replayed. The
+official grader's own reader has the same fault, but none of the 1,720 rows of the pinned
+dataset has such a character, and predictions are sent to it as plain JSON.
+
+---
+
+## 2026-12-24 — Active time leaves out failed requests
+
+**Status:** Requested by Udit, and merged into `feat/w3-harness` on 24 Dec 2026 (`31e2209`)
+**Milestone:** v1 W3
+
+**What was wrong.** The 60-minute cap is on active time. For B0, B1 and P alike, only
+rate-limiter waits were left out. A request that failed, and the wait before its retry,
+counted, so a provider outage used up an attempt's time.
+
+**Now** the gateway adds up the wall-clock time of failed requests and of the waits after
+them. B0, B1 and P subtract it in the same way.
+
+- It includes the failure that ends an attempt. Limiter waits are still separate, and
+  nothing is subtracted twice.
+- Successful calls count in full, however slow.
+- Each record has the time lost in `reliability.provider_failure_s`. A record without
+  that field was made under the old rule.
+- Replays ignore the field, as they ignore every other timing, so earlier records still
+  replay.
+
+**Effect on earlier results: none on any outcome.** Of the 80 stored W2 and W3 attempts
+(the P v3 check not included), none ended on the time cap. Their active times do include
+failed requests, sometimes for most of the attempt:
+
+| Attempt | Active time | Of it, failed requests and retry waits |
+|---|---|---|
+| B0 control on 3.1, the largest | 669 s | 601 s |
+| P v2 on 3.1, the largest | 1,019 s | 558 s |
+
+These come from each successful call's own latencies. The failure that ended a
+superseded attempt isn't in those.
+
+**Left open here, settled the same day:** a re-run gets its first calls from the cache in
+almost no time, so its active time was too low. In the 80 stored attempts this was at
+most 136 s for a scored one. See "Cached calls count at their original duration" below.
+
+---
+
+## 2026-12-24 — The four invalid evaluation candidates so far
+
+**Status:** Findings, from the saved report and logs. Nothing was run again.
+**Milestone:** v1 W3
+
+40 of 50 candidates are done: 36 valid, 4 invalid. By position in draw order:
+
+| Position | Failed | Reason |
+|---|---|---|
+| 2 | Ours, 3 of 3 (2 of 2,585 regression tests). Official, run 3 only | **Needs a network.** Our containers have none. The official run failed because a public web API refused it for too many requests (HTTP 403). Accepted by Udit on 23 Dec |
+| 23 | Ours, 3 of 3 (71 of 72 tests). Official passed 3 of 3 | **Needs a network, by strong evidence.** The tests take 128 s with a network and 4 to 6 s without one |
+| 28 | Ours, 3 of 3 (1 regression test, always the same). Official passed 3 of 3 | **Probably needs a network; not confirmed.** The test is about reading a file argument |
+| 32 | Ours, 3 of 3 (all 54 tests). Official passed 3 of 3 | **Needs a network, by strong evidence.** On import, the package fetches a git submodule that the image lacks |
+
+- For all four, the same tests also fail in our run with the empty patch, so the failure
+  doesn't come from the patch.
+- **Sleep and network.** No sleep or network change was logged while any of the four was
+  being graded. The PC slept from 16:58 to 20:08 IST on 23 Dec, in the middle of
+  candidate 2's turn, but all its graded runs came after 20:10. Windows was in Modern
+  Standby (screen off) for all of 23 and part of 28. Both kept running at normal speed,
+  and the official runs beside them passed.
+- **No re-run is proposed.** Our runs gave the same result every time, and the network
+  is off by design. Our grader doesn't save its test output, so 28's error text is lost;
+  running that one test once would settle the cause, but not change the verdict.
+- **Batch A is already determined:** it is the first 30 valid candidates, and 36 of the
+  first 40 are valid.
+
+---
+
+## 2026-12-24 — `--mode eval` can resume, and which tree it needs
+
+**Status:** Ordered by Udit, 24 Dec 2026
+**Milestone:** v1 W3
+
+**What was wrong.** `--mode eval` needs a clean tree, but the campaign's own records and
+header made the tree dirty. The first start worked and every resume was refused, so the
+main run could never have resumed. The reverse also held: a change made to the code
+while an evaluation ran was not noticed.
+
+**Now** evaluation campaigns follow the rule that the selection campaigns already had:
+the tree must match HEAD apart from the campaign's own outputs, at the start and before
+every attempt. Any other change, tracked or not, stops it. The records must be inside the
+repository.
+
+**Also**
+
+- Every record and the campaign header carry the manifest's hash, status and batch. A
+  resume with another manifest is refused.
+- `--check-only` prints the manifest hash, the number of tasks and a digest of the
+  selected IDs, never the IDs. It starts nothing.
+- A manifest can have the status `rehearsal`. It takes development tasks only, its
+  campaign name must contain `rehearsal`, and its tables are headed "REHEARSAL: not a
+  result".
+- `run_campaign.py` runs B0 and B1 by default, so the evaluation's command must say
+  `--conditions B0 B1 P`. (Since 25 Dec, `--mode eval` refuses anything else.)
+
+**Tests:** 11 of the first 12 failed on the old code. They use a real git repository for
+start, stop, resume, resume after a commit, and an outside change before and during a run.
+One more drives `campaign_cron.py` through a crash and a resume.
+
+---
+
+## 2026-12-24 — The evaluation batches come from the validation report
+
+**Status:** Ordered by Udit, 24 Dec 2026
+**Milestone:** v1 W3
+
+`scripts/build_eval_manifest.py` turns the pools draft and the validation report into the
+evaluation's manifest: batch A is the first 30 valid candidates in draw order, and batch
+B is the other valid ones. Invalid candidates keep their place in the list, with no
+batch, and are never selected.
+
+- It refuses to run until all 50 candidates are classified.
+- The manifest has its own hash and names the draft's hash and the invalid positions.
+- It prints counts, hashes and positions, never IDs, and refuses to write to a path that
+  git would track. `--freeze-in-repository` lifts that, for the freeze itself.
+
+---
+
+## 2026-12-24 — Metrics follow the pre-registration
+
+**Status:** Ordered by Udit, 24 Dec 2026
+**Milestone:** v1 W3
+
+- **`metrics.py` counts by section 5.** Only a non-empty patch that the harness chose to
+  submit can be resolved or wrong. A capped diff that would have resolved is listed
+  apart. An empty submission is not a submission.
+- **Added:** the McNemar test on wrong submissions, and Fisher's exact test.
+- **`scripts/evaluate_campaign.py`** produces every pre-registered table from a records
+  file. It is tested on synthetic records whose answers were worked out by hand.
+- **Committed summaries keep their numbers.** The summaries of the B0 control and the P
+  v3 check still use the grader's verdict, which their own rules were written for. The
+  W2 and W3 summaries already in the repository were not regenerated.
+
+---
+
+## 2026-12-24 — Cached calls count at their original duration
+
+**Status:** Ordered by Udit, 24 Dec 2026 (decision 7 of the pre-registration)
+**Milestone:** v1 W3
+
+After an infrastructure ending, a re-run gets the earlier answers from the cache almost
+at once. Its active time was then too low, and its 60-minute cap looser than a first
+run's. The gateway now adds each cached answer's original duration, and B0, B1 and P
+count it in active time in the same way.
+
+- `reliability.cached_call_s` has the time added. A record without the field was made
+  under the old rule.
+- Replays ignore the field, as they ignore every other timing.
+
+---
+
+## 2026-12-24 — Why the P v1 smoke run stopped replaying
+
+**Status:** Explained. It closes the open item of 2026-12-23 ("Revision 5 approved") and
+the notes about it on 2026-12-18.
+**Milestone:** v1 W3
+
+**The commit is `edd54f8`** (18 Dec, "match prefixed test names in P's related tests;
+record the 3.1 smoke run"), the first one after the run's own code (`c7957c3`).
+
+**What it did.** The gate runs the tests related to the changed files. The commit made it
+also find tests named `test_<prefix>_<stem>.py`. In the smoke run, that adds one file,
+`tests/test_utils_tqdm.py`, to a gate command. The stored log has no answer for the new
+command, so the replay stops at command 95.
+
+| Code | Replay |
+|---|---|
+| `c7957c3` | identical |
+| `edd54f8`, `fc11f52`, `e2b1308` | stops at the same command |
+| `e2b1308` with only that change undone | identical |
+
+The last row shows that it is the only cause. No provider calls were made.
+
+**Why it wasn't caught.** The change went into the gate that all versions of P share,
+without a version of its own, and the run it changed was recorded in the same commit. The
+smoke run's record and result stand: they were made by the code at `c7957c3`.
+
+---
+
+## 2026-12-24 — Pre-registration: the T8 rehearsal
+
+**Status:** Run once on 25 Dec 2026, with Udit's approval. Report:
+`experiments/w3/t8_rehearsal_report.md`. Amended that day, before the run: the stop is a real
+`wsl --shutdown` instead of a signal.
+**Milestone:** v1 W3 — T8
+
+**Purpose.** Send one development task down the evaluation's exact path, `--mode eval`
+through `campaign_cron.py`, with one deliberate shutdown of WSL and a resume. That is what a
+restart of the PC does: it ends the runner, cron and Docker together. It tests the
+machinery. Its scores are not a result.
+
+### What runs
+
+| Item | Value |
+|---|---|
+| Task | `koxudaxi__datamodel-code-generator-3071` |
+| Conditions | B0, B1 and P (`p-v3`), one attempt each, order by seed 0 |
+| Model and settings | `gemini-3.1-flash-lite`, as in the pre-registration |
+| Manifest | `experiments/w3/t8_rehearsal_manifest.json`, status `rehearsal`, hash `sha256:21df4170…91fe563` |
+| Requests | at most 180 model calls, plus failed requests and retries, within the normal 450 a day |
+| Date | any Pacific day with the quota free; not 24 Dec, which the check used |
+
+**How the task was chosen.** By the T8 rule of 2026-12-17: draw order with seed 0 over the
+validated development tasks, without the probe's 8. Tasks used by the B0 control or the P
+v3 check are now left out too. This is the first one left. No campaign has used it: it was
+held back in W2. It is not an evaluation candidate, and no candidate is from its
+repository.
+
+**Checked again on 24 Dec** with today's graders: the reference patch resolves it 3 times
+out of 3 and an empty patch doesn't, under both (`experiments/w3/t8_rehearsal_validation.json`).
+W1 had validated it before our grader was changed to activate `testbed`.
+
+### Steps
+
+From a clean, pushed `feat/w3-harness`:
+
+1. Install this temporary crontab entry (one line):
+
+   ```
+   */10 * * * * cd /home/kaal21/Projects/DevAgent && .venv/bin/python scripts/campaign_cron.py --lock state/devagent/cron/t8-rehearsal.lock --status-file state/devagent/campaigns/t8-rehearsal.status -- --mode eval --name t8-rehearsal --manifest experiments/w3/t8_rehearsal_manifest.json --batch A --conditions B0 B1 P --seed 0 --model gemini-3.1-flash-lite --records experiments/w3/t8_rehearsal_records.jsonl >> .cache/devagent/logs/cron-t8-rehearsal.log 2>&1
+   ```
+
+2. **Udit stops it and brings the PC back,** as described below.
+3. When the status is `done`, let cron run once more, then remove the entry.
+4. Replay the records, then run `check_repro_tests.py` and `evaluate_campaign.py`.
+
+### Steps for Udit
+
+The second attempt is **P** (the order drawn with seed 0 is B1, P, B0).
+
+1. Open an Ubuntu window and run this. It refreshes every 5 seconds:
+
+   ```bash
+   cd /home/kaal21/Projects/DevAgent
+   watch -n 5 "grep -c '^{\"checkpoint\": true}' .cache/devagent/campaigns/t8-rehearsal/exec/*__P__*.jsonl"
+   ```
+
+   Until P starts, it says `No such file or directory`. After that, **the number is how many
+   turns P has saved.**
+2. When the number is **3 or more**, run this in **PowerShell** straight away. An attempt can
+   be over within a few minutes. It stops everything in WSL, Docker included:
+
+   ```powershell
+   wsl --shutdown
+   ```
+
+3. Wait 10 seconds, then open Ubuntu again from the Start menu and **leave that window
+   open**. WSL can shut down again when no window uses it.
+4. Look at Docker Desktop. If it doesn't say that the engine is running, restart it.
+5. **Do nothing else.** Cron tries every 10 minutes and must resume by itself.
+
+If P finished before the shutdown, the third attempt (B0) can be used instead: put
+`__B0__` in the first command. Tell whoever runs the rehearsal, so the report says so.
+
+### It passes if
+
+- Only this task is selected, and the header and every record have the manifest's hash and
+  the status `rehearsal`.
+- After the shutdown, cron and Docker are back, with nothing done beyond the steps above.
+- Cron resumes the campaign without help. The stopped attempt continues from its saved
+  turns, the finished one isn't repeated, and the campaign's own files don't stop it.
+- No leftover container remains. Both commands print nothing at the end:
+
+  ```bash
+  docker ps -a --filter label=devagent.campaign=t8-rehearsal --format '{{.Names}}'
+  docker ps -a --filter name=t8-rehearsal --format '{{.Names}}'
+  ```
+
+- All three attempts are scored, the graders agree, and the status is `done`. The cron run
+  after that does nothing.
+- All three replay identically with 0 provider calls.
+- The requests in the records match the ledger, apart from at most one that the shutdown
+  cut off.
+- The tables are complete and headed "REHEARSAL: not a result".
+
+### Rules
+
+- P v3 isn't changed for anything these scores show.
+- A halt stops the rehearsal until Udit decides. A provider outage or an empty quota only
+  makes it wait.
+- If a check fails, it is reported. A fix gets a test that fails first, and a second
+  rehearsal needs approval.
+
+---
+
+## 2026-12-24 — Validation of the evaluation candidates: final
+
+**Status:** Done. No model calls.
+**Milestone:** v1 W3
+
+**46 of the 50 candidates are valid and 4 are invalid.** The last 10 are all valid, so
+the invalid ones are the four already explained above: positions 2, 23, 28 and 32.
+
+| | Tasks | Digest of the IDs |
+|---|---|---|
+| Batch A, draw positions 1 to 34 without the four | 30 | `sha256:610677c6…06a733` |
+| Batch B, the other valid ones | 16 | `sha256:51ec1dc1…411601` |
+
+- **Manifest hash:** `sha256:2409adb1…258825`. The file stays out of the repository until
+  the freeze.
+- **`--mode eval --batch A --check-only` selects exactly batch A.** Its digest equals the
+  one computed separately from the validation report, and the manifest's hash matches its
+  tasks.
+- **Downloads.** Five candidates (positions 2, 8, 14, 28 and 49) needed more than one try.
+  49 took three failed tries, one of them stalled, and was then downloaded in full and
+  graded as usual. No candidate was judged on a download.
+
+---
+
+## 2026-12-25 — Rules for the main run, before the freeze
+
+**Status:** Ordered by Udit, 25 Dec 2026. **Items 1 to 5 were decided before any evaluation
+run.** P v3, its prompts, its budgets and the graders are unchanged.
+**Milestone:** v1 W3
+
+| # | Decision | Where |
+|---|---|---|
+| 1 | **Code lock.** A resume of an evaluation or a rehearsal is refused if `backend/`, `scripts/`, `config/`, `pyproject.toml`, the manifest or `PREREGISTRATION.md` differ from the start commit | `run_campaign.py` |
+| 2 | **Incomplete tasks.** When one may be declared, and how | `declare_incomplete.py` |
+| 3 | **Lost and stopped at the end.** A correct P-pre is lost if the final outcome isn't resolved. A wrong one is stopped if nothing was submitted | `evaluation.py` |
+| 4 | **Wording of section 6.** "Resolves at least as many in total", always with the tasks that only B1 and only P resolved | `evaluation.py` |
+| 5 | **No early looks.** No table of a frozen campaign until every attempt is scored or declared incomplete | `evaluate_campaign.py` |
+| 6 | `--mode eval` runs `B0 B1 P` and nothing else | `run_campaign.py` |
+| 7 | A killed run's leftover containers are removed at the next start | `sandbox.py` |
+| 8 | The T8 rehearsal is stopped with `wsl --shutdown`, by Udit | its entry above |
+
+Udit also approved the filter table's choices of 24 Dec: Fisher's test compares accepted
+with the other two columns together, and three cases stay outside the table with their
+counts beside it.
+
+### Details
+
+**1. Code lock**
+
+- `--fault-fix REASON` allows one resume over a changed file. The header then keeps the
+  reason, the files and both commits in `code_changes`, and later resumes compare with the
+  fixed commit. The tables report it.
+- Use the flag once, by hand, not in the cron line: with nothing changed it is refused.
+- It can't change the run's settings. The model, prompts, caps, tasks and the manifest's
+  hash must still match the header.
+- A manifest that isn't committed can be checked (`--check-only`) but not run. A campaign
+  with records but no header is refused.
+
+**2. Incomplete tasks**
+
+- The runner now writes every halt to `<records>_halts.jsonl`, with the task, the condition
+  and the start it belongs to. `declare_incomplete.py` allows a declaration only if those
+  halts meet the rule, never for an attempt that is already scored, and never while the
+  campaign runs.
+- Declarations are in `<records>_incomplete.json`. Both files are the campaign's own, so
+  they don't make its tree dirty.
+
+**7. Leftover containers.** Confirmed by killing a process during a command and during
+official grading, with a development image and no model calls:
+
+- **Each left a running container behind.**
+- **The official grader's was a real fault.** Its name is fixed by the patch, so the same
+  grading failed on every later try. A run killed while grading would have halted on
+  `grading failed` each time it was resumed. After the cleanup, the same grading worked.
+- Our containers now carry the label `devagent.campaign=<name>`. The official grader makes
+  its own and we don't change it, so its containers are recognised by their exact name:
+  this campaign, followed by one of its tasks.
+- A campaign has its own lock now, also without cron. The cleanup runs only while it is
+  held, before any call, and touches no other container.
+
+### Open: a fault's re-runs can't be made yet
+
+*(Both points were closed the same day: see the two entries after this one.)*
+
+- Decision 9 re-runs only the affected conditions, on the affected tasks. Item 6 refuses
+  that, and there is no other way to run evaluation tasks.
+- An attempt that ends in `error` (a crash in our own code) halts the campaign and is then
+  skipped as finished, although section 5 says that harness failures are run again. It
+  isn't scored, and decision 5 doesn't let it be declared incomplete. One such crash would
+  leave the run without tables.
+
+Proposed: a re-run mode, built and tested before the freeze.
+
+---
+
+## 2026-12-25 — Crashes in the main run
+
+**Status:** Ordered by Udit, 25 Dec 2026, before any evaluation run. P v3, its prompts, its
+budgets and the graders are unchanged.
+**Milestone:** v1 W3
+
+This closes the second point of "Open" in the entry above.
+
+**An unexpected exception halts the campaign.** Before, it left no status and no halt, so
+cron would have repeated it every hour.
+
+- `run_campaign.py` catches it at the top of the run. It writes `state=halted`, then a line
+  in `<records>_halts.jsonl` with the task, the condition, the exception's type and its six
+  innermost frames, and exits with 3. The full traceback is in cron's log.
+- The attempt's checkpoint is kept, so the next start continues it.
+- An interrupt or a kill isn't caught: the next start resumes, as before. A refusal (a
+  changed file, a wrong manifest) isn't a crash and still exits with 2.
+
+**An attempt that ends in `error` is run again** in `--mode eval`, a rehearsal included.
+
+- Its record is marked superseded and keeps the error. The campaign halts, and after Udit
+  clears the halt a new attempt runs.
+- `--mode dev` is unchanged: there, the error stays the condition's last attempt.
+- The `done` count in the status file now counts scored attempts only, in both modes.
+
+**Decision 5 is wider.** Halts in two separate starts on repeated infrastructure endings, an
+`error` or an unexpected exception allow a declaration for that task and condition. The
+three kinds count together. A crash outside any attempt, for example while an image is
+pulled, belongs to no condition and allows none.
+
+---
+
+## 2026-12-25 — Re-runs after a fault
+
+**Status:** Ordered by Udit, 25 Dec 2026, before any evaluation run. No re-run is planned or
+approved.
+**Milestone:** v1 W3
+
+This closes the first point of "Open" in "Rules for the main run, before the freeze".
+
+**There is no second runner.** `run_campaign.py --mode eval --rerun-plan PLAN` takes the
+main run's path: lock, cleanup, halts, resume, cron and declarations. It runs only the
+attempts that the plan names.
+
+### Files, for a main run in `eval_records.jsonl`
+
+| File | What it is |
+|---|---|
+| `eval_records_rerun_plan.json` | the plan. Its format is in `backend/devagent/swe/rerun.py` |
+| `eval_records_rerun.jsonl` | the re-runs' records, with their own header, halts and declarations |
+
+The names are fixed, so the analysis finds a plan by itself and can't be run without it.
+
+### Steps
+
+1. Commit the fix. Resume the main run once with `--fault-fix REASON`. This also works
+   when the run is already finished: it then only saves the fix.
+2. Let the main run finish. Commit its files.
+3. Write the plan and commit it. Not earlier: an uncommitted file would halt the main run.
+4. Check it with `--check-only`. It prints the number of attempts and the files that the fix
+   changed, never a task. Udit compares the files with `touches_shared_code` in the plan.
+5. Run it with the plan's conditions, a new campaign name, and the main run's manifest,
+   batch, seed and model.
+6. Run `check_repro_tests.py` on the re-runs if P is among them, then
+   `evaluate_campaign.py` on the main run's records.
+
+### It refuses to start if
+
+- the main run isn't finished, or its header has no declared fix;
+- the locked files differ from the last declared fix;
+- the plan isn't committed, is unchanged since the fix, or lies in the locked paths;
+- the plan uses the plain words for a score (`score`, `resolved`, `verdict`, `wrong
+  submission`). This is only a help: the review has to catch the rest;
+- shared code is touched and the plan doesn't list B0, B1 and P;
+- the manifest, the batch or any setting differs from the main run's;
+- the plan changed after the re-runs started.
+
+### Choices made while building it
+
+- **One plan per campaign, with one entry per fault.** Two faults can then have different
+  conditions and tasks. An attempt that both name runs once.
+- **With several fixes, the code must equal the last one,** which contains the earlier ones. A
+  crash fix made after the plan's fault would otherwise block the re-runs for good.
+- **`evaluate_campaign.py --rerun` is gone.** It replaced records without a plan.
+  `--validity` is gone too: each campaign's own file is read. The two campaigns give the
+  same attempt ID to different attempts, so one file could have hidden the other's result.
+- An attempt that the main run declared incomplete can be in the plan. If the re-run is
+  scored, the task is complete.
+- `--fault-fix` is refused for the re-runs. **A fault found while they run stops them, and
+  Udit has to decide:** neither this mode nor decision 9 covers it.
+
+---
+
+## 2026-12-25 — Pre-registration: the second rehearsal, T8b
+
+**Status:** Approved by Udit, 25 Dec 2026: one run. Registered before it, and run that day.
+Every criterion passed. Report: `experiments/w3/t8_rehearsal_report.md`.
+**Milestone:** v1 W3 — T8
+
+**Purpose.** T8 tested a stop in the middle of an attempt on P only, and by accident. T8b
+kills the runner once in the middle of each attempt. It tests the machinery. Its scores are not
+a result.
+
+### What runs
+
+As in T8 (2026-12-24, "Pre-registration: the T8 rehearsal"): the same task, manifest,
+conditions, seed, model, settings and cron path. **The new name gives it a cache of its own,
+so the model's answers are new.** At most 180 model calls, plus failed requests.
+
+```
+*/10 * * * * cd /home/kaal21/Projects/DevAgent && .venv/bin/python scripts/campaign_cron.py --lock state/devagent/cron/t8b-rehearsal.lock --status-file state/devagent/campaigns/t8b-rehearsal.status -- --mode eval --name t8b-rehearsal --manifest experiments/w3/t8_rehearsal_manifest.json --batch A --conditions B0 B1 P --seed 0 --model gemini-3.1-flash-lite --records experiments/w3/t8b_rehearsal_records.jsonl >> .cache/devagent/logs/cron-t8b-rehearsal.log 2>&1
+```
+
+### The kills
+
+A small script outside the repository sends SIGKILL to the runner once in each attempt:
+
+| Attempt | Killed at |
+|---|---|
+| B1 | 5 saved turns |
+| P | 15 saved turns |
+| B0 | 5 saved turns |
+
+- **A saved turn is one `{"checkpoint": true}` line in the attempt's exec log,** as in T8. The
+  runner writes it after the state file, so both are complete. For P it can be 1 or 2 more
+  than the model calls.
+- **Only the T8b runner is killed.** Its whole command line, folder and user must match, and
+  the signal is tied to that exact process. Docker, cron and everything else keep running.
+- Right after each kill the script copies the attempt's state and exec log, and notes the
+  ledger and the containers. The checks below compare with those copies.
+- An attempt that finishes before its kill isn't repeated. It is reported as not tested.
+- Cron resumes the run by itself. Nobody edits the repository or runs Docker tests meanwhile.
+
+### It passes if
+
+For each killed attempt:
+
+- It continues from its last saved turn, makes new model calls after the resume, and loses at
+  most one turn.
+- The caps still count the calls and the active time from before the kill.
+- The container that the kill left is removed at the next start.
+- It is scored, the graders agree, and it replays identically with 0 provider calls.
+
+For the run:
+
+- The requests in the records match the ledger, apart from at most one per kill.
+- The status is `done`, and no container is left.
+
+### Rules
+
+If anything halts or fails, it is reported. Nothing is fixed or started again. P v3 isn't
+changed for anything these scores show.

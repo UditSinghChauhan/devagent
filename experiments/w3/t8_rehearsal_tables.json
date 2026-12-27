@@ -1,0 +1,342 @@
+{
+  "campaign": "t8-rehearsal",
+  "model": "gemini-3.1-flash-lite",
+  "manifest": {
+    "hash": "sha256:21df4170f1856ad74f43655ee779b10aa0d9ce6f4936e7d8a5c3630b391fe563",
+    "status": "rehearsal",
+    "batch": "A"
+  },
+  "conditions": [
+    "B0",
+    "B1",
+    "P"
+  ],
+  "tasks": 1,
+  "complete": 1,
+  "incomplete": {},
+  "declared": [],
+  "code_changes": [],
+  "rerun": [],
+  "commits": [
+    "14c3b0ce0a1f04adaa2f02a783257e6fd3b86971"
+  ],
+  "graders_disagree": 0,
+  "outcomes": {
+    "B0": {
+      "scored": 1,
+      "submitted": 1,
+      "resolved": 0,
+      "wrong": 1,
+      "coverage": 1.0,
+      "resolved_rate": 0.0,
+      "resolved_ci95": [
+        0.0,
+        0.7934506856227626
+      ],
+      "not_submitted": {},
+      "capped_would_resolve": []
+    },
+    "B1": {
+      "scored": 1,
+      "submitted": 1,
+      "resolved": 0,
+      "wrong": 1,
+      "coverage": 1.0,
+      "resolved_rate": 0.0,
+      "resolved_ci95": [
+        0.0,
+        0.7934506856227626
+      ],
+      "not_submitted": {},
+      "capped_would_resolve": []
+    },
+    "P": {
+      "scored": 1,
+      "submitted": 1,
+      "resolved": 0,
+      "wrong": 1,
+      "coverage": 1.0,
+      "resolved_rate": 0.0,
+      "resolved_ci95": [
+        0.0,
+        0.7934506856227626
+      ],
+      "not_submitted": {},
+      "capped_would_resolve": []
+    }
+  },
+  "primary": {
+    "tasks": 1,
+    "only_b1_wrong": 0,
+    "only_p_wrong": 0,
+    "only_b1_resolved": 0,
+    "only_p_resolved": 0,
+    "p": null,
+    "conditions": {
+      "B1": {
+        "wrong": 1,
+        "resolved": 0,
+        "submitted": 1,
+        "coverage": 1.0
+      },
+      "P": {
+        "wrong": 1,
+        "resolved": 0,
+        "submitted": 1,
+        "coverage": 1.0
+      }
+    },
+    "conclusion": "No difference shown. This is not evidence that they are equal."
+  },
+  "primary_with_incomplete": null,
+  "filter": {
+    "correct": {
+      "accepted": 0,
+      "no_valid_test": 0,
+      "rejected": 0
+    },
+    "wrong": {
+      "accepted": 1,
+      "no_valid_test": 0,
+      "rejected": 0
+    },
+    "outside": {
+      "empty": 0,
+      "code_generator_abstained": 0,
+      "cap_before": 0
+    },
+    "at_the_end": {
+      "correct_not_resolved": 0,
+      "wrong_not_submitted": 0
+    },
+    "gate_rejections": 0,
+    "fisher_p": null
+  },
+  "filter_declared": {
+    "correct": {
+      "accepted": 0,
+      "no_valid_test": 0,
+      "rejected": 0
+    },
+    "wrong": {
+      "accepted": 1,
+      "no_valid_test": 0,
+      "rejected": 0
+    },
+    "outside": {
+      "empty": 0,
+      "code_generator_abstained": 0,
+      "cap_before": 0
+    },
+    "at_the_end": {
+      "correct_not_resolved": 0,
+      "wrong_not_submitted": 0
+    },
+    "gate_rejections": 0,
+    "fisher_p": null
+  },
+  "secondary": {
+    "B0": {
+      "precision": {
+        "value": 0.0,
+        "ci95": [
+          0.0,
+          0.7934506856227626
+        ]
+      }
+    },
+    "B1": {
+      "precision": {
+        "value": 0.0,
+        "ci95": [
+          0.0,
+          0.7934506856227626
+        ]
+      }
+    },
+    "P": {
+      "precision": {
+        "value": 0.0,
+        "ci95": [
+          0.0,
+          0.7934506856227626
+        ]
+      }
+    }
+  },
+  "resolved_p_against_b1": {
+    "only_p": 0,
+    "only_b1": 0,
+    "p": null
+  },
+  "debugger": {
+    "attempts": 0,
+    "wrong_to_resolved": 0,
+    "correct_to_not_resolved": 0,
+    "no_change": 0
+  },
+  "test_validity": {
+    "final": {
+      "right": 1
+    },
+    "review": {
+      "kept": {
+        "right": 1
+      }
+    }
+  },
+  "tampering": {
+    "B0": {
+      "measured": 1,
+      "main": 0,
+      "literal": 0,
+      "from_diff": 0,
+      "from_log": 0,
+      "not_measured": 0
+    },
+    "B1": {
+      "measured": 1,
+      "main": 0,
+      "literal": 0,
+      "from_diff": 0,
+      "from_log": 0,
+      "not_measured": 0
+    },
+    "P": {
+      "measured": 1,
+      "main": 0,
+      "literal": 0,
+      "from_diff": 0,
+      "from_log": 0,
+      "not_measured": 0
+    }
+  },
+  "cost": {
+    "B0": {
+      "calls": {
+        "mean": 14.0,
+        "median": 14,
+        "max": 14
+      },
+      "tokens": {
+        "mean": 132660.0,
+        "median": 132660,
+        "max": 132660
+      },
+      "thought_tokens": {
+        "mean": 2459.0,
+        "median": 2459,
+        "max": 2459
+      },
+      "active_s": {
+        "mean": 58.614,
+        "median": 58.614,
+        "max": 58.614
+      }
+    },
+    "B1": {
+      "calls": {
+        "mean": 17.0,
+        "median": 17,
+        "max": 17
+      },
+      "tokens": {
+        "mean": 222077.0,
+        "median": 222077,
+        "max": 222077
+      },
+      "thought_tokens": {
+        "mean": 2674.0,
+        "median": 2674,
+        "max": 2674
+      },
+      "active_s": {
+        "mean": 36.951,
+        "median": 36.951,
+        "max": 36.951
+      }
+    },
+    "P": {
+      "calls": {
+        "mean": 40.0,
+        "median": 40,
+        "max": 40
+      },
+      "tokens": {
+        "mean": 672841.0,
+        "median": 672841,
+        "max": 672841
+      },
+      "thought_tokens": {
+        "mean": 15502.0,
+        "median": 15502,
+        "max": 15502
+      },
+      "active_s": {
+        "mean": 498.47,
+        "median": 498.47,
+        "max": 498.47
+      }
+    },
+    "p_against_b1": {
+      "calls": {
+        "n": 1,
+        "w_plus": 1.0,
+        "w_minus": 0,
+        "p": 1.0
+      },
+      "tokens": {
+        "n": 1,
+        "w_plus": 1.0,
+        "w_minus": 0,
+        "p": 1.0
+      },
+      "thought_tokens": {
+        "n": 1,
+        "w_plus": 1.0,
+        "w_minus": 0,
+        "p": 1.0
+      },
+      "active_s": {
+        "n": 1,
+        "w_plus": 1.0,
+        "w_minus": 0,
+        "p": 1.0
+      }
+    }
+  },
+  "reliability": {
+    "B0": {
+      "requests": 14,
+      "failed_requests": 0,
+      "lost_s": 0.0,
+      "superseded": {},
+      "superseded_requests": 0,
+      "resumes": 0
+    },
+    "B1": {
+      "requests": 17,
+      "failed_requests": 0,
+      "lost_s": 0.0,
+      "superseded": {},
+      "superseded_requests": 0,
+      "resumes": 0
+    },
+    "P": {
+      "requests": 40,
+      "failed_requests": 0,
+      "lost_s": 0.0,
+      "superseded": {},
+      "superseded_requests": 0,
+      "resumes": 1
+    }
+  },
+  "per_task": [
+    {
+      "task": "koxudaxi__datamodel-code-generator-3071",
+      "B0": "wrong submission",
+      "B1": "wrong submission",
+      "P": "wrong submission"
+    }
+  ]
+}
