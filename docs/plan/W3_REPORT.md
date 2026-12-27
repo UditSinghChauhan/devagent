@@ -81,7 +81,11 @@ count as not resolved.
 | Model | Resolved | Submitted | Ended at the call cap |
 |---|---|---|---|
 | `gemini-3.1-flash-lite` | **4 of 8** | 8 | 0 |
-| `gemini-3.5-flash-lite` | 5 of 8 | 6 | 2 |
+| `gemini-3.5-flash-lite` | 4 of 8 | 6 | 2 |
+
+**3.5 has 4 of 8 under the pre-registration's rule,** which never counts an attempt that ends on a cap
+as resolved. A fifth attempt ended at the call cap, and its diff would have resolved. The control's own
+summary counts it as resolved and so says 5 of 8. The decision used 3.1 and is unchanged.
 
 The rule was at least 2 of 8 on 3.1, so revision 5 went on and P v3 was built.
 
@@ -250,17 +254,20 @@ No decision is needed for this report.
   and one attempt per task.
 - **The run depends on one PC.** It pauses if the PC sleeps, or if WSL or Docker Desktop stops.
   Provider errors were common too: P v3's check halted once on HTTP 503.
+- **The task images may hold the fix.** No agent code reads the gold patch, but whether the images
+  hold later upstream commits, which an agent could read with git, has not been checked.
+  [HISTORY_AUDIT.md](HISTORY_AUDIT.md) says how this will be checked after the main run.
 
 ## 11. PR checklist
 
 | Item | State |
 |---|---|
 | CI green, with the full-history secret scan | Yes, on `6285cda` |
-| New modules at 85% coverage or more | **Not measured.** CI doesn't measure it, and the full suite can't run on this machine during the main run |
+| New modules at 85% coverage or more | Yes: 95.7% of lines over the 17 new modules, lowest 91.5% (`pipeline/gate.py`). Measured on `542eed3` outside this machine, 2,529 non-Docker tests passed, Python 3.13 |
 | 3.5 only on registered dates, 3.1 at most 450 a day | Yes (section 7) |
 | No evaluation task named outside the allowed files | Yes, checked by a test. It moved to the new list on `feat/w4-evaluation` |
 | Week 2 and 3 replays pass | Yes, apart from the P v1 smoke run (section 1) |
-| The gold patch never reaches a prompt or a tool | Prompts: yes, by test (`test_swe_prompting.py`). Tools: by design, because it is only used in grading. I found no test for that part |
+| The gold patch never reaches a prompt or a tool | Prompts: yes, by test (`test_swe_prompting.py`). Tools: no agent code reads it, but I found no test for that. Whether the task images hold later upstream commits has not been checked (section 10, [HISTORY_AUDIT.md](HISTORY_AUDIT.md)) |
 | No AI trailers | Yes |
 | Draft PR | Not opened yet |
 
