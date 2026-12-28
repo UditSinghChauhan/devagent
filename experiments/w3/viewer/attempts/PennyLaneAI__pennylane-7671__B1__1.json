@@ -5,11 +5,17 @@
  "source": {
   "records": "experiments/w3/p_v3_check_records.jsonl",
   "sha256": "21d775baeaef6d1ed15f39afb801387d90872220c5a85ba5a04ed1c68c7f18f8",
-  "commit": "103456576051aa90bfdd024046d89c7d2bb3058c"
+  "commit": "103456576051aa90bfdd024046d89c7d2bb3058c",
+  "dataset": {
+   "name": "nebius/SWE-rebench-leaderboard",
+   "revision": "34d5a58864acf91613740a09ec5d205228dcfa39",
+   "sha256": "66eef490d24761523b804de04af773cfec6c26e2c70057bf5a047db9a44bce3d"
+  }
  },
  "attempt_id": "PennyLaneAI__pennylane-7671__B1__1",
  "task_id": "PennyLaneAI__pennylane-7671",
  "repo": "PennyLaneAI/pennylane",
+ "issue": "[BUG] `qml.simplify` does not handle products with global phases correctly\n### Expected behavior\n\n`qml.simplify` returns outputs equivalent to its inputs.\n\n### Actual behavior\n\nThe example operator below is \"simplified\" into an in-equivalent operator by swallowing a global phase.\n\n\n### Additional information\n\nNote that this bug only occurs if\n- There are Pauli factors on at least one wire that combine into the identity with a non-trivial global phase\n- There are non-Pauli factors, so that no `pauli_rep` can be used.\n\n### Source code\n\n```shell\nop = qml.X(0) @ qml.Y(0) @ qml.Z(0) @ qml.H(0)\nnp.allclose(qml.matrix(op), qml.matrix(qml.simplify(op))) # False\n```\n\n### Tracebacks\n\n```shell\nFalse\n```\n\n### System information\n\n```shell\npl dev.\n```\n\n### Existing GitHub issues\n\n- [x] I have searched existing GitHub issues to make sure the issue does not already exist.",
  "condition": "B1",
  "model": "gemini-3.1-flash-lite",
  "thinking_level": "high",

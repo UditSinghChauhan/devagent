@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Export a committed records file for the replay viewer (no model calls).
 
-    python scripts/export_viewer.py --records experiments/w3/p_v3_check_records.jsonl
+    python scripts/export_viewer.py --records experiments/w3/p_v3_check_records.jsonl \\
+        --dataset-dir state/devagent/datasets
 
 Writes ``index.json`` and one ``attempts/<attempt_id>.json`` per final attempt to
 ``experiments/<week>/viewer/``. The schema is in ``docs/plan/VIEWER.md``.
@@ -9,8 +10,10 @@ Writes ``index.json`` and one ``attempts/<attempt_id>.json`` per final attempt t
 - **Only committed data.** The records are read from the last commit that changed them or
   a file beside them that the export depends on. Every output names the file, its sha256
   and that commit, so the same records always give the same bytes.
+- **The issue's text** is not in the records. It comes from the local copy of the pinned
+  dataset (``scripts/snapshot_dataset.py``), which must be the one the records name.
 - **An allowlist.** Every field is copied by name. A value that still holds a path of the
-  host or a request ID stops the export.
+  host or a request ID stops the export. The issue is public text and is not checked.
 - **Outcomes** are the pre-registration's (section 5), from :mod:`devagent.swe.metrics`:
   an attempt that ended on a cap is never "resolved".
 - **No early looks.** Records of a frozen manifest are refused until every attempt is scored
@@ -32,6 +35,7 @@ from typing import Any, Iterator, Mapping, Optional, Sequence
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
+from devagent.swe.dataset_copy import DatasetCopyError, open_dataset_copy  # noqa: E402
 from devagent.swe.evaluation import open_attempts  # noqa: E402
 from devagent.swe.incomplete import incomplete_path  # noqa: E402
 from devagent.swe.metrics import (  # noqa: E402
@@ -226,12 +230,13 @@ def _pipeline(record: Mapping[str, Any]) -> Optional[dict[str, Any]]:
     }
 
 
-def attempt(record: Mapping[str, Any]) -> dict[str, Any]:
+def attempt(record: Mapping[str, Any], issue: str) -> dict[str, Any]:
     """One attempt's file, without the parts that all files share."""
     return {
         "attempt_id": record["attempt_id"],
         "task_id": record["task_id"],
         "repo": _repo(record["task_id"]),
+        "issue": issue,
         "condition": record["condition"],
         "model": record["model"]["id"],
         "thinking_level": record["model"].get("thinking_level"),
@@ -268,7 +273,8 @@ def _strings(value: Any, where: str = "") -> Iterator[tuple[str, str]]:
 def build(
     header: Mapping[str, Any],
     records: Sequence[Mapping[str, Any]],
-    source: Mapping[str, str],
+    source: Mapping[str, Any],
+    issues: Mapping[str, str],
     declared: Sequence[Mapping[str, Any]] = (),
 ) -> dict[str, dict[str, Any]]:
     """Every output file by its name.
@@ -305,13 +311,16 @@ def build(
     for record in final:
         if not ATTEMPT_ID.fullmatch(record["attempt_id"]):
             raise ExportError("an attempt ID cannot be used as a file name")
-        shown = attempt(record)
+        if not (issue := issues.get(record["task_id"], "").strip()):
+            raise ExportError("a task has no issue text in the dataset")
+        shown = attempt(record, issue)
         name = f"attempts/{record['attempt_id']}.json"
         files[name] = {"schema": ATTEMPT_SCHEMA, **shared, **shown}
         listed.append(
             {
                 "file": name,
                 **{k: shown[k] for k in ("attempt_id", "task_id", "repo", "condition", "outcome")},
+                "issue_title": issue.split("\n")[0].strip(),
                 "calls": shown["usage"]["calls"],
                 "active_seconds": shown["usage"]["active_seconds"],
             }
@@ -332,7 +341,8 @@ def build(
         ],
     }  # fmt: skip
     for name, content in files.items():
-        for where, text in _strings(content):
+        ours = {k: v for k, v in content.items() if k not in ("issue", "attempts")}
+        for where, text in _strings(ours):
             if found := PRIVATE.search(text):
                 raise ExportError(f"{name}{where} holds a host path or request ID: {found[0]!r}")
     return files
@@ -361,7 +371,25 @@ def _committed(commit: str, path: Path) -> Optional[bytes]:
     return _git("show", f"{commit}:{name}")
 
 
-def load(records: Path) -> dict[str, dict[str, Any]]:
+def read_issues(
+    directory: Path, dataset: Mapping[str, Any], tasks: Sequence[str]
+) -> dict[str, str]:
+    """Each task's ``problem_statement``, from the copy that ``dataset`` (a header's) names."""
+    try:
+        copy = open_dataset_copy(directory, dataset=dataset["name"], revision=dataset["revision"])
+    except DatasetCopyError as error:
+        raise ExportError(str(error)) from error
+    if copy.sha256 != dataset["local_copy_sha256"]:
+        raise ExportError("the dataset copy is not the one the records were made from")
+    wanted, found = set(tasks), {}
+    for line in json_lines(copy.path.read_text(encoding="utf-8")):
+        row = json.loads(line)
+        if row["instance_id"] in wanted:
+            found[row["instance_id"]] = row["problem_statement"]
+    return found
+
+
+def load(records: Path, dataset_dir: Path) -> dict[str, dict[str, Any]]:
     """Every output file for ``records``, a path from the repository's root."""
     if _git("rev-parse", "--is-shallow-repository").strip() == b"true":
         raise ExportError("a shallow clone does not show which commit the records come from")
@@ -378,14 +406,22 @@ def load(records: Path) -> dict[str, dict[str, Any]]:
         raise ExportError("the records or their campaign header are not committed")
     if plan is not None or reruns is not None:
         raise ExportError("this campaign has re-runs after a fault, which are not supported yet")
+    head = json.loads(header)
+    dataset = head["dataset"]
     return build(
-        json.loads(header),
+        head,
         [json.loads(line) for line in json_lines(raw.decode("utf-8"))],
         {
             "records": records.as_posix(),
             "sha256": hashlib.sha256(raw).hexdigest(),
             "commit": commit,
+            "dataset": {
+                "name": dataset["name"],
+                "revision": dataset["revision"],
+                "sha256": dataset["local_copy_sha256"],
+            },
         },
+        read_issues(dataset_dir, dataset, head["tasks"]),
         json.loads(incomplete)["declarations"] if incomplete else [],
     )  # fmt: skip
 
@@ -406,6 +442,7 @@ def write(files: Mapping[str, Mapping[str, Any]], out: Path) -> int:
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
     parser.add_argument("--records", required=True, help="experiments/<week>/<name>.jsonl")
+    parser.add_argument("--dataset-dir", required=True, help="the local copy's folder")
     args = parser.parse_args(argv)
     records = PurePosixPath(args.records)
     if len(records.parts) != 3 or records.parts[0] != "experiments" or ".." in records.parts:
@@ -413,7 +450,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return 2
     out = ROOT / records.parent / "viewer"
     try:
-        files = load(Path(records))
+        files = load(Path(records), Path(args.dataset_dir))
         size = write(files, out)
     except ExportError as error:
         print(f"error: {error}", file=sys.stderr)
