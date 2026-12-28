@@ -39,6 +39,37 @@ jobs:
       - name: Tests (no Docker)
         run: pytest -m "not docker"
 
+  web:
+    name: replay viewer (types, tests, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Tests
+        run: npm test
+
+      - name: Types and build
+        run: npm run build
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: viewer
+          path: web/dist
+          retention-days: 14
+
   secrets:
     name: gitleaks (full history)
     runs-on: ubuntu-latest

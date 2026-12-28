@@ -1,37 +1,41 @@
 # Replay viewer
 
 A static site (React, Vite, TypeScript, Monaco) that shows what DevAgent did on one issue, for a
-reader with 60 seconds. It replays saved records: no backend, no live runs. The export exists. The
-site is stage 2.
+reader with 60 seconds. It replays saved records: no backend, no live runs. The site is in `web/`. It
+isn't deployed yet.
 
 ## Data
 
 ```
-python scripts/export_viewer.py --records experiments/w3/p_v3_check_records.jsonl
+python scripts/export_viewer.py --records experiments/w3/p_v3_check_records.jsonl \
+    --dataset-dir state/devagent/datasets
+cd web && npm ci && npm run dev
 ```
 
-This writes `experiments/<week>/viewer/`: one `index.json`, and one `attempts/<attempt_id>.json` per
-final attempt, loaded when it is opened. The build copies the folder into `web/`. **That copy must be
-ignored by git,** because evaluation tasks may only be named under `experiments/w4/`.
+The first command writes `experiments/<week>/viewer/`: one `index.json`, and one `attempts/<attempt_id>.json` per
+final attempt, loaded when it is opened. The build copies the folder to `web/public/data/`. **Git
+ignores that copy and must keep doing so,** because evaluation tasks may only be named under `experiments/w4/`.
 
 - Fields are copied by an allowlist. A host path or a request ID in any value stops the export.
 - The records are read from the last commit that changed them, so the same records give the same bytes.
+- **The issue's text** comes from the local copy of the pinned dataset, whose hash must be the one in the
+  records. It is public text, so it is the one field that may hold a path.
 - **Evaluation records are refused** until every attempt is scored or declared incomplete. A campaign
   with re-runs after a fault is refused too, until the export applies the re-run plan.
 
 **Every file has** `schema`, `kind` (`development` or `evaluation`), `label`, and `source` (`records`,
-`sha256`, `commit`).
+`sha256`, `commit`, `dataset`).
 
 | `index.json` | |
 |---|---|
 | `campaign`, `model`, `conditions` | |
-| `attempts[]` | `file`, `attempt_id`, `task_id`, `repo`, `condition`, `outcome`, `calls`, `active_seconds` |
+| `attempts[]` | `file`, `attempt_id`, `task_id`, `repo`, `condition`, `outcome`, `issue_title`, `calls`, `active_seconds` |
 | `not_shown` | how many attempts were `superseded` or `unfinished` |
 | `declared_incomplete[]` | `task_id`, `condition`, `reason` |
 
 | `attempts/<attempt_id>.json` | |
 |---|---|
-| `attempt_id`, `task_id`, `repo`, `condition`, `model`, `thinking_level`, `started_at` | |
+| `attempt_id`, `task_id`, `repo`, `issue`, `condition`, `model`, `thinking_level`, `started_at` | |
 | `outcome` | `resolved`, `wrong_submission`, `abstained`, `capped`, `empty_patch` or `format_error_exit` |
 | `abstain_reason`, `cap_hit`, `capped_would_resolve` | a capped attempt is never `resolved`, even if its diff would have been |
 | `usage` | `calls`, `call_cap`, `tokens` (`input`, `output`, `thought`), `active_seconds` |
@@ -55,7 +59,8 @@ Outcomes follow the [pre-registration](PREREGISTRATION.md), section 5.
 
 **Attempt,** in this order:
 
-1. **The outcome** in plain words, such as "Submitted a wrong patch" or "Abstained: no valid test".
+1. **The outcome** in plain words, such as "Submitted a wrong patch" or "Abstained: no valid test",
+   then the issue, and the whole attempt as one line: a tick per model call and a barrier for the gate.
 2. **The timeline** by role, with every command and edit. B0 and B1 have one stage.
 3. **P's reproduction test,** the review of it, and each gate run. The test's exit code on the base
    commit and at the gate shows the flip from failing to passing.
@@ -72,16 +77,16 @@ gets no success rate, no totals per harness and no comparison between harnesses.
 
 Monaco compares two whole texts, but the records hold only the patch's hunks. For each file the site
 builds both sides from the hunks: context and removed lines on the left, context and added lines on
-the right. Line numbers come from the hunk headers. Between hunks, both sides show a line such as
-"lines 40 to 210 not shown". A new file has an empty left side. If a diff can't be parsed, it is shown
+the right. Line numbers come from the hunk headers. Where lines are missing, both sides show the
+same line, such as "# ⋯ 547 unchanged lines not shown". A new file has an empty left side. If a diff can't be parsed, it is shown
 as plain text.
 
 ## What isn't shown
 
 - **Command outputs aren't included.** The records keep only their length and exit code. The page says
   this above the timeline.
-- **The issue's text isn't in the records.** The dataset has it as `problem_statement`, without a
-  title or a link. Without it, a reader can't tell what was being fixed. *To decide before stage 2.*
+- **No link to the issue.** Neither the records nor the dataset have one. The title is the first line of
+  the issue's text.
 - **The model's reasoning and messages** aren't in the records. Only their token counts are.
 - **In the records, but left out:** the test output from the base commit and the gate, the names of the
   hidden tests, the Explainer's code excerpts, provider errors and retries, and tampering findings.
