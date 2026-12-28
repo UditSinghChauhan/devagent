@@ -1,0 +1,129 @@
+// The export's schema, as docs/plan/VIEWER.md describes it.
+
+export type Condition = "B0" | "B1" | "P";
+export type Outcome =
+  | "resolved"
+  | "wrong_submission"
+  | "abstained"
+  | "capped"
+  | "empty_patch"
+  | "format_error_exit";
+
+export interface Source {
+  records: string;
+  sha256: string;
+  commit: string;
+  dataset: { name: string; revision: string; sha256: string };
+}
+
+interface Shared {
+  kind: "development" | "evaluation";
+  label: string;
+  source: Source;
+}
+
+export interface ListedAttempt {
+  file: string;
+  attempt_id: string;
+  task_id: string;
+  repo: string | null;
+  condition: Condition;
+  outcome: Outcome;
+  issue_title: string;
+  calls: number;
+  active_seconds: number;
+}
+
+export interface Index extends Shared {
+  campaign: string;
+  model: string;
+  conditions: Condition[];
+  attempts: ListedAttempt[];
+  not_shown: { superseded: number; unfinished: number };
+  declared_incomplete: { task_id: string; condition: Condition; reason: string }[];
+}
+
+export interface Tokens {
+  input: number;
+  output: number;
+  thought: number;
+}
+
+export interface Patch {
+  diff: string;
+  files: string[];
+  left_out_files: string[];
+}
+
+export interface Graders {
+  official: boolean;
+  ours: boolean;
+  agree: boolean;
+  hidden_tests: Partial<Record<"target" | "regression", { passed: number; failed: number }>> | null;
+}
+
+export interface Step {
+  tool: string;
+  arguments: Record<string, string | number>;
+  ok: boolean | null;
+  exit_code: number | null;
+  error: string | null;
+  seconds: number | null;
+}
+
+export interface Stage {
+  role: string;
+  round: number | null;
+  status: string | null;
+  calls: number;
+  budget: number | null;
+  tokens: Tokens;
+  steps: Step[];
+}
+
+export interface GateRun {
+  after: string;
+  passed: boolean;
+  reason: string;
+  repro_exit_code: number | null;
+  regressions: string[] | null;
+  related_files: string[] | null;
+  related_timed_out: boolean | null;
+}
+
+export interface Pipeline {
+  reproduction: {
+    test: { path: string; command: string; content: string; base_exit_code: number } | null;
+    review: {
+      verdict: string | null;
+      outcome: string;
+      reason: string | null;
+      problem: string | null;
+      original_content: string | null;
+    } | null;
+  };
+  gate_runs: GateRun[];
+  debug_rounds: number;
+  patch_before_filter: { same_as_final: boolean; graders: Graders | null } & Partial<Patch>;
+  summary: string | null;
+}
+
+export interface Attempt extends Shared {
+  attempt_id: string;
+  task_id: string;
+  repo: string | null;
+  issue: string;
+  condition: Condition;
+  model: string;
+  thinking_level: string | null;
+  started_at: string;
+  outcome: Outcome;
+  abstain_reason: string | null;
+  cap_hit: string | null;
+  capped_would_resolve: boolean;
+  usage: { calls: number; call_cap: number; tokens: Tokens; active_seconds: number };
+  patch: Patch;
+  graders: Graders;
+  timeline: Stage[];
+  pipeline: Pipeline | null;
+}

@@ -1,0 +1,155 @@
+/* The palette is a railway crossing's: signal green, barrier yellow, stop red, on plain white. */
+:root {
+  --ink: #14251f;
+  --soft: #51625b;
+  --line: #ccd7d2;
+  --field: #eef4f1;
+  --green: #175c4c;
+  --yellow: #f2b705;
+  --red: #a8261c;
+  --blue: #274f8c;
+  --violet: #5d4589;
+  --code: ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace;
+  color: var(--ink);
+  background: #fff;
+  font: 17px/1.55 "Schibsted Grotesk Variable", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+main, .top, footer { max-width: 1120px; margin-inline: auto; padding-inline: 24px; }
+main { padding-block: 24px 64px; }
+section { margin-block-start: 56px; scroll-margin-top: 56px; }
+section:first-child { margin-block-start: 16px; }
+h1, h2, h3 { line-height: 1.15; margin: 0 0 12px; text-wrap: balance; }
+h1 { font-size: clamp(2rem, 5vw, 3.25rem); font-weight: 760; letter-spacing: -0.025em; }
+h2 { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.01em; }
+h3 { font-size: 1.125rem; font-weight: 700; }
+p { margin: 0 0 12px; max-width: 68ch; }
+a { color: var(--blue); text-underline-offset: 3px; }
+:focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
+[tabindex="-1"]:focus { outline: none; }
+code, pre { font-family: var(--code); font-size: 0.8125rem; }
+code { overflow-wrap: anywhere; }
+pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.quiet, .meta { color: var(--soft); }
+
+/* The label stays in view, so no screenshot or scroll position loses it. */
+.label {
+  position: sticky; top: 0; z-index: 20; max-width: none; margin: 0; padding: 8px 24px;
+  background: var(--yellow); font-weight: 650; text-align: center;
+}
+.top { display: flex; justify-content: space-between; gap: 16px; padding-block: 16px; }
+.top a { color: var(--ink); text-decoration: none; }
+.top a:first-child { font-weight: 700; }
+.top a:hover { text-decoration: underline; }
+footer { padding-block: 24px 48px; color: var(--soft); font-size: 0.875rem; overflow-wrap: anywhere; }
+
+.intro p { font-size: 1.1875rem; }
+.intro h1 { max-width: 17ch; }
+.start {
+  display: inline-block; margin-top: 8px; padding: 12px 20px; border-radius: 4px;
+  background: var(--green); color: #fff; font-weight: 650; text-decoration: none;
+}
+.start:hover { background: #0f463a; }
+.harnesses { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 24px 40px; margin: 0 0 16px; }
+.harnesses dt { font-weight: 700; }
+.harnesses dd { margin: 4px 0 0; }
+
+.filters { display: flex; flex-wrap: wrap; gap: 8px; margin-block: 16px; }
+.filters button {
+  padding: 8px 14px; border: 1px solid var(--soft); border-radius: 4px; background: #fff;
+  color: var(--ink); font: inherit; font-size: 0.9375rem; cursor: pointer;
+}
+.filters button:hover { background: var(--field); }
+.filters button[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: #fff; }
+.attempts { margin: 0 0 16px; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.attempts li { border-bottom: 1px solid var(--line); }
+.attempts a {
+  display: grid; grid-template-columns: 1fr auto; gap: 2px 24px; padding: 14px 8px;
+  color: inherit; text-decoration: none;
+}
+.attempts a:hover { background: var(--field); }
+.attempts .title { font-weight: 650; }
+.attempts .meta { grid-row: 2; font-size: 0.9375rem; }
+.attempts .mark { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+
+.mark { font-weight: 700; }
+.mark.resolved { color: var(--green); }
+.mark.wrong_submission { color: var(--red); }
+.mark.abstained { color: #7a5600; }
+.mark.capped, .mark.empty_patch, .mark.format_error_exit { color: var(--violet); }
+
+.lead { font-size: 1.1875rem; }
+.issue { margin-block: 28px; padding-left: 20px; border-left: 4px solid var(--line); }
+.issue h2 { font-size: 1.25rem; margin-bottom: 4px; }
+.issue .meta { margin-bottom: 8px; }
+summary { cursor: pointer; color: var(--blue); width: fit-content; }
+.prose { margin-top: 8px; font: inherit; font-size: 0.9375rem; max-width: 75ch; }
+
+/* The track: one tick per model call, a barrier where the gate ran. */
+.track ol { display: flex; align-items: flex-start; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.track li { min-width: 0; }
+.track .run { flex: 1 1 0; min-width: 76px; }
+.track a { display: block; color: inherit; text-decoration: none; font-size: 0.875rem; line-height: 1.3; }
+.track a:hover .name { text-decoration: underline; }
+.ticks { display: flex; gap: 2px; height: 36px; margin-bottom: 8px; }
+.ticks i { flex: 1 1 0; background: var(--green); }
+.testgen .ticks i, .test_review .ticks i { background: var(--blue); }
+.explainer .ticks i, .docwriter .ticks i { background: #7f938a; }
+.debugger .ticks i { background: var(--violet); }
+.track .name { display: block; font-weight: 650; }
+.track .count { color: var(--soft); }
+.barrier { flex: 0 0 auto; }
+.barrier .arm {
+  display: block; width: 12px; height: 48px; margin: -6px 0 2px;
+  background: repeating-linear-gradient(135deg, var(--ink) 0 6px, var(--yellow) 6px 12px);
+}
+.barrier.open .arm { height: 12px; margin: 30px 0 2px; width: 48px; }
+.track .end { flex: 0 0 auto; max-width: 150px; padding-top: 6px; font-weight: 700; line-height: 1.2; }
+.end.resolved { color: var(--green); }
+.end.wrong_submission { color: var(--red); }
+.end.abstained { color: #7a5600; }
+.end.capped, .end.empty_patch, .end.format_error_exit { color: var(--violet); }
+
+.stage { margin-block-start: 32px; }
+.stage h3 { margin-bottom: 4px; }
+.steps { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.step { display: grid; grid-template-columns: 9.5rem minmax(0, 1fr); gap: 4px 16px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.step .verb { font-size: 0.9375rem; }
+.step p { margin: 4px 0 0; font-size: 0.9375rem; }
+.step .problem { color: var(--red); overflow-wrap: anywhere; }
+.code { margin-top: 6px; padding: 10px 12px; max-height: 420px; overflow: auto; background: var(--field); }
+.step .what > .code:first-child { margin-top: 0; }
+.code.removed { border-left: 4px solid var(--red); }
+.code.added { border-left: 4px solid var(--green); }
+
+.gates { margin: 16px 0 0; padding: 0; list-style: none; }
+.gates li { padding: 12px 0 12px 20px; border-left: 12px solid var(--green); max-width: 80ch; overflow-wrap: anywhere; }
+.gates li.shut { border-image: repeating-linear-gradient(135deg, var(--ink) 0 6px, var(--yellow) 6px 12px) 12; }
+.gates li + li { margin-top: 12px; }
+
+.file { margin: 16px 0; }
+.file figcaption { margin-bottom: 6px; }
+.monaco { min-height: 80px; border: 1px solid var(--line); }
+/* Monaco marks the empty side of a new file as one removed line. */
+.monaco.added .original :is(.line-delete, .char-delete, .delete-sign, .gutter-delete) { display: none !important; }
+.facts { margin: 0; }
+.facts div { display: grid; grid-template-columns: 18rem minmax(0, 1fr); gap: 0 24px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.facts dt { color: var(--soft); }
+.facts dd { margin: 0; }
+.others { padding-left: 20px; }
+
+@media (max-width: 720px) {
+  main, .top, footer { padding-inline: 16px; }
+  .attempts a { grid-template-columns: 1fr; }
+  .attempts .meta, .attempts .mark { grid-column: 1; grid-row: auto; }
+  .step, .facts div { grid-template-columns: 1fr; }
+  .step .verb { color: var(--soft); }
+  /* The track turns: it reads from top to bottom. */
+  .track ol { flex-direction: column; align-items: stretch; gap: 14px; }
+  .track .run { flex: none; }
+  .ticks { height: 20px; margin-bottom: 4px; }
+  .barrier .arm, .barrier.open .arm { width: 100%; height: 10px; margin: 0 0 4px; }
+  .barrier.open .arm { width: 48px; }
+  .track .end { max-width: none; }
+}
