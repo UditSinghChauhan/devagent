@@ -40,7 +40,7 @@ jobs:
         run: pytest -m "not docker"
 
   web:
-    name: replay viewer (types, tests, build)
+    name: replay viewer (types, tests, build, browser)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -68,6 +68,18 @@ jobs:
         with:
           name: viewer
           path: web/dist
+          retention-days: 14
+
+      - name: Browser tests (every attempt at phone and desktop width, with axe)
+        run: |
+          npx playwright install --with-deps chromium
+          npm run e2e
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: viewer-screenshots
+          path: web/screenshots
           retention-days: 14
 
   secrets:

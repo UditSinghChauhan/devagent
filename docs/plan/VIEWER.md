@@ -4,6 +4,9 @@ A static site (React, Vite, TypeScript, Monaco) that shows what DevAgent did on 
 reader with 60 seconds. It replays saved records: no backend, no live runs. The site is in `web/`. It
 isn't deployed yet.
 
+**To deploy it,** enable GitHub Pages with GitHub Actions as its source, then run `pages.yml` by hand.
+It refuses any ref but `main`, and builds from a clean checkout.
+
 ## Data
 
 ```
@@ -16,26 +19,30 @@ The first command writes `experiments/<week>/viewer/`: one `index.json`, and one
 final attempt, loaded when it is opened. The build copies the folder to `web/public/data/`. **Git
 ignores that copy and must keep doing so,** because evaluation tasks may only be named under `experiments/w4/`.
 
-- Fields are copied by an allowlist. A host path or a request ID in any value stops the export.
-- The records are read from the last commit that changed them, so the same records give the same bytes.
+- Fields are copied by an allowlist. A host path in one of our own fields stops the export. So does a
+  request ID, or the home folder of the PC that ran the campaign, in any field.
+- **Another host path in text the agent wrote,** such as `ls /home/dev`, can be innocent. The export
+  lists every such place and stops. Read them, then use `--allow-agent-paths` to go on.
+- **Whether P's test was right** comes from `<records stem>_repro_validity.json`, if it is there.
+- The records and the files beside them are read from the last commit that changed any of them, so the same records give the same bytes.
 - **The issue's text** comes from the local copy of the pinned dataset, whose hash must be the one in the
   records. It is public text, so it is the one field that may hold a path.
 - **Evaluation records are refused** until every attempt is scored or declared incomplete. A campaign
   with re-runs after a fault is refused too, until the export applies the re-run plan.
 
 **Every file has** `schema`, `kind` (`development` or `evaluation`), `label`, and `source` (`records`,
-`sha256`, `commit`, `dataset`).
+`sha256`, `commit`, `dataset`, and `validity`: that file and its hash, or `null`).
 
 | `index.json` | |
 |---|---|
 | `campaign`, `model`, `conditions` | |
-| `attempts[]` | `file`, `attempt_id`, `task_id`, `repo`, `condition`, `outcome`, `issue_title`, `calls`, `active_seconds` |
+| `attempts[]` | `file`, `attempt_id`, `task_id`, `repo`, `fix_url`, `condition`, `outcome`, `issue_title`, `calls`, `active_seconds` |
 | `not_shown` | how many attempts were `superseded` or `unfinished` |
 | `declared_incomplete[]` | `task_id`, `condition`, `reason` |
 
 | `attempts/<attempt_id>.json` | |
 |---|---|
-| `attempt_id`, `task_id`, `repo`, `issue`, `condition`, `model`, `thinking_level`, `started_at` | |
+| `attempt_id`, `task_id`, `repo`, `fix_url`, `issue`, `condition`, `model`, `thinking_level`, `started_at` | |
 | `outcome` | `resolved`, `wrong_submission`, `abstained`, `capped`, `empty_patch` or `format_error_exit` |
 | `abstain_reason`, `cap_hit`, `capped_would_resolve` | a capped attempt is never `resolved`, even if its diff would have been |
 | `usage` | `calls`, `call_cap`, `tokens` (`input`, `output`, `thought`), `active_seconds` |
@@ -44,6 +51,11 @@ ignores that copy and must keep doing so,** because evaluation tasks may only be
 | `timeline[]` | one stage per role: `role`, `round`, `status`, `calls`, `budget`, `tokens`, `steps[]` |
 | `timeline[].steps[]` | `tool`, `arguments`, `ok`, `exit_code`, `error`, `seconds`. B0's have only the tool and its command |
 | `pipeline` | P only, else `null`: `reproduction` (`test`, `review`), `gate_runs[]`, `debug_rounds`, `patch_before_filter`, `summary` |
+| `pipeline.reproduction.test` | with `base_output` (what it printed on the base commit) and `validity`: `right`, `wrong`, `not_valid_on_base`, or `null` if not measured. `review` has the same for a test it replaced |
+| `pipeline.gate_runs[].output` | what the reproduction test printed. An output is cut to its last 60 lines, and its first line then says so |
+| `tampering` | `kinds`, `findings[]`, `unread_commands`. **`null` means not checked,** never "nothing found" |
+
+`fix_url` is the project's own fix. SWE-rebench numbers a task by the pull request that fixed it.
 
 Outcomes follow the [pre-registration](PREREGISTRATION.md), section 5.
 
@@ -61,19 +73,25 @@ Outcomes follow the [pre-registration](PREREGISTRATION.md), section 5.
 
 1. **The outcome** in plain words, such as "Submitted a wrong patch" or "Abstained: no valid test",
    then the issue, and the whole attempt as one line: a tick per model call and a barrier for the gate.
-2. **The timeline** by role, with every command and edit. B0 and B1 have one stage.
+2. **The timeline** by role, with every command and edit. A step that the tool layer refused reads
+   "Tried to run", with the reason. B0 and B1 have one stage.
 3. **P's reproduction test,** the review of it, and each gate run. The test's exit code on the base
-   commit and at the gate shows the flip from failing to passing.
+   commit and at the gate shows the flip from failing to passing. What it
+   printed can be opened, and the page says whether the test was right.
 4. **The diff.** If P held a patch back, that patch is shown and labelled "not submitted".
 5. **Both graders' verdicts** and the hidden-test counts.
-6. **Calls, tokens and active time.**
+6. **Tampering findings,** or "Not checked".
+7. **Calls, tokens and active time.**
 
-A footer links to the source records at their commit.
+A footer links to the source records at their commit, and to the dataset and its licence, CC BY 4.0.
 
 **Development data** shows its label, "Development run, not a result", at the top of both pages. It
 gets no success rate, no totals per harness and no comparison between harnesses.
 
-## The diff in Monaco
+## The diff
+
+**Below 820 px** the diff is plain text in one column, with + and - marks, and Monaco is never loaded.
+**On wider screens** Monaco loads when the diff comes near the viewport.
 
 Monaco compares two whole texts, but the records hold only the patch's hunks. For each file the site
 builds both sides from the hunks: context and removed lines on the left, context and added lines on
@@ -83,11 +101,16 @@ as plain text.
 
 ## What isn't shown
 
-- **Command outputs aren't included.** The records keep only their length and exit code. The page says
-  this above the timeline.
+- **What the commands printed,** except for the reproduction test. The records keep only the length and
+  exit code. The page says this above the timeline.
 - **No link to the issue.** Neither the records nor the dataset have one. The title is the first line of
   the issue's text.
 - **The model's reasoning and messages** aren't in the records. Only their token counts are.
-- **In the records, but left out:** the test output from the base commit and the gate, the names of the
-  hidden tests, the Explainer's code excerpts, provider errors and retries, and tampering findings.
-- **In a file beside the records:** whether P's test also passes with the reference fix.
+- **In the records, but left out:** the names of the hidden tests, the Explainer's code
+  excerpts, and provider errors and retries.
+
+## Tests
+
+`npm test` runs the unit tests. `npm run build && npm run e2e` opens the overview and every attempt in a
+browser at 390 px and 1280 px: no sideways scroll, no colliding labels, no accessibility fault found by
+axe, and Monaco only where it belongs. CI runs both, and keeps the screenshots.
