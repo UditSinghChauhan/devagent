@@ -41,7 +41,7 @@ function StepRow({ step }: { step: Step }) {
             <pre className="code">{a.revised_test}</pre>
           </details>
         )}
-        {step.exit_code ? <p className="quiet">Exit code {step.exit_code}</p> : null}
+        {step.exit_code && !failed ? <p className="quiet">Exit code {step.exit_code}</p> : null}
         {failed && <p className="problem">{failed}</p>}
       </div>
     </li>

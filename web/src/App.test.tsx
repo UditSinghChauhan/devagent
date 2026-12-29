@@ -155,7 +155,13 @@ it("never lets a refused step read as done", () => {
 
   expect(refused.length).toBeGreaterThan(15);
   for (const s of refused) expect(verb(s)).toMatch(/^Tried to /);
-  for (const s of steps.filter((s) => !s.error)) expect(verb(s)).not.toMatch(/^Tried/);
+  const missed = steps.filter((s) => s.tool === "view_symbol" && s.exit_code === 1);
+  expect(missed).toHaveLength(3);
+  for (const s of missed) {
+    expect(verb(s)).toBe("Tried to read");
+    expect(problem(s)).toMatch(/^Not found/);
+  }
+  for (const s of steps.filter((s) => !s.error && !missed.includes(s))) expect(verb(s)).not.toMatch(/^Tried/);
   // A tool that the model made up.
   expect(verb({ ...refused[0]!, tool: "teleport" })).toBe("Tried to use teleport");
 });

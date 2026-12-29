@@ -152,6 +152,8 @@ export function target(step: Step): string {
 /** Why a step wasn't done, or null. A command with another exit code than 0 has still run. */
 export function problem(step: Step): string | null {
   if (step.error) return `Refused: ${step.error}`;
+  // The tool found no such name, and listed the file's functions and classes instead.
+  if (step.tool === "view_symbol" && step.exit_code === 1) return "Not found in this file.";
   return step.ok === false && !step.exit_code ? "It failed." : null;
 }
 
