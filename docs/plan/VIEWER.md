@@ -112,5 +112,5 @@ as plain text.
 ## Tests
 
 `npm test` runs the unit tests. `npm run build && npm run e2e` opens the overview and every attempt in a
-browser at 390 px and 1280 px: no sideways scroll, no colliding labels, no accessibility fault found by
+browser at 390 px and 1280 px, and at 320 px for the layout: no sideways scroll, no colliding labels, no accessibility fault found by
 axe, and Monaco only where it belongs. CI runs both, and keeps the screenshots.

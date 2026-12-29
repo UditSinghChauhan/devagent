@@ -152,9 +152,10 @@ summary { cursor: pointer; color: var(--blue); width: fit-content; }
 /* DiffView.tsx has the same width. */
 @media not all and (min-width: 820px) {
   main, .top, footer { padding-inline: 16px; }
-  .attempts a { grid-template-columns: 1fr; }
+  /* minmax(0, ...): a column of 1fr is never narrower than its longest word. */
+  .attempts a { grid-template-columns: minmax(0, 1fr); }
   .attempts .meta, .attempts .mark { grid-column: 1; grid-row: auto; }
-  .step, .facts div { grid-template-columns: 1fr; }
+  .step, .facts div { grid-template-columns: minmax(0, 1fr); }
   .step .verb { color: var(--soft); }
   /* The track turns: it reads from top to bottom. */
   .track ol { flex-direction: column; align-items: stretch; gap: 14px; }
