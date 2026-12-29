@@ -17,13 +17,14 @@ DevAgent gives one language model real GitHub issues to fix, inside different ag
 The pipeline, called P, splits the work between roles that all use the same model. Before any patch exists, it writes a test that shows the bug.
 
 ```mermaid
-flowchart LR
+flowchart TD
     E[Code Explainer] --> T[Test Generator] --> R[Test Reviewer] --> V{Valid test?}
-    V -->|yes| C[Code Generator] --> G{Gate}
+    V -->|yes| C[Code Generator]
+    V -->|no| A([Abstain])
+    C --> G{Gate}
     G -->|passes| W[Documentation Writer] --> S([Submit])
     G -->|fails| D[Debugger] --> G
-    V -->|no| A([Abstain])
-    G -->|"fails after 3 repairs"| A
+    G -->|"still fails after 3 repairs"| A
 ```
 
 - **The gate** lets a patch through if P's test, which failed on the original code, now passes, and no related test that passed before breaks ([`gate.py`](https://github.com/UditSinghChauhan/devagent/blob/b547615679b79e7e9867a38f1adcd51769ad812f/backend/devagent/swe/pipeline/gate.py#L1-L8)).
