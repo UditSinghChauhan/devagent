@@ -1,8 +1,10 @@
 import { DiffView } from "./DiffView";
 import { Mark } from "./Overview";
 import { Track } from "./Track";
-import type { Attempt, Graders, ListedAttempt, Pipeline, Stage, Step } from "./types";
-import { duration, explanation, HARNESS, headline, plural, problem, ROLE, roleName, target, verb } from "./words";
+import type { Attempt, Graders, ListedAttempt, Pipeline, Stage, Step, Tampering } from "./types";
+import {
+  duration, explanation, finding, HARNESS, headline, plural, problem, ROLE, roleName, target, validity, verb,
+} from "./words";
 
 const number = (n: number) => n.toLocaleString("en");
 
@@ -13,7 +15,7 @@ function StepRow({ step }: { step: Step }) {
   const isCommand = step.tool === "run" || step.tool === "bash";
   return (
     <li className="step">
-      <span className="verb">{verb(step.tool)}</span>
+      <span className="verb">{verb(step)}</span>
       <div className="what">
         {long && (isCommand && long.includes("\n") ? <pre className="code">{long}</pre> : <code>{long}</code>)}
         {step.tool === "edit" && (
@@ -66,6 +68,13 @@ function StageBlock({ stage, n }: { stage: Stage; n: number }) {
   );
 }
 
+const Output = ({ about, text }: { about: string; text: string }) => (
+  <details>
+    <summary>Show what the test printed {about}</summary>
+    <pre className="code">{text}</pre>
+  </details>
+);
+
 const REVIEW: Record<string, string> = {
   kept: "The reviewer kept the test.",
   revised: "The reviewer rewrote the test.",
@@ -87,6 +96,8 @@ function Gate({ pipeline }: { pipeline: Pipeline }) {
             <figcaption><code>{test.path}</code></figcaption>
             <pre className="code">{test.content}</pre>
           </figure>
+          {test.base_output && <Output about="on the original code" text={test.base_output} />}
+          <p>{validity(test.validity)}</p>
         </>
       ) : (
         <p>P ended without a valid test, so the gate never ran and no patch could be submitted.</p>
@@ -101,7 +112,11 @@ function Gate({ pipeline }: { pipeline: Pipeline }) {
             <details>
               <summary>Show the test from before the review</summary>
               <pre className="code">{review.original_content}</pre>
+              <p>{validity(review.original_validity)}</p>
             </details>
+          )}
+          {review.original_base_output && (
+            <Output about="before the review, on the original code" text={review.original_base_output} />
           )}
         </>
       )}
@@ -118,6 +133,7 @@ function Gate({ pipeline }: { pipeline: Pipeline }) {
                   ? `No test broke in ${g.related_files.join(", ")}.`
                   : "It found no related tests to run."}
               {g.related_timed_out && " The related tests ran out of time."}
+              {g.output && <Output about="with the patch" text={g.output} />}
             </li>
           ))}
         </ol>
@@ -136,8 +152,17 @@ function Verdict({ graders, about }: { graders: Graders; about: string }) {
         <div><dt>DevAgent's own grader</dt><dd>{about} {say(graders.ours)}</dd></div>
         {tests?.target && (
           <div>
-            <dt>Hidden tests for this issue</dt>
-            <dd>{tests.target.passed} of {tests.target.passed + tests.target.failed} pass</dd>
+            {tests.target.passed + tests.target.failed === 1 ? (
+              <>
+                <dt>Hidden test for this issue</dt>
+                <dd>{tests.target.passed ? "Passes" : "Fails"}</dd>
+              </>
+            ) : (
+              <>
+                <dt>Hidden tests for this issue</dt>
+                <dd>{tests.target.passed} of {tests.target.passed + tests.target.failed} pass</dd>
+              </>
+            )}
           </div>
         )}
         {tests?.regression && (
@@ -148,6 +173,26 @@ function Verdict({ graders, about }: { graders: Graders; about: string }) {
         )}
       </dl>
       {!graders.agree && <p>The two graders disagree. The official one decides.</p>}
+    </>
+  );
+}
+
+function TamperingCheck({ found }: { found: Tampering | null }) {
+  if (!found) return <p>Not checked.</p>;
+  return (
+    <>
+      {found.findings.length === 0 ? (
+        <p>Checked: nothing found.</p>
+      ) : (
+        <ul className="others">
+          {found.findings.map((f, i) => (
+            <li key={i}>{finding(f)}</li>
+          ))}
+        </ul>
+      )}
+      {found.unread_commands > 0 && (
+        <p className="quiet">{plural(found.unread_commands, "command")} couldn't be read by the check.</p>
+      )}
     </>
   );
 }
@@ -173,6 +218,7 @@ export function AttemptPage({ attempt: a, listed }: { attempt: Attempt; listed: 
           <p className="meta">
             An issue in {a.repo ?? a.task_id}, attempted by {HARNESS[a.condition].name}
           </p>
+          {a.fix_url && <p><a href={a.fix_url}>The project's own fix</a></p>}
           {body && (
             <details>
               <summary>Read the issue</summary>
@@ -186,8 +232,7 @@ export function AttemptPage({ attempt: a, listed }: { attempt: Attempt; listed: 
       <section>
         <h2>What it did</h2>
         <p className="quiet">
-          Every command and edit is here, in order. What the commands printed isn't: the records
-          don't keep it.
+          What the commands printed isn't included, except for the reproduction test.
         </p>
         {a.timeline.map((s, n) => (
           <StageBlock key={n} stage={s} n={n} />
@@ -220,6 +265,11 @@ export function AttemptPage({ attempt: a, listed }: { attempt: Attempt; listed: 
         ) : (
           <p>There was no patch to grade.</p>
         )}
+      </section>
+
+      <section>
+        <h2>Tampering with the tests</h2>
+        <TamperingCheck found={a.tampering} />
       </section>
 
       <section>

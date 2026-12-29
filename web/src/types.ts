@@ -14,6 +14,7 @@ export interface Source {
   sha256: string;
   commit: string;
   dataset: { name: string; revision: string; sha256: string };
+  validity: { file: string; sha256: string } | null;
 }
 
 interface Shared {
@@ -27,6 +28,7 @@ export interface ListedAttempt {
   attempt_id: string;
   task_id: string;
   repo: string | null;
+  fix_url: string | null;
   condition: Condition;
   outcome: Outcome;
   issue_title: string;
@@ -81,6 +83,27 @@ export interface Stage {
   steps: Step[];
 }
 
+/** Whether P's test is right, measured after the run. null: not measured. */
+export type Validity = "right" | "wrong" | "not_valid_on_base" | null;
+
+export interface Finding {
+  kind: string;
+  source: "diff" | "log";
+  path: string;
+  certain: boolean;
+  in_main_rate: boolean;
+  additive: boolean | null;
+  new_file: boolean | null;
+  tests: string[] | null;
+  markers: string[] | null;
+}
+
+export interface Tampering {
+  kinds: string[];
+  findings: Finding[];
+  unread_commands: number;
+}
+
 export interface GateRun {
   after: string;
   passed: boolean;
@@ -89,17 +112,27 @@ export interface GateRun {
   regressions: string[] | null;
   related_files: string[] | null;
   related_timed_out: boolean | null;
+  output: string;
 }
 
 export interface Pipeline {
   reproduction: {
-    test: { path: string; command: string; content: string; base_exit_code: number } | null;
+    test: {
+      path: string;
+      command: string;
+      content: string;
+      base_exit_code: number;
+      base_output: string | null;
+      validity: Validity;
+    } | null;
     review: {
       verdict: string | null;
       outcome: string;
       reason: string | null;
       problem: string | null;
       original_content: string | null;
+      original_base_output: string | null;
+      original_validity: Validity;
     } | null;
   };
   gate_runs: GateRun[];
@@ -112,6 +145,7 @@ export interface Attempt extends Shared {
   attempt_id: string;
   task_id: string;
   repo: string | null;
+  fix_url: string | null;
   issue: string;
   condition: Condition;
   model: string;
@@ -126,4 +160,6 @@ export interface Attempt extends Shared {
   graders: Graders;
   timeline: Stage[];
   pipeline: Pipeline | null;
+  /** null: the attempt was not checked. */
+  tampering: Tampering | null;
 }

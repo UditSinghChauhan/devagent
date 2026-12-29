@@ -7,6 +7,14 @@ import type { FileDiff } from "./diff";
 
 self.MonacoEnvironment = { getWorker: () => new EditorWorker() };
 
+// The light theme's comments are too pale on a changed line.
+editor.defineTheme("replay", {
+  base: "vs",
+  inherit: true,
+  rules: [{ token: "comment", foreground: "35524a" }],
+  colors: {},
+});
+
 const MAX_HEIGHT = 640;
 
 export default function MonacoDiff({ file }: { file: FileDiff }) {
@@ -18,6 +26,7 @@ export default function MonacoDiff({ file }: { file: FileDiff }) {
     const original = editor.createModel(file.before.text, language);
     const modified = editor.createModel(file.after.text, language);
     const diff = editor.createDiffEditor(node, {
+      theme: "replay",
       readOnly: true,
       automaticLayout: true,
       renderSideBySideInlineBreakpoint: 820,
@@ -29,14 +38,18 @@ export default function MonacoDiff({ file }: { file: FileDiff }) {
       wordWrap: "on",
       // Let the page scroll when the pointer is over the diff.
       scrollbar: { alwaysConsumeMouseWheel: false },
-      originalAriaLabel: `${file.path} before`,
-      modifiedAriaLabel: `${file.path} after`,
     });
     diff.setModel({ original, modified });
     const left = diff.getOriginalEditor();
     const right = diff.getModifiedEditor();
-    left.updateOptions({ lineNumbers: (n) => file.before.numbers[n - 1] ?? "" });
-    right.updateOptions({ lineNumbers: (n) => file.after.numbers[n - 1] ?? "" });
+    left.updateOptions({
+      ariaLabel: `${file.path} before the patch`,
+      lineNumbers: (n) => file.before.numbers[n - 1] ?? "",
+    });
+    right.updateOptions({
+      ariaLabel: `${file.path} after the patch`,
+      lineNumbers: (n) => file.after.numbers[n - 1] ?? "",
+    });
     const fit = () => {
       const height = Math.max(left.getContentHeight(), right.getContentHeight());
       node.style.height = `${Math.min(height + 4, MAX_HEIGHT)}px`;

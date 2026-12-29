@@ -2,7 +2,8 @@
 //
 // The records hold only the patch's hunks. Each side is made of its hunks' lines, and a marker
 // line, the same on both sides, stands for the unchanged lines between two hunks. It starts with
-// "#" so that Monaco colours it as a Python comment.
+// "#" so that Monaco colours it as a Python comment. `lines` is the same diff in one column, for
+// narrow screens.
 
 export interface Side {
   text: string;
@@ -10,11 +11,17 @@ export interface Side {
   numbers: string[];
 }
 
+export interface Line {
+  kind: "same" | "added" | "removed" | "gap";
+  text: string;
+}
+
 export interface FileDiff {
   path: string;
   status: "changed" | "added" | "deleted";
   before: Side;
   after: Side;
+  lines: Line[];
 }
 
 const HUNK = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
@@ -40,6 +47,7 @@ export function parseDiff(diff: string): FileDiff[] | null {
     const after: string[] = [];
     const beforeNumbers: string[] = [];
     const afterNumbers: string[] = [];
+    const column: Line[] = [];
     let nextOld = 1;
     while (i < lines.length && lines[i]!.startsWith("@@")) {
       const at = HUNK.exec(lines[i++]!);
@@ -53,6 +61,7 @@ export function parseDiff(diff: string): FileDiff[] | null {
         const gap = marker(oldLine - nextOld);
         before.push(gap);
         after.push(gap);
+        column.push({ kind: "gap", text: gap.slice(2) });
         beforeNumbers.push("");
         afterNumbers.push("");
       }
@@ -63,6 +72,7 @@ export function parseDiff(diff: string): FileDiff[] | null {
         const text = line.slice(1);
         if (kind === "\\") continue;
         if (kind !== " " && kind !== "-" && kind !== "+") return null;
+        column.push({ kind: kind === "+" ? "added" : kind === "-" ? "removed" : "same", text });
         if (kind !== "+") {
           before.push(text);
           beforeNumbers.push(String(oldLine++));
@@ -83,6 +93,7 @@ export function parseDiff(diff: string): FileDiff[] | null {
       status,
       before: { text: before.join("\n"), numbers: beforeNumbers },
       after: { text: after.join("\n"), numbers: afterNumbers },
+      lines: column,
     });
   }
   return files.length ? files : null;

@@ -14,7 +14,7 @@ export function Overview({ index }: { index: Index }) {
     index.attempts.some((a) => a.outcome === o),
   );
   const shown = index.attempts.filter((a) => !only || a.outcome === only);
-  const first = index.attempts.find((a) => a.condition === "P");
+  const first = index.attempts.find((a) => a.condition === "P" && a.outcome === "resolved");
   const missing = (["B0", "B1", "P"] as const).filter((c) => !index.conditions.includes(c));
   const { superseded, unfinished } = index.not_shown;
 
@@ -30,7 +30,7 @@ export function Overview({ index }: { index: Index }) {
         {first && (
           <p>
             <a className="start" href={link(first)}>
-              Replay one attempt by the pipeline
+              Replay a fix by the pipeline
             </a>
           </p>
         )}

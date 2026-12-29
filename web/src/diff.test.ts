@@ -15,6 +15,10 @@ describe("parseDiff", () => {
     expect(file!.after.text.split("\n")).toEqual([
       "# ⋯ 2 unchanged lines not shown", "a", "B", "C", "# ⋯ 5 unchanged lines not shown", "Z",
     ]);
+    expect(file!.lines.map((l) => `${l.kind} ${l.text}`)).toEqual([
+      "gap ⋯ 2 unchanged lines not shown", "same a", "removed b", "added B", "added C",
+      "gap ⋯ 5 unchanged lines not shown", "removed z", "added Z",
+    ]);
     expect(file!.before.numbers).toEqual(["", "3", "4", "", "10"]);
     expect(file!.after.numbers).toEqual(["", "3", "4", "5", "", "11"]);
   });

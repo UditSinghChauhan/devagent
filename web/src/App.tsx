@@ -26,7 +26,11 @@ function Frame({ label, source, children }: {
 }) {
   return (
     <>
-      {label && <p className="label" role="note">{label}</p>}
+      {label && (
+        <aside className="label" aria-label="About this data">
+          <p role="note">{label}</p>
+        </aside>
+      )}
       <header className="top">
         <a href="#/">DevAgent replay</a>
         <a href={REPO}>Code on GitHub</a>
@@ -41,7 +45,7 @@ function Frame({ label, source, children }: {
             <a href={`https://huggingface.co/datasets/${source.dataset.name}/tree/${source.dataset.revision}`}>
               {source.dataset.name}
             </a>
-            .
+            , licensed under <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
           </p>
         </footer>
       )}

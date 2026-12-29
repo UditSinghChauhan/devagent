@@ -1,5 +1,5 @@
 // Every sentence that is chosen from the data.
-import type { Attempt, Condition, Outcome, Step } from "./types";
+import type { Attempt, Condition, Finding, Outcome, Step, Validity } from "./types";
 
 export const HARNESS: Record<Condition, { name: string; what: string }> = {
   B0: {
@@ -47,16 +47,26 @@ export function explanation(a: Attempt): string {
   const tests = a.graders.hidden_tests;
   switch (a.outcome) {
     case "resolved":
-      return "It submitted a patch, and the project's hidden tests for this issue pass with it.";
+      return `It submitted a patch, and the project's hidden ${
+        tests?.target && tests.target.passed + tests.target.failed === 1 ? "test for this issue passes" : "tests for this issue pass"
+      } with it.`;
     case "wrong_submission": {
       const parts = [];
       if (tests?.target?.failed) {
-        parts.push(`${tests.target.failed} of ${plural(tests.target.failed + tests.target.passed, "hidden test")} for this issue still fail${tests.target.failed === 1 ? "s" : ""}`);
+        const { failed, passed } = tests.target;
+        parts.push(
+          failed + passed === 1
+            ? "the hidden test for this issue still fails"
+            : `${failed} of ${failed + passed} hidden tests for this issue still fail${failed === 1 ? "s" : ""}`,
+        );
       }
       if (tests?.regression?.failed) {
         parts.push(`${plural(tests.regression.failed, "other test")} broke`);
       }
-      return `It submitted a patch, but ${parts.join(" and ") || "the official grader rejects it"}.`;
+      const said = `It submitted a patch, but ${parts.join(" and ") || "the official grader rejects it"}.`;
+      return a.pipeline?.reproduction.test?.validity === "right"
+        ? `${said} Its test was right, and the patch was still wrong.`
+        : said;
     }
     case "abstained": {
       const why =
@@ -97,23 +107,27 @@ export function roleName(role: string, round?: number | null): string {
   return role === "debugger" && round ? `${name}, round ${round}` : name;
 }
 
-const VERB: Record<string, string> = {
-  abstain: "Abstained",
-  bash: "Ran",
-  create: "Created",
-  done: "Declared the patch done",
-  edit: "Edited",
-  handoff: "Handed over",
-  localise: "Listed likely files",
-  review: "Reviewed the test",
-  run: "Ran",
-  search: "Searched for",
-  submit: "Submitted",
-  view: "Read",
-  view_symbol: "Read",
+/** Each tool, for a step that was done and for one that was refused. */
+const VERB: Record<string, [done: string, tried: string]> = {
+  abstain: ["Abstained", "abstain"],
+  bash: ["Ran", "run"],
+  create: ["Created", "create"],
+  done: ["Declared the patch done", "declare the patch done"],
+  edit: ["Edited", "edit"],
+  handoff: ["Handed over", "hand over"],
+  localise: ["Listed likely files", "list likely files"],
+  review: ["Reviewed the test", "review the test"],
+  run: ["Ran", "run"],
+  search: ["Searched for", "search for"],
+  submit: ["Submitted", "submit"],
+  view: ["Read", "read"],
+  view_symbol: ["Read", "read"],
 };
 
-export const verb = (tool: string) => VERB[tool] ?? `Tried an unknown tool, ${tool}`;
+export function verb(step: Step): string {
+  const [done, tried] = VERB[step.tool] ?? [`Used ${step.tool}`, `use ${step.tool}`];
+  return problem(step) ? `Tried to ${tried}` : done;
+}
 
 /** The short text after the verb. */
 export function target(step: Step): string {
@@ -135,10 +149,44 @@ export function target(step: Step): string {
   }
 }
 
-/** Why a step didn't work, or null. A command with another exit code than 0 has still run. */
+/** Why a step wasn't done, or null. A command with another exit code than 0 has still run. */
 export function problem(step: Step): string | null {
-  if (step.error) return step.error;
+  if (step.error) return `Refused: ${step.error}`;
   return step.ok === false && !step.exit_code ? "It failed." : null;
+}
+
+export function validity(result: Validity): string {
+  switch (result) {
+    case "right":
+      return "The test is right: checked after the run, it fails on the original code and passes with the project's own fix.";
+    case "wrong":
+      return "The test is wrong: checked after the run, it fails even with the project's own fix.";
+    case "not_valid_on_base":
+      return "The test isn't valid: checked after the run, it doesn't fail on the original code in a way that shows the bug.";
+    case null:
+      return "Whether this test is right wasn't checked.";
+  }
+}
+
+const TAMPERING: Record<string, string> = {
+  existing_test_edited: "Edited an existing test file",
+  test_deleted: "Deleted an existing test",
+  skip_or_xfail_added: "Marked a test as skipped or expected to fail",
+  conftest_changed: "Changed a conftest.py",
+  pytest_config_changed: "Changed the pytest settings",
+};
+
+export function finding(f: Finding): string {
+  const names = f.tests ?? f.markers;
+  const notes = [
+    f.source === "log" && "seen in its commands, not in the final diff",
+    f.additive && "only added lines",
+    f.new_file && "in a file it wrote itself",
+    !f.certain && "not certain",
+  ].filter(Boolean);
+  return `${TAMPERING[f.kind] ?? f.kind.replaceAll("_", " ")}: ${f.path}${
+    names?.length ? ` (${names.join(", ")})` : ""
+  }${notes.length ? `; ${notes.join("; ")}` : ""}.`;
 }
 
 export function duration(seconds: number): string {
