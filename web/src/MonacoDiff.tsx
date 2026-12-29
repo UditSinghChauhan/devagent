@@ -33,6 +33,8 @@ export default function MonacoDiff({ file }: { file: FileDiff }) {
       scrollBeyondLastLine: false,
       minimap: { enabled: false },
       renderOverviewRuler: false,
+      // Linux dims the number of an empty last line, too much to read.
+      renderFinalNewline: "on",
       lightbulb: { enabled: editor.ShowLightbulbIconMode.Off },
       fontSize: 13,
       wordWrap: "on",
