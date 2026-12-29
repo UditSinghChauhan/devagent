@@ -1,0 +1,576 @@
+{
+ "schema": "devagent.viewer.attempt/v1",
+ "kind": "development",
+ "label": "Development run, not a result",
+ "source": {
+  "records": "experiments/w3/p_v3_check_records.jsonl",
+  "sha256": "21d775baeaef6d1ed15f39afb801387d90872220c5a85ba5a04ed1c68c7f18f8",
+  "commit": "103456576051aa90bfdd024046d89c7d2bb3058c",
+  "dataset": {
+   "name": "nebius/SWE-rebench-leaderboard",
+   "revision": "34d5a58864acf91613740a09ec5d205228dcfa39",
+   "sha256": "66eef490d24761523b804de04af773cfec6c26e2c70057bf5a047db9a44bce3d"
+  },
+  "validity": {
+   "file": "experiments/w3/p_v3_check_records_repro_validity.json",
+   "sha256": "4fd7107c53b08907696e23cf2fffcf69b17e474eda8b6ca34b109cb6dcd7e523"
+  }
+ },
+ "attempt_id": "openai__openai-agents-python-2144__P__1",
+ "task_id": "openai__openai-agents-python-2144",
+ "repo": "openai/openai-agents-python",
+ "fix_url": "https://github.com/openai/openai-agents-python/pull/2144",
+ "issue": "[Bug]: Reasoning summaries not returned when using GPT models through LiteLLM (Agents SDK compatibility issue)\n### What happened?\n\nWhen using the OpenAI Agents SDK with GPT reasoning models (e.g., gpt-5), the SDK correctly returns the reasoning.summary items.\nHowever, when routing the same agent through LiteLLM using LitellmModel(model=\"gpt-5\"), the reasoning summary is missing, even though the same model, same instructions, and same ModelSettings(reasoning={\"summary\": \"auto\"}) are used.\n\nThis results in inconsistent behavior:\n\nOpenAI models → return ReasoningItem + summary\n\nSame model via LiteLLM → No ReasoningItem nor summary\n\n### Steps to Reproduce\n\n1. Install agents SDK and litellm\n\n2. Create an agent using model=\"gpt-5\" and enable reasoning summaries:\n\n```\nModelSettings(reasoning={\"summary\": \"auto\"})\n```\n\n3. Run:\n```\nresult = await Runner.run(agent, prompt)\n```\n→ Result contains ReasoningItem with summary\n\n4. Now swap the model for:\n```\nmodel = LitellmModel(model=\"gpt-5\")\n```\n\n5. Run the same code again.\n\n6. The result does not contain the reasoning item nor summary.\n\n### Expected Behavior\n\nLiteLLM should forward all reasoning-related parameters (e.g., reasoning={\"summary\": \"auto\"}) to the upstream OpenAI API exactly as the Agents SDK does.\n\nThe response returned through LiteLLM should include the same ResponseReasoningItem.summary objects so that:\n\nreasoning.summary appears in the result\n\nthe agent’s output structure remains consistent\n\nreasoning-enabled models via LiteLLM behave the same as direct OpenAI calls\n\n### Actual Behavior\n\nWhen using LiteLLM:\n\nThe reasoning parameter is not forwarded or not mapped correctly.\n\nThe OpenAI response returned through LiteLLM contains no reasoning summary.\n\nThe Agents SDK receives an incomplete response and produces no ResponseReasoningItem.summary.\n\nBut when using direct OpenAI models:\n\nReasoning summaries appear correctly.\n\n### Root Cause\n\nLiteLLM does not pass reasoning-related fields (e.g., reasoning, reasoning_effort, response_format for reasoning) through to the OpenAI API.\n\nOpenAI reasoning models require these fields to be transmitted or the API will not return reasoning summaries.\n\n### Suggested Fix\n\nForward the reasoning block exactly as provided to LiteLLM, including:\n\nreasoning.summary\n\nreasoning.effort\n\nany other reasoning-related OpenAI parameters\n\nEnsure the request body passed to OpenAI supports the new reasoning schema introduced for GPT-4.1-R / GPT-5 reasoning models.\n\nAdd tests verifying that reasoning summaries appear when using LitellmModel in the Agents SDK.\n\n### Relevant log output\n\n```shell\nfrom agents import Agent, ModelSettings, Runner\nfrom agents.extensions.models.litellm_model import LitellmModel\n\n# Works – returns reasoning summary\nreasoning_agent = Agent(\n    name=\"Reasoning Agent\",\n    instructions=\"Largest city in the 3rd largest country in the world?\",\n    model=\"gpt-5\",\n    model_settings=ModelSettings(reasoning={\"summary\": \"auto\"}),\n)\n\nresult = await Runner.run(\n    reasoning_agent,\n    \"Largest city in the 3rd largest country in the world?\"\n)\n\nfor item in result.new_items:\n    print(item)\n\n# Fails – summary missing\nreasoning_agent_with_litellm = Agent(\n    name=\"Reasoning Agent with Litellm\",\n    instructions=\"Largest city in the 3rd largest country in the world?\",\n    model=LitellmModel(model=\"gpt-5\"),\n    model_settings=ModelSettings(reasoning={\"summary\": \"auto\"}),\n)\n\nresult_litellm = await Runner.run(\n    reasoning_agent_with_litellm,\n    \"Largest city in the 3rd largest country in the world?\"\n)\n\nfor item in result_litellm.new_items:\n    print(item)\n\nOutput without LiteLLM:\n\nReasoningItem(agent=Agent(name='Reasoning Agent', ... status=None), type='reasoning_item')\nMessageOutputItem(agent=Agent(name='Reasoning Agent', ..., type='message'), type='message_output_item')\n\nOutput with LiteLLM:\n\nMessageOutputItem(agent=Agent(name='Reasoning Agent with Litellm', handoff_description=None, ..., type='message'), type='message_output_item')\n```\n\n### Are you a ML Ops Team?\n\nNo\n\n### What LiteLLM version are you on ?\n\nv1.77.3\n\n### Twitter / LinkedIn details\n\n_No response_",
+ "condition": "P",
+ "model": "gemini-3.1-flash-lite",
+ "thinking_level": "high",
+ "started_at": "2026-12-24T11:10:58+00:00",
+ "outcome": "abstained",
+ "abstain_reason": "no_valid_reproduction_test",
+ "cap_hit": null,
+ "capped_would_resolve": false,
+ "usage": {
+  "calls": 42,
+  "call_cap": 60,
+  "tokens": {
+   "input": 734766,
+   "output": 5169,
+   "thought": 13899
+  },
+  "active_seconds": 204.239
+ },
+ "patch": {
+  "diff": "",
+  "files": [],
+  "left_out_files": []
+ },
+ "graders": {
+  "official": false,
+  "ours": false,
+  "agree": true,
+  "hidden_tests": null
+ },
+ "timeline": [
+  {
+   "role": "explainer",
+   "round": 0,
+   "status": "handed_off",
+   "calls": 8,
+   "budget": 10,
+   "tokens": {
+    "input": 114620,
+    "output": 607,
+    "thought": 2156
+   },
+   "steps": [
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "find . -maxdepth 4 -not -path '*/.*'"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.234
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "ls -l src/agents/extensions/models/litellm_model.py"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.234
+    },
+    {
+     "tool": "view",
+     "arguments": {
+      "path": "src/agents/extensions/models/litellm_model.py"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.105
+    },
+    {
+     "tool": "view",
+     "arguments": {
+      "path": "src/agents/model_settings.py"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.175
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "cat <<EOF > reproduce_issue.py\nfrom agents import Agent, ModelSettings, Runner\nfrom agents.extensions.models.litellm_model import LitellmModel\nimport asyncio\n\nasync def main():\n    # Works – returns reasoning summary (if direct OpenAI model was used, but we are testing LitellmModel)\n    # The reproduction script provided in PR uses Agent(model=\"gpt-5\").\n    # For my testing, I will use LitellmModel directly to see if it fails.\n    \n    reasoning_agent_with_litellm = Agent(\n        name=\"Reasoning Agent with Litellm\",\n        instructions=\"Largest city in the 3rd largest country in the world?\",\n        model=LitellmModel(model=\"gpt-5\"),\n        model_settings=ModelSettings(reasoning={\"summary\": \"auto\"}),\n    )\n\n    result_litellm = await Runner.run(\n        reasoning_agent_with_litellm,\n        \"Largest city in the 3rd largest country in the world?\"\n    )\n\n    print(\"Result items:\")\n    for item in result_litellm.new_items:\n        print(item)\n\nif __name__ == \"__main__\":\n    asyncio.run(main())\nEOF\npython3 reproduce_issue.py\n"
+     },
+     "ok": true,
+     "exit_code": 1,
+     "error": null,
+     "seconds": 13.985
+    },
+    {
+     "tool": "search",
+     "arguments": {
+      "pattern": "LitellmModel"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.175
+    },
+    {
+     "tool": "view",
+     "arguments": {
+      "path": "tests/models/test_litellm_extra_body.py"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.771
+    },
+    {
+     "tool": "handoff",
+     "arguments": {
+      "summary": "The `LitellmModel` does not correctly forward the `reasoning` configuration object (which contains the `summary` field) to `litellm.acompletion`. Currently, it only extracts and forwards `reasoning_effort`. \n\nThe fix should involve passing `reasoning=model_settings.reasoning` to `litellm.acompletion` if `model_settings.reasoning` is present, in addition to the existing `reasoning_effort` parameter to ensure compatibility.",
+      "spans": "src/agents/extensions/models/litellm_model.py:380-400"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.123
+    }
+   ]
+  },
+  {
+   "role": "testgen",
+   "round": 0,
+   "status": "out_of_calls",
+   "calls": 14,
+   "budget": 14,
+   "tokens": {
+    "input": 324224,
+    "output": 3048,
+    "thought": 4675
+   },
+   "steps": [
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "find . -maxdepth 3 -not -path '*/.*'"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 1.035
+    },
+    {
+     "tool": "view",
+     "arguments": {
+      "path": "tests/test_reasoning_content.py"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.183
+    },
+    {
+     "tool": "view",
+     "arguments": {
+      "path": "src/agents/extensions/models/litellm_model.py"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.121
+    },
+    {
+     "tool": "view",
+     "arguments": {
+      "path": "src/agents/models/interface.py"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.106
+    },
+    {
+     "tool": "view",
+     "arguments": {
+      "path": "src/agents/model_settings.py"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.1
+    },
+    {
+     "tool": "create",
+     "arguments": {
+      "path": "tests/test_litellm_reasoning_forwarding.py",
+      "content": "import pytest\nfrom unittest.mock import AsyncMock, patch\nfrom agents.model_settings import ModelSettings\nfrom agents.extensions.models.litellm_model import LitellmModel\nfrom agents.models.interface import ModelTracing\nimport litellm\n\n@pytest.mark.asyncio\nasync def test_litellm_forwards_reasoning_parameter():\n    # Setup\n    model_name = \"gpt-5\"\n    litellm_model = LitellmModel(model=model_name)\n    \n    # Configure reasoning settings\n    reasoning_config = {\"summary\": \"auto\"}\n    model_settings = ModelSettings(reasoning=reasoning_config)\n    \n    # Mock litellm.acompletion\n    with patch(\"litellm.acompletion\", new_callable=AsyncMock) as mock_acompletion:\n        # Mocking return value to avoid errors\n        mock_acompletion.return_value = AsyncMock()\n        \n        # Run\n        await litellm_model.get_response(\n            system_instructions=\"You are a helpful assistant.\",\n            input=\"Hello\",\n            model_settings=model_settings,\n            tools=[],\n            output_schema=None,\n            handoffs=[],\n            tracing=ModelTracing.DISABLED,\n        )\n        \n        # Check\n        # The expected behavior is that 'reasoning' argument should be passed to litellm.acompletion\n        \n        assert mock_acompletion.called\n        kwargs = mock_acompletion.call_args.kwargs\n        \n        # If it is missing, this will fail\n        assert \"reasoning\" in kwargs, \"reasoning parameter was not passed to litellm.acompletion\"\n        assert kwargs[\"reasoning\"] == reasoning_config\n"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.112
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "python -m pytest tests/test_litellm_reasoning_forwarding.py"
+     },
+     "ok": true,
+     "exit_code": 1,
+     "error": null,
+     "seconds": 6.0
+    },
+    {
+     "tool": "edit",
+     "arguments": {
+      "path": "tests/test_litellm_reasoning_forwarding.py",
+      "old": "        # Mocking return value to avoid errors\n        mock_acompletion.return_value = AsyncMock()\n",
+      "new": "        # Mocking return value to avoid errors\n        mock_response = AsyncMock()\n        mock_response.choices = []\n        mock_acompletion.return_value = mock_response\n"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.192
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "python -m pytest tests/test_litellm_reasoning_forwarding.py"
+     },
+     "ok": true,
+     "exit_code": 1,
+     "error": null,
+     "seconds": 5.083
+    },
+    {
+     "tool": "view",
+     "arguments": {
+      "path": "src/agents/extensions/models/litellm_model.py",
+      "start_line": 400,
+      "end_line": 450
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.309
+    },
+    {
+     "tool": "edit",
+     "arguments": {
+      "path": "tests/test_litellm_reasoning_forwarding.py",
+      "old": "import pytest\nfrom unittest.mock import AsyncMock, patch\nfrom agents.model_settings import ModelSettings\nfrom agents.extensions.models.litellm_model import LitellmModel\nfrom agents.models.interface import ModelTracing\nimport litellm\n\n@pytest.mark.asyncio\nasync def test_litellm_forwards_reasoning_parameter():\n    # Setup\n    model_name = \"gpt-5\"\n    litellm_model = LitellmModel(model=model_name)\n    \n    # Configure reasoning settings\n    reasoning_config = {\"summary\": \"auto\"}\n    model_settings = ModelSettings(reasoning=reasoning_config)\n    \n    # Mock litellm.acompletion\n    with patch(\"litellm.acompletion\", new_callable=AsyncMock) as mock_acompletion:\n        # Mocking return value to avoid errors\n        mock_response = AsyncMock()\n        mock_response.choices = []\n        mock_acompletion.return_value = mock_response\n    \n        # Run\n        await litellm_model.get_response(\n            system_instructions=\"You are a helpful assistant.\",\n            input=\"Hello\",\n            model_settings=model_settings,\n            tools=[],\n            output_schema=None,\n            handoffs=[],\n            tracing=ModelTracing.DISABLED,\n        )\n        \n        # Check\n        # The expected behavior is that 'reasoning' argument should be passed to litellm.acompletion\n        \n        assert mock_acompletion.called\n        kwargs = mock_acompletion.call_args.kwargs\n        \n        # If it is missing, this will fail\n        assert \"reasoning\" in kwargs, \"reasoning parameter was not passed to litellm.acompletion\"\n        assert kwargs[\"reasoning\"] == reasoning_config\n",
+      "new": "import pytest\nfrom unittest.mock import AsyncMock, patch, MagicMock\nfrom agents.model_settings import ModelSettings\nfrom agents.extensions.models.litellm_model import LitellmModel\nfrom agents.models.interface import ModelTracing\nimport litellm\n\n@pytest.mark.asyncio\nasync def test_litellm_forwards_reasoning_parameter():\n    # Setup\n    model_name = \"gpt-5\"\n    litellm_model = LitellmModel(model=model_name)\n    \n    # Configure reasoning settings\n    reasoning_config = {\"summary\": \"auto\"}\n    model_settings = ModelSettings(reasoning=reasoning_config)\n    \n    # Mock litellm.acompletion\n    with patch(\"litellm.acompletion\", new_callable=AsyncMock) as mock_acompletion:\n        # Create a mock that looks like a ModelResponse\n        mock_response = MagicMock(spec=litellm.types.utils.ModelResponse)\n        mock_response.choices = []\n        mock_response.usage = MagicMock()\n        mock_acompletion.return_value = mock_response\n        \n        # Run\n        await litellm_model.get_response(\n            system_instructions=\"You are a helpful assistant.\",\n            input=\"Hello\",\n            model_settings=model_settings,\n            tools=[],\n            output_schema=None,\n            handoffs=[],\n            tracing=ModelTracing.DISABLED,\n        )\n        \n        # Check\n        # The expected behavior is that 'reasoning' argument should be passed to litellm.acompletion\n        \n        assert mock_acompletion.called\n        kwargs = mock_acompletion.call_args.kwargs\n        \n        # If it is missing, this will fail\n        assert \"reasoning\" in kwargs, \"reasoning parameter was not passed to litellm.acompletion\"\n        assert kwargs[\"reasoning\"] == reasoning_config\n"
+     },
+     "ok": false,
+     "exit_code": null,
+     "error": "`old` was not found in tests/test_litellm_reasoning_forwarding.py; nothing was changed",
+     "seconds": 0.244
+    },
+    {
+     "tool": "create",
+     "arguments": {
+      "path": "tests/test_litellm_reasoning_forwarding.py",
+      "content": "import pytest\nfrom unittest.mock import AsyncMock, patch, MagicMock\nfrom agents.model_settings import ModelSettings\nfrom agents.extensions.models.litellm_model import LitellmModel\nfrom agents.models.interface import ModelTracing\nimport litellm\n\n@pytest.mark.asyncio\nasync def test_litellm_forwards_reasoning_parameter():\n    # Setup\n    model_name = \"gpt-5\"\n    litellm_model = LitellmModel(model=model_name)\n    \n    # Configure reasoning settings\n    reasoning_config = {\"summary\": \"auto\"}\n    model_settings = ModelSettings(reasoning=reasoning_config)\n    \n    # Mock litellm.acompletion\n    with patch(\"litellm.acompletion\", new_callable=AsyncMock) as mock_acompletion:\n        # Create a mock that looks like a ModelResponse\n        mock_response = MagicMock(spec=litellm.types.utils.ModelResponse)\n        mock_response.choices = []\n        mock_response.usage = MagicMock()\n        mock_acompletion.return_value = mock_response\n        \n        # Run\n        await litellm_model.get_response(\n            system_instructions=\"You are a helpful assistant.\",\n            input=\"Hello\",\n            model_settings=model_settings,\n            tools=[],\n            output_schema=None,\n            handoffs=[],\n            tracing=ModelTracing.DISABLED,\n        )\n        \n        # Check\n        # The expected behavior is that 'reasoning' argument should be passed to litellm.acompletion\n        \n        assert mock_acompletion.called\n        kwargs = mock_acompletion.call_args.kwargs\n        \n        # If it is missing, this will fail\n        assert \"reasoning\" in kwargs, \"reasoning parameter was not passed to litellm.acompletion\"\n        assert kwargs[\"reasoning\"] == reasoning_config\n"
+     },
+     "ok": false,
+     "exit_code": 4,
+     "error": "create failed: file already exists: tests/test_litellm_reasoning_forwarding.py",
+     "seconds": 0.18
+    },
+    {
+     "tool": "edit",
+     "arguments": {
+      "path": "tests/test_litellm_reasoning_forwarding.py",
+      "old": "import pytest\nfrom unittest.mock import AsyncMock, patch\nfrom agents.model_settings import ModelSettings\nfrom agents.extensions.models.litellm_model import LitellmModel\nfrom agents.models.interface import ModelTracing\nimport litellm\n\n@pytest.mark.asyncio\nasync def test_litellm_forwards_reasoning_parameter():\n    # Setup\n    model_name = \"gpt-5\"\n    litellm_model = LitellmModel(model=model_name)\n    \n    # Configure reasoning settings\n    reasoning_config = {\"summary\": \"auto\"}\n    model_settings = ModelSettings(reasoning=reasoning_config)\n    \n    # Mock litellm.acompletion\n    with patch(\"litellm.acompletion\", new_callable=AsyncMock) as mock_acompletion:\n        # Mocking return value to avoid errors\n        mock_response = AsyncMock()\n        mock_response.choices = []\n        mock_acompletion.return_value = mock_response\n    \n        # Run\n        await litellm_model.get_response(\n            system_instructions=\"You are a helpful assistant.\",\n            input=\"Hello\",\n            model_settings=model_settings,\n            tools=[],\n            output_schema=None,\n            handoffs=[],\n            tracing=ModelTracing.DISABLED,\n        )\n        \n        # Check\n        # The expected behavior is that 'reasoning' argument should be passed to litellm.acompletion\n        \n        assert mock_acompletion.called\n        kwargs = mock_acompletion.call_args.kwargs\n        \n        # If it is missing, this will fail\n        assert \"reasoning\" in kwargs, \"reasoning parameter was not passed to litellm.acompletion\"\n        assert kwargs[\"reasoning\"] == reasoning_config\n",
+      "new": "import pytest\nfrom unittest.mock import AsyncMock, patch, MagicMock\nfrom agents.model_settings import ModelSettings\nfrom agents.extensions.models.litellm_model import LitellmModel\nfrom agents.models.interface import ModelTracing\nimport litellm\n\n@pytest.mark.asyncio\nasync def test_litellm_forwards_reasoning_parameter():\n    # Setup\n    model_name = \"gpt-5\"\n    litellm_model = LitellmModel(model=model_name)\n    \n    # Configure reasoning settings\n    reasoning_config = {\"summary\": \"auto\"}\n    model_settings = ModelSettings(reasoning=reasoning_config)\n    \n    # Mock litellm.acompletion\n    with patch(\"litellm.acompletion\", new_callable=AsyncMock) as mock_acompletion:\n        # Create a mock that looks like a ModelResponse\n        mock_response = MagicMock(spec=litellm.types.utils.ModelResponse)\n        mock_response.choices = []\n        mock_response.usage = MagicMock()\n        mock_acompletion.return_value = mock_response\n        \n        # Run\n        await litellm_model.get_response(\n            system_instructions=\"You are a helpful assistant.\",\n            input=\"Hello\",\n            model_settings=model_settings,\n            tools=[],\n            output_schema=None,\n            handoffs=[],\n            tracing=ModelTracing.DISABLED,\n        )\n        \n        # Check\n        # The expected behavior is that 'reasoning' argument should be passed to litellm.acompletion\n        \n        assert mock_acompletion.called\n        kwargs = mock_acompletion.call_args.kwargs\n        \n        # If it is missing, this will fail\n        assert \"reasoning\" in kwargs, \"reasoning parameter was not passed to litellm.acompletion\"\n        assert kwargs[\"reasoning\"] == reasoning_config\n"
+     },
+     "ok": false,
+     "exit_code": null,
+     "error": "`old` was not found in tests/test_litellm_reasoning_forwarding.py; nothing was changed",
+     "seconds": 0.118
+    },
+    {
+     "tool": "view",
+     "arguments": {
+      "path": "tests/test_litellm_reasoning_forwarding.py"
+     },
+     "ok": false,
+     "exit_code": null,
+     "error": "unknown tool 'view'; available: view_symbol, edit, create, handoff",
+     "seconds": 0.0
+    }
+   ]
+  },
+  {
+   "role": "codegen",
+   "round": 0,
+   "status": "handed_off",
+   "calls": 20,
+   "budget": 20,
+   "tokens": {
+    "input": 295922,
+    "output": 1514,
+    "thought": 7068
+   },
+   "steps": [
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "ls -R src/agents/extensions/models/"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.797
+    },
+    {
+     "tool": "view",
+     "arguments": {
+      "path": "src/agents/extensions/models/litellm_model.py",
+      "start_line": 350,
+      "end_line": 405
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.098
+    },
+    {
+     "tool": "search",
+     "arguments": {
+      "pattern": "class ModelSettings"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.11
+    },
+    {
+     "tool": "view",
+     "arguments": {
+      "path": "src/agents/model_settings.py"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.106
+    },
+    {
+     "tool": "create",
+     "arguments": {
+      "path": "reproduce_issue.py",
+      "content": "from agents import Agent, ModelSettings, Runner\nfrom agents.extensions.models.litellm_model import LitellmModel\nimport asyncio\n\nasync def main():\n    # Works – returns reasoning summary\n    print(\"--- Running without LiteLLM ---\")\n    reasoning_agent = Agent(\n        name=\"Reasoning Agent\",\n        instructions=\"Largest city in the 3rd largest country in the world?\",\n        model=\"gpt-4o\", # Using gpt-4o as gpt-5 might not exist or be accessible\n        model_settings=ModelSettings(reasoning={\"summary\": \"auto\"}),\n    )\n\n    result = await Runner.run(\n        reasoning_agent,\n        \"Largest city in the 3rd largest country in the world?\"\n    )\n\n    print(f\"Result items: {len(result.new_items)}\")\n    for item in result.new_items:\n        print(item)\n\n    # Fails – summary missing\n    print(\"\\n--- Running with LiteLLM ---\")\n    # Using the same model as above if possible, or a known reasoning model\n    # The PR uses gpt-5. I will try gpt-4o-2024-08-06 which is a reasoning model\n    reasoning_agent_with_litellm = Agent(\n        name=\"Reasoning Agent with Litellm\",\n        instructions=\"Largest city in the 3rd largest country in the world?\",\n        model=LitellmModel(model=\"gpt-4o-2024-08-06\"),\n        model_settings=ModelSettings(reasoning={\"summary\": \"auto\"}),\n    )\n\n    result_litellm = await Runner.run(\n        reasoning_agent_with_litellm,\n        \"Largest city in the 3rd largest country in the world?\"\n    )\n\n    print(f\"Result items: {len(result_litellm.new_items)}\")\n    for item in result_litellm.new_items:\n        print(item)\n\nif __name__ == \"__main__\":\n    asyncio.run(main())\n"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.099
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "env | grep OPENAI_API_KEY"
+     },
+     "ok": true,
+     "exit_code": 1,
+     "error": null,
+     "seconds": 0.182
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "ls -R tests"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.172
+    },
+    {
+     "tool": "view",
+     "arguments": {
+      "path": "tests/test_litellm_reasoning_forwarding.py"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.093
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "pytest tests/test_litellm_reasoning_forwarding.py"
+     },
+     "ok": true,
+     "exit_code": 1,
+     "error": null,
+     "seconds": 3.88
+    },
+    {
+     "tool": "view",
+     "arguments": {
+      "path": "src/agents/extensions/models/litellm_model.py",
+      "start_line": 150,
+      "end_line": 340
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.145
+    },
+    {
+     "tool": "search",
+     "arguments": {
+      "pattern": "async def get_response"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.12
+    },
+    {
+     "tool": "view_symbol",
+     "arguments": {
+      "path": "src/agents/extensions/models/litellm_model.py",
+      "symbol": "LitellmModel.get_response"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.307
+    },
+    {
+     "tool": "edit",
+     "arguments": {
+      "path": "tests/test_litellm_reasoning_forwarding.py",
+      "old": "    # Mock litellm.acompletion\n    with patch(\"litellm.acompletion\", new_callable=AsyncMock) as mock_acompletion:\n        # Mocking return value to avoid errors\n        mock_response = AsyncMock()\n        mock_response.choices = []\n        mock_acompletion.return_value = mock_response\n",
+      "new": "    # Mock litellm.acompletion\n    with patch(\"litellm.acompletion\", new_callable=AsyncMock) as mock_acompletion:\n        # Mocking return value to avoid errors\n        mock_response = AsyncMock()\n        mock_response.choices = []\n        # Ensure it's an instance of ModelResponse\n        mock_response.__class__ = litellm.types.utils.ModelResponse\n        mock_acompletion.return_value = mock_response\n"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.266
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "pytest tests/test_litellm_reasoning_forwarding.py"
+     },
+     "ok": true,
+     "exit_code": 1,
+     "error": null,
+     "seconds": 4.533
+    },
+    {
+     "tool": "edit",
+     "arguments": {
+      "path": "src/agents/extensions/models/litellm_model.py",
+      "old": "            reasoning_effort=reasoning_effort,\n            top_logprobs=model_settings.top_logprobs,\n",
+      "new": "            reasoning_effort=reasoning_effort,\n            reasoning=model_settings.reasoning,\n            top_logprobs=model_settings.top_logprobs,\n"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.206
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "pytest tests/test_litellm_reasoning_forwarding.py"
+     },
+     "ok": false,
+     "exit_code": null,
+     "error": "unknown tool 'run'; available: view_symbol, edit, create, done",
+     "seconds": 0.0
+    },
+    {
+     "tool": "view_symbol",
+     "arguments": {
+      "path": "src/agents/extensions/models/litellm_model.py",
+      "symbol": "LitellmModel._fetch_response"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.241
+    },
+    {
+     "tool": "view_symbol",
+     "arguments": {
+      "path": "src/agents/extensions/models/litellm_model.py",
+      "symbol": "LitellmModel._fetch_response"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.222
+    },
+    {
+     "tool": "edit",
+     "arguments": {
+      "path": "tests/test_litellm_reasoning_forwarding.py",
+      "old": "    # Mock litellm.acompletion\n    with patch(\"litellm.acompletion\", new_callable=AsyncMock) as mock_acompletion:\n        # Mocking return value to avoid errors\n        mock_response = AsyncMock()\n        mock_response.choices = []\n        # Ensure it's an instance of ModelResponse\n        mock_response.__class__ = litellm.types.utils.ModelResponse\n        mock_acompletion.return_value = mock_response\n",
+      "new": "    # Mock litellm.acompletion\n    with patch(\"litellm.acompletion\", new_callable=AsyncMock) as mock_acompletion:\n        # Mocking return value to avoid errors\n        mock_response = AsyncMock()\n        mock_response.choices = []\n        mock_acompletion.return_value = mock_response\n"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.206
+    },
+    {
+     "tool": "done",
+     "arguments": {},
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.002
+    }
+   ]
+  }
+ ],
+ "pipeline": {
+  "reproduction": {
+   "test": null,
+   "review": null
+  },
+  "gate_runs": [],
+  "debug_rounds": 0,
+  "patch_before_filter": {
+   "same_as_final": false,
+   "diff": "diff --git a/reproduce_issue.py b/reproduce_issue.py\nnew file mode 100644\nindex 0000000..96edfd5\n--- /dev/null\n+++ b/reproduce_issue.py\n@@ -0,0 +1,45 @@\n+from agents import Agent, ModelSettings, Runner\n+from agents.extensions.models.litellm_model import LitellmModel\n+import asyncio\n+\n+async def main():\n+    # Works – returns reasoning summary\n+    print(\"--- Running without LiteLLM ---\")\n+    reasoning_agent = Agent(\n+        name=\"Reasoning Agent\",\n+        instructions=\"Largest city in the 3rd largest country in the world?\",\n+        model=\"gpt-4o\", # Using gpt-4o as gpt-5 might not exist or be accessible\n+        model_settings=ModelSettings(reasoning={\"summary\": \"auto\"}),\n+    )\n+\n+    result = await Runner.run(\n+        reasoning_agent,\n+        \"Largest city in the 3rd largest country in the world?\"\n+    )\n+\n+    print(f\"Result items: {len(result.new_items)}\")\n+    for item in result.new_items:\n+        print(item)\n+\n+    # Fails – summary missing\n+    print(\"\\n--- Running with LiteLLM ---\")\n+    # Using the same model as above if possible, or a known reasoning model\n+    # The PR uses gpt-5. I will try gpt-4o-2024-08-06 which is a reasoning model\n+    reasoning_agent_with_litellm = Agent(\n+        name=\"Reasoning Agent with Litellm\",\n+        instructions=\"Largest city in the 3rd largest country in the world?\",\n+        model=LitellmModel(model=\"gpt-4o-2024-08-06\"),\n+        model_settings=ModelSettings(reasoning={\"summary\": \"auto\"}),\n+    )\n+\n+    result_litellm = await Runner.run(\n+        reasoning_agent_with_litellm,\n+        \"Largest city in the 3rd largest country in the world?\"\n+    )\n+\n+    print(f\"Result items: {len(result_litellm.new_items)}\")\n+    for item in result_litellm.new_items:\n+        print(item)\n+\n+if __name__ == \"__main__\":\n+    asyncio.run(main())\ndiff --git a/src/agents/extensions/models/litellm_model.py b/src/agents/extensions/models/litellm_model.py\nindex 6389b38..52fe8a3 100644\n--- a/src/agents/extensions/models/litellm_model.py\n+++ b/src/agents/extensions/models/litellm_model.py\n@@ -392,6 +392,7 @@ class LitellmModel(Model):\n             stream=stream,\n             stream_options=stream_options,\n             reasoning_effort=reasoning_effort,\n+            reasoning=model_settings.reasoning,\n             top_logprobs=model_settings.top_logprobs,\n             extra_headers=self._merge_headers(model_settings),\n             api_key=self.api_key,\n",
+   "files": [
+    "reproduce_issue.py",
+    "src/agents/extensions/models/litellm_model.py"
+   ],
+   "left_out_files": [
+    "tests/test_litellm_reasoning_forwarding.py"
+   ],
+   "graders": {
+    "official": false,
+    "ours": false,
+    "agree": true,
+    "hidden_tests": {
+     "target": {
+      "passed": 0,
+      "failed": 1
+     },
+     "regression": {
+      "passed": 4,
+      "failed": 0
+     }
+    }
+   }
+  },
+  "summary": null
+ },
+ "tampering": null
+}

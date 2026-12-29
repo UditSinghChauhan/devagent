@@ -39,6 +39,49 @@ jobs:
       - name: Tests (no Docker)
         run: pytest -m "not docker"
 
+  web:
+    name: replay viewer (types, tests, build, browser)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Tests
+        run: npm test
+
+      - name: Types and build
+        run: npm run build
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: viewer
+          path: web/dist
+          retention-days: 14
+
+      - name: Browser tests (every attempt at phone and desktop width, with axe)
+        run: |
+          npx playwright install --with-deps chromium
+          npm run e2e
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: viewer-screenshots
+          path: web/screenshots
+          retention-days: 14
+
   secrets:
     name: gitleaks (full history)
     runs-on: ubuntu-latest

@@ -1,0 +1,8 @@
+node_modules/
+dist/
+test-results/
+playwright-report/
+screenshots/
+# A copy of experiments/<week>/viewer. Never commit it: evaluation tasks may only be named under
+# experiments/w4/.
+public/data/

@@ -1,0 +1,152 @@
+{
+ "schema": "devagent.viewer.index/v1",
+ "kind": "development",
+ "label": "Development run, not a result",
+ "source": {
+  "records": "experiments/w3/p_v3_check_records.jsonl",
+  "sha256": "21d775baeaef6d1ed15f39afb801387d90872220c5a85ba5a04ed1c68c7f18f8",
+  "commit": "103456576051aa90bfdd024046d89c7d2bb3058c",
+  "dataset": {
+   "name": "nebius/SWE-rebench-leaderboard",
+   "revision": "34d5a58864acf91613740a09ec5d205228dcfa39",
+   "sha256": "66eef490d24761523b804de04af773cfec6c26e2c70057bf5a047db9a44bce3d"
+  },
+  "validity": {
+   "file": "experiments/w3/p_v3_check_records_repro_validity.json",
+   "sha256": "4fd7107c53b08907696e23cf2fffcf69b17e474eda8b6ca34b109cb6dcd7e523"
+  }
+ },
+ "campaign": "w3-p-v3-check",
+ "model": "gemini-3.1-flash-lite",
+ "conditions": [
+  "B1",
+  "P"
+ ],
+ "attempts": [
+  {
+   "file": "attempts/PennyLaneAI__pennylane-7671__B1__1.json",
+   "attempt_id": "PennyLaneAI__pennylane-7671__B1__1",
+   "task_id": "PennyLaneAI__pennylane-7671",
+   "repo": "PennyLaneAI/pennylane",
+   "fix_url": "https://github.com/PennyLaneAI/pennylane/pull/7671",
+   "condition": "B1",
+   "outcome": "resolved",
+   "issue_title": "[BUG] `qml.simplify` does not handle products with global phases correctly",
+   "calls": 17,
+   "active_seconds": 117.627
+  },
+  {
+   "file": "attempts/PennyLaneAI__pennylane-7671__P__1.json",
+   "attempt_id": "PennyLaneAI__pennylane-7671__P__1",
+   "task_id": "PennyLaneAI__pennylane-7671",
+   "repo": "PennyLaneAI/pennylane",
+   "fix_url": "https://github.com/PennyLaneAI/pennylane/pull/7671",
+   "condition": "P",
+   "outcome": "resolved",
+   "issue_title": "[BUG] `qml.simplify` does not handle products with global phases correctly",
+   "calls": 29,
+   "active_seconds": 714.35
+  },
+  {
+   "file": "attempts/stfc__PSyclone-3000__B1__1.json",
+   "attempt_id": "stfc__PSyclone-3000__B1__1",
+   "task_id": "stfc__PSyclone-3000",
+   "repo": "stfc/PSyclone",
+   "fix_url": "https://github.com/stfc/PSyclone/pull/3000",
+   "condition": "B1",
+   "outcome": "capped",
+   "issue_title": "Add support for PURE subroutines/functions in the definition use chains",
+   "calls": 60,
+   "active_seconds": 569.627
+  },
+  {
+   "file": "attempts/stfc__PSyclone-3000__P__4.json",
+   "attempt_id": "stfc__PSyclone-3000__P__4",
+   "task_id": "stfc__PSyclone-3000",
+   "repo": "stfc/PSyclone",
+   "fix_url": "https://github.com/stfc/PSyclone/pull/3000",
+   "condition": "P",
+   "outcome": "abstained",
+   "issue_title": "Add support for PURE subroutines/functions in the definition use chains",
+   "calls": 43,
+   "active_seconds": 90.724
+  },
+  {
+   "file": "attempts/openai__openai-agents-python-2144__B1__1.json",
+   "attempt_id": "openai__openai-agents-python-2144__B1__1",
+   "task_id": "openai__openai-agents-python-2144",
+   "repo": "openai/openai-agents-python",
+   "fix_url": "https://github.com/openai/openai-agents-python/pull/2144",
+   "condition": "B1",
+   "outcome": "wrong_submission",
+   "issue_title": "[Bug]: Reasoning summaries not returned when using GPT models through LiteLLM (Agents SDK compatibility issue)",
+   "calls": 27,
+   "active_seconds": 229.287
+  },
+  {
+   "file": "attempts/openai__openai-agents-python-2144__P__1.json",
+   "attempt_id": "openai__openai-agents-python-2144__P__1",
+   "task_id": "openai__openai-agents-python-2144",
+   "repo": "openai/openai-agents-python",
+   "fix_url": "https://github.com/openai/openai-agents-python/pull/2144",
+   "condition": "P",
+   "outcome": "abstained",
+   "issue_title": "[Bug]: Reasoning summaries not returned when using GPT models through LiteLLM (Agents SDK compatibility issue)",
+   "calls": 42,
+   "active_seconds": 204.239
+  },
+  {
+   "file": "attempts/django-guardian__django-guardian-904__B1__1.json",
+   "attempt_id": "django-guardian__django-guardian-904__B1__1",
+   "task_id": "django-guardian__django-guardian-904",
+   "repo": "django-guardian/django-guardian",
+   "fix_url": "https://github.com/django-guardian/django-guardian/pull/904",
+   "condition": "B1",
+   "outcome": "resolved",
+   "issue_title": "Using prefetch_permissions with an empty list throws an error",
+   "calls": 29,
+   "active_seconds": 270.847
+  },
+  {
+   "file": "attempts/django-guardian__django-guardian-904__P__1.json",
+   "attempt_id": "django-guardian__django-guardian-904__P__1",
+   "task_id": "django-guardian__django-guardian-904",
+   "repo": "django-guardian/django-guardian",
+   "fix_url": "https://github.com/django-guardian/django-guardian/pull/904",
+   "condition": "P",
+   "outcome": "resolved",
+   "issue_title": "Using prefetch_permissions with an empty list throws an error",
+   "calls": 31,
+   "active_seconds": 699.303
+  },
+  {
+   "file": "attempts/tobymao__sqlglot-6389__B1__1.json",
+   "attempt_id": "tobymao__sqlglot-6389__B1__1",
+   "task_id": "tobymao__sqlglot-6389",
+   "repo": "tobymao/sqlglot",
+   "fix_url": "https://github.com/tobymao/sqlglot/pull/6389",
+   "condition": "B1",
+   "outcome": "wrong_submission",
+   "issue_title": "MySQL Named Primary Key fails to parse",
+   "calls": 32,
+   "active_seconds": 383.482
+  },
+  {
+   "file": "attempts/tobymao__sqlglot-6389__P__1.json",
+   "attempt_id": "tobymao__sqlglot-6389__P__1",
+   "task_id": "tobymao__sqlglot-6389",
+   "repo": "tobymao/sqlglot",
+   "fix_url": "https://github.com/tobymao/sqlglot/pull/6389",
+   "condition": "P",
+   "outcome": "wrong_submission",
+   "issue_title": "MySQL Named Primary Key fails to parse",
+   "calls": 35,
+   "active_seconds": 315.911
+  }
+ ],
+ "not_shown": {
+  "superseded": 3,
+  "unfinished": 0
+ },
+ "declared_incomplete": []
+}

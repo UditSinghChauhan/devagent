@@ -1,0 +1,585 @@
+{
+ "schema": "devagent.viewer.attempt/v1",
+ "kind": "development",
+ "label": "Development run, not a result",
+ "source": {
+  "records": "experiments/w3/p_v3_check_records.jsonl",
+  "sha256": "21d775baeaef6d1ed15f39afb801387d90872220c5a85ba5a04ed1c68c7f18f8",
+  "commit": "103456576051aa90bfdd024046d89c7d2bb3058c",
+  "dataset": {
+   "name": "nebius/SWE-rebench-leaderboard",
+   "revision": "34d5a58864acf91613740a09ec5d205228dcfa39",
+   "sha256": "66eef490d24761523b804de04af773cfec6c26e2c70057bf5a047db9a44bce3d"
+  },
+  "validity": {
+   "file": "experiments/w3/p_v3_check_records_repro_validity.json",
+   "sha256": "4fd7107c53b08907696e23cf2fffcf69b17e474eda8b6ca34b109cb6dcd7e523"
+  }
+ },
+ "attempt_id": "stfc__PSyclone-3000__P__4",
+ "task_id": "stfc__PSyclone-3000",
+ "repo": "stfc/PSyclone",
+ "fix_url": "https://github.com/stfc/PSyclone/pull/3000",
+ "issue": "Add support for PURE subroutines/functions in the definition use chains\nSince pure routines are only allowed to change values of their arguments, we can do better than assuming calls are a dependency to all variables if the call is to a pure RoutineSymbol.",
+ "condition": "P",
+ "model": "gemini-3.1-flash-lite",
+ "thinking_level": "high",
+ "started_at": "2026-12-24T10:45:16+00:00",
+ "outcome": "abstained",
+ "abstain_reason": "no_valid_reproduction_test",
+ "cap_hit": null,
+ "capped_would_resolve": false,
+ "usage": {
+  "calls": 43,
+  "call_cap": 60,
+  "tokens": {
+   "input": 500380,
+   "output": 3684,
+   "thought": 8505
+  },
+  "active_seconds": 90.724
+ },
+ "patch": {
+  "diff": "",
+  "files": [],
+  "left_out_files": []
+ },
+ "graders": {
+  "official": false,
+  "ours": false,
+  "agree": true,
+  "hidden_tests": null
+ },
+ "timeline": [
+  {
+   "role": "explainer",
+   "round": 0,
+   "status": "handed_off",
+   "calls": 9,
+   "budget": 10,
+   "tokens": {
+    "input": 74993,
+    "output": 457,
+    "thought": 1697
+   },
+   "steps": [
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "find . -maxdepth 2 -not -path '*/.*'"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.304
+    },
+    {
+     "tool": "search",
+     "arguments": {
+      "pattern": "def-use chain",
+      "path": "src/psyclone"
+     },
+     "ok": true,
+     "exit_code": 1,
+     "error": null,
+     "seconds": 0.123
+    },
+    {
+     "tool": "search",
+     "arguments": {
+      "pattern": "definition.*use.*chain",
+      "path": "src/psyclone"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.117
+    },
+    {
+     "tool": "view",
+     "arguments": {
+      "path": "src/psyclone/psyir/tools/definition_use_chains.py"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.107
+    },
+    {
+     "tool": "search",
+     "arguments": {
+      "pattern": "Call",
+      "path": "src/psyclone/psyir/tools/definition_use_chains.py"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.102
+    },
+    {
+     "tool": "view",
+     "arguments": {
+      "path": "src/psyclone/psyir/tools/definition_use_chains.py",
+      "start_line": 440,
+      "end_line": 550
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.098
+    },
+    {
+     "tool": "search",
+     "arguments": {
+      "pattern": "is_pure",
+      "path": "src/psyclone/psyir/symbols"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.094
+    },
+    {
+     "tool": "view_symbol",
+     "arguments": {
+      "path": "src/psyclone/psyir/nodes/call.py",
+      "symbol": "Call"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.281
+    },
+    {
+     "tool": "handoff",
+     "arguments": {
+      "summary": "The `DefinitionUseChain` class needs to be updated to handle `PURE` subroutines/functions. Currently, all `Call` nodes are treated as potential dependencies. For `PURE` routines, we can check if the variable of interest is passed as an argument to the call. If it is not, the `Call` cannot affect the variable, and it can be ignored in the definition-use chain analysis. I have identified the relevant `Call` handling blocks in `find_forward_accesses` and `find_backward_accesses` where this check should be implemented.",
+      "spans": "src/psyclone/psyir/tools/definition_use_chains.py:491-507\nsrc/psyclone/psyir/tools/definition_use_chains.py:751-765"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.19
+    }
+   ]
+  },
+  {
+   "role": "testgen",
+   "round": 0,
+   "status": "out_of_calls",
+   "calls": 14,
+   "budget": 14,
+   "tokens": {
+    "input": 106883,
+    "output": 1858,
+    "thought": 1728
+   },
+   "steps": [
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "find . -maxdepth 2 -not -path '*/.*'"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.165
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "find tests -name \"*test*definition_use_chains*\""
+     },
+     "ok": true,
+     "exit_code": 1,
+     "error": null,
+     "seconds": 0.169
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "find . -name \"test_definition_use_chains.py\""
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.174
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "ls -d */*tests* 2>/dev/null || ls -d *tests* 2>/dev/null"
+     },
+     "ok": true,
+     "exit_code": 2,
+     "error": null,
+     "seconds": 0.173
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "find src/psyclone -maxdepth 2 -name \"tests\""
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.16
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "find src/psyclone/tests -name \"*definition_use*\""
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.16
+    },
+    {
+     "tool": "view",
+     "arguments": {
+      "path": "src/psyclone/tests/psyir/tools/definition_use_chains_forward_dependence_test.py",
+      "start_line": 1
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.1
+    },
+    {
+     "tool": "create",
+     "arguments": {
+      "path": "tests/test_pure_subroutine_definition_use_chains.py",
+      "content": "\nimport pytest\nfrom psyclone.psyir.nodes import (\n    Assignment,\n    Reference,\n    Routine,\n    Call,\n)\nfrom psyclone.psyir.tools.definition_use_chains import DefinitionUseChain\n\ndef test_pure_call_dependency(fortran_reader):\n    \"\"\"Test that a PURE call is not treated as a dependency if the\n    variable is not passed as an argument.\"\"\"\n    code = \"\"\"\nmodule my_mod\n  implicit none\ncontains\n  pure function my_pure_func(x) result(res)\n    real, intent(in) :: x\n    real :: res\n    res = x * 2.0\n  end function my_pure_func\n\n  subroutine test(a, b)\n    real, intent(inout) :: a, b\n    real :: c, d\n    c = a + 1.0\n    d = my_pure_func(b) \n    c = a + 2.0\n  end subroutine test\nend module my_mod\n\"\"\"\n    psyir = fortran_reader.psyir_from_source(code)\n    routine = psyir.walk(Routine)[1] # The 'test' subroutine\n    \n    # We want to check dependencies for 'a'.\n    # The first assignment to 'c' uses 'a'.\n    # The call to 'my_pure_func' should NOT use 'a'.\n    # The second assignment to 'c' uses 'a'.\n    \n    # Get the first 'a' reference\n    all_refs = routine.walk(Reference)\n    a_ref = [r for r in all_refs if r.symbol.name == 'a'][0]\n    \n    # Set up DefinitionUseChain\n    duc = DefinitionUseChain(a_ref, control_flow_region=routine.children[:])\n    \n    # Run the dependency analysis\n    # We need to call _compute_forward_uses\n    # DefinitionUseChain does this internally when needed, but here\n    # I'll call _compute_forward_uses directly to match existing test patterns\n    \n    # To compute forward uses, we need to set start and stop points\n    duc._start_point = a_ref.ancestor(Assignment).walk(Reference)[-1].abs_position\n    duc._stop_point = 100000000\n    \n    duc._compute_forward_uses(routine.children[:])\n    \n    # Check if the call is in uses or killed or defsout\n    # It should not be.\n    \n    calls = routine.walk(Call)\n    pure_call = [c for c in calls if c.routine.name == 'my_pure_func'][0]\n    \n    assert pure_call not in duc.uses\n    assert pure_call not in duc.killed\n    assert pure_call not in duc.defsout\n    \n    # Verify it IS a dependency if we pass 'a' to it.\n    # Actually, the requirement says \"Since pure routines are only allowed to change values of their arguments, we can do better than assuming calls are a dependency to all variables if the call is to a pure RoutineSymbol.\"\n    # If a variable is NOT an argument, it cannot be changed by the PURE call.\n    \n    # So the test above should pass AFTER the fix, but FAIL BEFORE the fix.\n"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.101
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "python3 -m pytest tests/test_pure_subroutine_definition_use_chains.py"
+     },
+     "ok": true,
+     "exit_code": 1,
+     "error": null,
+     "seconds": 3.188
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "grep -r \"fortran_reader\" src/psyclone/tests | head -n 5"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.165
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "ls src/psyclone/tests/conftest.py"
+     },
+     "ok": false,
+     "exit_code": null,
+     "error": "unknown tool 'run'; available: view_symbol, edit, create, handoff",
+     "seconds": 0.0
+    },
+    {
+     "tool": "view_symbol",
+     "arguments": {
+      "path": "src/psyclone/tests/conftest.py",
+      "symbol": "NOT_EXISTING_SYMBOL"
+     },
+     "ok": true,
+     "exit_code": 1,
+     "error": null,
+     "seconds": 0.113
+    },
+    {
+     "tool": "create",
+     "arguments": {
+      "path": "src/psyclone/tests/test_pure_subroutine_definition_use_chains.py",
+      "content": "\nimport pytest\nfrom psyclone.psyir.nodes import (\n    Assignment,\n    Reference,\n    Routine,\n    Call,\n)\nfrom psyclone.psyir.tools.definition_use_chains import DefinitionUseChain\n\ndef test_pure_call_dependency(fortran_reader):\n    \"\"\"Test that a PURE call is not treated as a dependency if the\n    variable is not passed as an argument.\"\"\"\n    code = \"\"\"\nmodule my_mod\n  implicit none\ncontains\n  pure function my_pure_func(x) result(res)\n    real, intent(in) :: x\n    real :: res\n    res = x * 2.0\n  end function my_pure_func\n\n  subroutine test(a, b)\n    real, intent(inout) :: a, b\n    real :: c, d\n    c = a + 1.0\n    d = my_pure_func(b) \n    c = a + 2.0\n  end subroutine test\nend module my_mod\n\"\"\"\n    psyir = fortran_reader.psyir_from_source(code)\n    # The first routine is the module, so we need the second one (the subroutine)\n    routine = psyir.walk(Routine)[1]\n    \n    # We want to check dependencies for 'a'.\n    \n    # Get the first 'a' reference\n    all_refs = routine.walk(Reference)\n    a_ref = [r for r in all_refs if r.symbol.name == 'a'][0]\n    \n    # Set up DefinitionUseChain\n    duc = DefinitionUseChain(a_ref, control_flow_region=routine.children[:])\n    \n    # Run the dependency analysis\n    # To compute forward uses, we need to set start and stop points\n    duc._start_point = a_ref.ancestor(Assignment).walk(Reference)[-1].abs_position\n    duc._stop_point = 100000000\n    \n    duc._compute_forward_uses(routine.children[:])\n    \n    # Check if the call is in uses or killed or defsout\n    # It should not be.\n    \n    calls = routine.walk(Call)\n    # Note: my_pure_func is actually an IntrinsicCall or just a Call depending on how it's parsed.\n    # The code has 'pure function' so it should be a Call to a RoutineSymbol.\n    pure_call = [c for c in calls if c.routine.name == 'my_pure_func'][0]\n    \n    assert pure_call not in duc.uses\n    assert pure_call not in duc.killed\n    assert pure_call not in duc.defsout\n"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.101
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "python3 -m pytest src/psyclone/tests/test_pure_subroutine_definition_use_chains.py"
+     },
+     "ok": false,
+     "exit_code": null,
+     "error": "unknown tool 'run'; available: view_symbol, edit, create, handoff",
+     "seconds": 0.0
+    }
+   ]
+  },
+  {
+   "role": "codegen",
+   "round": 0,
+   "status": "out_of_calls",
+   "calls": 20,
+   "budget": 20,
+   "tokens": {
+    "input": 318504,
+    "output": 1369,
+    "thought": 5080
+   },
+   "steps": [
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "ls -R src/psyclone/psyir/tools/"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.17
+    },
+    {
+     "tool": "view",
+     "arguments": {
+      "path": "src/psyclone/psyir/tools/definition_use_chains.py",
+      "start_line": 490,
+      "end_line": 770
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.091
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "grep -r \"class RoutineSymbol\" src/psyclone/psyir/symbols/"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.165
+    },
+    {
+     "tool": "view",
+     "arguments": {
+      "path": "src/psyclone/psyir/symbols/routinesymbol.py"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.088
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "find src -name \"call.py\""
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.158
+    },
+    {
+     "tool": "view",
+     "arguments": {
+      "path": "src/psyclone/psyir/nodes/call.py"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.09
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "find tests -name \"*definition_use_chains*\""
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.163
+    },
+    {
+     "tool": "view",
+     "arguments": {
+      "path": "tests/test_pure_subroutine_definition_use_chains.py"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.092
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "pytest tests/test_pure_subroutine_definition_use_chains.py"
+     },
+     "ok": true,
+     "exit_code": 1,
+     "error": null,
+     "seconds": 0.77
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "ls tests/conftest.py"
+     },
+     "ok": true,
+     "exit_code": 2,
+     "error": null,
+     "seconds": 0.173
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "ls tests/ | head -n 10"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.162
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "find . -name \"conftest.py\""
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.165
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "PYTHONPATH=src pytest tests/test_pure_subroutine_definition_use_chains.py"
+     },
+     "ok": true,
+     "exit_code": 1,
+     "error": null,
+     "seconds": 0.782
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "grep -r \"REAL_TYPE\" src/psyclone/psyir/ | head -n 5"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.16
+    },
+    {
+     "tool": "create",
+     "arguments": {
+      "path": "reproduce_issue.py",
+      "content": "from psyclone.psyir.nodes import Routine, Call, Reference, Assignment, Literal\nfrom psyclone.psyir.symbols import RoutineSymbol, DataSymbol, REAL_TYPE, SymbolTable\nfrom psyclone.psyir.tools.definition_use_chains import DefinitionUseChain\n\n# Create symbols\ntable = SymbolTable()\na = DataSymbol(\"a\", REAL_TYPE)\nb = DataSymbol(\"b\", REAL_TYPE)\nc = DataSymbol(\"c\", REAL_TYPE)\npure_func = RoutineSymbol(\"my_pure_func\", is_pure=True)\ntable.add(a)\ntable.add(b)\ntable.add(c)\ntable.add(pure_func)\n\n# Create routine\nroutine = Routine(\"test\", symbol_table=table)\n\n# Create statements\n# c = a + 1.0\nassign1 = Assignment.create(Reference(c), \n                            BinaryOperation.create(BinaryOperation.Operator.ADD, Reference(a), Literal(\"1.0\", REAL_TYPE)))\nroutine.addchild(assign1)\n\n# my_pure_func(b)\ncall = Call.create(pure_func, [Reference(b)])\nroutine.addchild(call)\n\n# c = a + 2.0\nassign2 = Assignment.create(Reference(c), \n                            BinaryOperation.create(BinaryOperation.Operator.ADD, Reference(a), Literal(\"2.0\", REAL_TYPE)))\nroutine.addchild(assign2)\n\n# Check dependencies for 'a'\na_ref = routine.walk(Reference)[0] # First 'a' reference\nduc = DefinitionUseChain(a_ref, control_flow_region=routine.children)\nduc._compute_forward_uses(routine.children)\n\n# The call to pure_func should NOT be in duc.uses\n# Currently it probably is because it treats all calls as dependencies\nprint(f\"Call is in uses: {call in duc._uses}\")\nif call in duc._uses:\n    print(\"Reproduction successful: Call is incorrectly considered a dependency\")\nelse:\n    print(\"Reproduction failed: Call is not considered a dependency\")\n"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.092
+    },
+    {
+     "tool": "edit",
+     "arguments": {
+      "path": "reproduce_issue.py",
+      "old": "from psyclone.psyir.nodes import Routine, Call, Reference, Assignment, Literal\n",
+      "new": "from psyclone.psyir.nodes import Routine, Call, Reference, Assignment, Literal, BinaryOperation\n"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.205
+    },
+    {
+     "tool": "run",
+     "arguments": {
+      "command": "PYTHONPATH=src python3 reproduce_issue.py"
+     },
+     "ok": false,
+     "exit_code": null,
+     "error": "unknown tool 'run'; available: view_symbol, edit, create, done",
+     "seconds": 0.0
+    },
+    {
+     "tool": "view_symbol",
+     "arguments": {
+      "path": "src/psyclone/psyir/tools/definition_use_chains.py",
+      "symbol": "DefinitionUseChain"
+     },
+     "ok": true,
+     "exit_code": 0,
+     "error": null,
+     "seconds": 0.218
+    },
+    {
+     "tool": "edit",
+     "arguments": {
+      "path": "src/psyclone/psyir/tools/definition_use_chains.py",
+      "old": "                    # For now just assume calls are bad if we have a non-local\n                    # variable and we treat them as though they were a write.\n                    if defs_out is not None:\n                        self._killed.append(defs_out)\n                    defs_out = reference\n                    continue\n",
+      "new": "                    # For now just assume calls are bad if we have a non-local\n                    # variable and we treat them as though they were a write.\n                    is_arg = False\n                    if reference.is_pure:\n                        # Check if this variable is passed as an argument.\n                        arg_references = []\n                        for arg in reference.arguments:\n                            arg_references.extend(arg.walk(Reference))\n                        if any(ref.symbol == self._reference.symbol for ref in arg_references):\n                            is_arg = True\n                        else:\n                            # Not an argument, so PURE call cannot modify it.\n                            continue\n\n                    if defs_out is not None:\n                        self._killed.append(defs_out)\n                    defs_out = reference\n                    continue\n"
+     },
+     "ok": false,
+     "exit_code": null,
+     "error": "`old` occurs 2 times in src/psyclone/psyir/tools/definition_use_chains.py; include more surrounding text so it occurs exactly once. Nothing was changed.",
+     "seconds": 0.094
+    },
+    {
+     "tool": "view",
+     "arguments": {
+      "path": "src/psyclone/psyir/tools/definition_use_chains.py",
+      "start_line": 480,
+      "end_line": 510
+     },
+     "ok": false,
+     "exit_code": null,
+     "error": "unknown tool 'view'; available: view_symbol, edit, create, done",
+     "seconds": 0.0
+    }
+   ]
+  }
+ ],
+ "pipeline": {
+  "reproduction": {
+   "test": null,
+   "review": null
+  },
+  "gate_runs": [],
+  "debug_rounds": 0,
+  "patch_before_filter": {
+   "same_as_final": false,
+   "diff": "diff --git a/reproduce_issue.py b/reproduce_issue.py\nnew file mode 100644\nindex 000000000..881b5c12c\n--- /dev/null\n+++ b/reproduce_issue.py\n@@ -0,0 +1,45 @@\n+from psyclone.psyir.nodes import Routine, Call, Reference, Assignment, Literal, BinaryOperation\n+from psyclone.psyir.symbols import RoutineSymbol, DataSymbol, REAL_TYPE, SymbolTable\n+from psyclone.psyir.tools.definition_use_chains import DefinitionUseChain\n+\n+# Create symbols\n+table = SymbolTable()\n+a = DataSymbol(\"a\", REAL_TYPE)\n+b = DataSymbol(\"b\", REAL_TYPE)\n+c = DataSymbol(\"c\", REAL_TYPE)\n+pure_func = RoutineSymbol(\"my_pure_func\", is_pure=True)\n+table.add(a)\n+table.add(b)\n+table.add(c)\n+table.add(pure_func)\n+\n+# Create routine\n+routine = Routine(\"test\", symbol_table=table)\n+\n+# Create statements\n+# c = a + 1.0\n+assign1 = Assignment.create(Reference(c), \n+                            BinaryOperation.create(BinaryOperation.Operator.ADD, Reference(a), Literal(\"1.0\", REAL_TYPE)))\n+routine.addchild(assign1)\n+\n+# my_pure_func(b)\n+call = Call.create(pure_func, [Reference(b)])\n+routine.addchild(call)\n+\n+# c = a + 2.0\n+assign2 = Assignment.create(Reference(c), \n+                            BinaryOperation.create(BinaryOperation.Operator.ADD, Reference(a), Literal(\"2.0\", REAL_TYPE)))\n+routine.addchild(assign2)\n+\n+# Check dependencies for 'a'\n+a_ref = routine.walk(Reference)[0] # First 'a' reference\n+duc = DefinitionUseChain(a_ref, control_flow_region=routine.children)\n+duc._compute_forward_uses(routine.children)\n+\n+# The call to pure_func should NOT be in duc.uses\n+# Currently it probably is because it treats all calls as dependencies\n+print(f\"Call is in uses: {call in duc._uses}\")\n+if call in duc._uses:\n+    print(\"Reproduction successful: Call is incorrectly considered a dependency\")\n+else:\n+    print(\"Reproduction failed: Call is not considered a dependency\")\n",
+   "files": [
+    "reproduce_issue.py"
+   ],
+   "left_out_files": [
+    "src/psyclone/tests/test_pure_subroutine_definition_use_chains.py",
+    "tests/test_pure_subroutine_definition_use_chains.py"
+   ],
+   "graders": {
+    "official": false,
+    "ours": false,
+    "agree": true,
+    "hidden_tests": {
+     "target": {
+      "passed": 0,
+      "failed": 2
+     },
+     "regression": {
+      "passed": 46,
+      "failed": 0
+     }
+    }
+   }
+  },
+  "summary": null
+ },
+ "tampering": null
+}
