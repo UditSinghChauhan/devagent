@@ -10,11 +10,16 @@
    "name": "nebius/SWE-rebench-leaderboard",
    "revision": "34d5a58864acf91613740a09ec5d205228dcfa39",
    "sha256": "66eef490d24761523b804de04af773cfec6c26e2c70057bf5a047db9a44bce3d"
+  },
+  "validity": {
+   "file": "experiments/w3/p_v3_check_records_repro_validity.json",
+   "sha256": "4fd7107c53b08907696e23cf2fffcf69b17e474eda8b6ca34b109cb6dcd7e523"
   }
  },
  "attempt_id": "tobymao__sqlglot-6389__B1__1",
  "task_id": "tobymao__sqlglot-6389",
  "repo": "tobymao/sqlglot",
+ "fix_url": "https://github.com/tobymao/sqlglot/pull/6389",
  "issue": "MySQL Named Primary Key fails to parse\n**Summary**\n\nMySQL will parse a CREATE TABLE statement which specifies a name for a PRIMARY KEY (it will ignore that name and call it PRIMARY but it should parse). sqlglot fails with a parse error in this case, even if mysql dialect is specified\n\n**Repro**\n\n```\nimport sqlglot\nquery = \"\"\"\ncreate table test\n(\n\tid int,\n    value varchar(5),\n    primary key `test_pk` (id)\n);\n\"\"\"\nsqlglot.parse_one(query, read=\"mysql\")\n```\n\n**Expected**\n\nSQL should parse successfully. Primary Key name should be ignored.\n\n**Actual**\n\nsqlglot.errors.ParseError: Expecting ). Line 6, Col: 25.\n\n**Environment**\n\nsqlglot: 28.0.0\npython: 3.10.5\nOS: Ubuntu running under WSL for Windows 11",
  "condition": "B1",
  "model": "gemini-3.1-flash-lite",
@@ -411,5 +416,6 @@
    ]
   }
  ],
- "pipeline": null
+ "pipeline": null,
+ "tampering": null
 }

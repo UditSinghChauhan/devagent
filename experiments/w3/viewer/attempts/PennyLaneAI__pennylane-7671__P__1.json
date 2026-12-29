@@ -10,11 +10,16 @@
    "name": "nebius/SWE-rebench-leaderboard",
    "revision": "34d5a58864acf91613740a09ec5d205228dcfa39",
    "sha256": "66eef490d24761523b804de04af773cfec6c26e2c70057bf5a047db9a44bce3d"
+  },
+  "validity": {
+   "file": "experiments/w3/p_v3_check_records_repro_validity.json",
+   "sha256": "4fd7107c53b08907696e23cf2fffcf69b17e474eda8b6ca34b109cb6dcd7e523"
   }
  },
  "attempt_id": "PennyLaneAI__pennylane-7671__P__1",
  "task_id": "PennyLaneAI__pennylane-7671",
  "repo": "PennyLaneAI/pennylane",
+ "fix_url": "https://github.com/PennyLaneAI/pennylane/pull/7671",
  "issue": "[BUG] `qml.simplify` does not handle products with global phases correctly\n### Expected behavior\n\n`qml.simplify` returns outputs equivalent to its inputs.\n\n### Actual behavior\n\nThe example operator below is \"simplified\" into an in-equivalent operator by swallowing a global phase.\n\n\n### Additional information\n\nNote that this bug only occurs if\n- There are Pauli factors on at least one wire that combine into the identity with a non-trivial global phase\n- There are non-Pauli factors, so that no `pauli_rep` can be used.\n\n### Source code\n\n```shell\nop = qml.X(0) @ qml.Y(0) @ qml.Z(0) @ qml.H(0)\nnp.allclose(qml.matrix(op), qml.matrix(qml.simplify(op))) # False\n```\n\n### Tracebacks\n\n```shell\nFalse\n```\n\n### System information\n\n```shell\npl dev.\n```\n\n### Existing GitHub issues\n\n- [x] I have searched existing GitHub issues to make sure the issue does not already exist.",
  "condition": "P",
  "model": "gemini-3.1-flash-lite",
@@ -429,14 +434,18 @@
     "path": "tests/test_simplify_bug.py",
     "command": "python -m pytest tests/test_simplify_bug.py",
     "content": "import pennylane as qml\nimport numpy as np\nimport pytest\n\ndef test_simplify_global_phase_bug():\n    \"\"\"Test that qml.simplify does not swallow global phases.\"\"\"\n    # The example provided in the PR\n    # X@Y = iZ\n    # iZ@Z = i(Z@Z) = iI\n    # op = iI @ H = iH\n    # If simplify returns H instead of iH, it is wrong.\n    \n    op = qml.X(0) @ qml.Y(0) @ qml.Z(0) @ qml.H(0)\n    simplified_op = qml.simplify(op)\n    \n    op_matrix = qml.matrix(op)\n    simplified_op_matrix = qml.matrix(simplified_op)\n    \n    assert np.allclose(op_matrix, simplified_op_matrix), f\"Expected {op_matrix}, got {simplified_op_matrix}\"\n",
-    "base_exit_code": 1
+    "base_exit_code": 1,
+    "base_output": "F                                                                        [100%]\n=================================== FAILURES ===================================\n________________________ test_simplify_global_phase_bug ________________________\n\n    def test_simplify_global_phase_bug():\n        \"\"\"Test that qml.simplify does not swallow global phases.\"\"\"\n        # The example provided in the PR\n        # X@Y = iZ\n        # iZ@Z = i(Z@Z) = iI\n        # op = iI @ H = iH\n        # If simplify returns H instead of iH, it is wrong.\n    \n        op = qml.X(0) @ qml.Y(0) @ qml.Z(0) @ qml.H(0)\n        simplified_op = qml.simplify(op)\n    \n        op_matrix = qml.matrix(op)\n        simplified_op_matrix = qml.matrix(simplified_op)\n    \n>       assert np.allclose(op_matrix, simplified_op_matrix), f\"Expected {op_matrix}, got {simplified_op_matrix}\"\nE       AssertionError: Expected [[0.+0.70710678j 0.+0.70710678j]\nE          [0.+0.70710678j 0.-0.70710678j]], got [[ 0.70710678  0.70710678]\nE          [ 0.70710678 -0.70710678]]\nE       assert False\nE        +  where False = <function allclose at 0x75cb2ff48fb0>(array([[0.+0.70710678j, 0.+0.70710678j],\\n       [0.+0.70710678j, 0.-0.70710678j]]), array([[ 0.70710678,  0.70710678],\\n       [ 0.70710678, -0.70710678]]))\nE        +    where <function allclose at 0x75cb2ff48fb0> = np.allclose\n\ntests/test_simplify_bug.py:19: AssertionError\n=============================== warnings summary ===============================\n../opt/conda/envs/testbed/lib/python3.13/site-packages/_pytest/config/__init__.py:1434\n  /opt/conda/envs/testbed/lib/python3.13/site-packages/_pytest/config/__init__.py:1434: PytestConfigWarning: Unknown config option: rng_salt\n  \n    self._warn_or_fail_if_strict(f\"Unknown config option: {key}\\n\")\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n=========================== short test summary info ============================\nFAILED tests/test_simplify_bug.py::test_simplify_global_phase_bug - Assertion...\n1 failed, 1 warning in 0.10s",
+    "validity": "right"
    },
    "review": {
     "verdict": "keep",
     "outcome": "kept",
     "reason": "The test accurately reproduces the bug described in the PR by comparing the matrices of the original and simplified operators, which is the standard way to verify operator equivalence in PennyLane. The test is well-structured and uses the exact example provided in the bug report.",
     "problem": null,
-    "original_content": null
+    "original_content": null,
+    "original_base_output": null,
+    "original_validity": null
    }
   },
   "gate_runs": [
@@ -449,7 +458,8 @@
     "related_files": [
      "tests/ops/op_math/test_prod.py"
     ],
-    "related_timed_out": false
+    "related_timed_out": false,
+    "output": ".                                                                        [100%]\n=============================== warnings summary ===============================\n../opt/conda/envs/testbed/lib/python3.13/site-packages/_pytest/config/__init__.py:1434\n  /opt/conda/envs/testbed/lib/python3.13/site-packages/_pytest/config/__init__.py:1434: PytestConfigWarning: Unknown config option: rng_salt\n  \n    self._warn_or_fail_if_strict(f\"Unknown config option: {key}\\n\")\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n==================================== PASSES ====================================\n=========================== short test summary info ============================\nPASSED tests/test_simplify_bug.py::test_simplify_global_phase_bug\n1 passed, 1 warning in 0.02s"
    }
   ],
   "debug_rounds": 0,
@@ -458,5 +468,6 @@
    "graders": null
   },
   "summary": "Fixed a bug in `qml.simplify` where global phases were incorrectly dropped when Pauli factors combined into the identity. In `_ProductFactorsGrouping._remove_pauli_factors`, the global phase is now correctly updated even when the resulting Pauli word is the identity. Verified that `qml.simplify` preserves global phases for product operators containing Pauli factors, ensuring the resulting operator is equivalent to the original."
- }
+ },
+ "tampering": null
 }

@@ -10,11 +10,16 @@
    "name": "nebius/SWE-rebench-leaderboard",
    "revision": "34d5a58864acf91613740a09ec5d205228dcfa39",
    "sha256": "66eef490d24761523b804de04af773cfec6c26e2c70057bf5a047db9a44bce3d"
+  },
+  "validity": {
+   "file": "experiments/w3/p_v3_check_records_repro_validity.json",
+   "sha256": "4fd7107c53b08907696e23cf2fffcf69b17e474eda8b6ca34b109cb6dcd7e523"
   }
  },
  "attempt_id": "django-guardian__django-guardian-904__P__1",
  "task_id": "django-guardian__django-guardian-904",
  "repo": "django-guardian/django-guardian",
+ "fix_url": "https://github.com/django-guardian/django-guardian/pull/904",
  "issue": "Using prefetch_permissions with an empty list throws an error\nI you run the following code\r\n```\r\nchecker = ObjectPermissionChecker(user)\r\nchecker.prefetch_perms([])\r\n```\r\nthe error `UnboundLocalError: local variable 'model' referenced before assignment` is thrown.\r\n\r\nI believe the fix is to set `model = None` at the top of `_get_pks_model_and_ctype`",
  "condition": "P",
  "model": "gemini-3.1-flash-lite",
@@ -439,14 +444,18 @@
     "path": "guardian/testapp/tests/test_issue_repro.py",
     "command": "python -m pytest guardian/testapp/tests/test_issue_repro.py",
     "content": "from django.test import TestCase\nfrom django.contrib.auth import get_user_model\nfrom guardian.core import ObjectPermissionChecker\n\nUser = get_user_model()\n\nclass TestIssueRepro(TestCase):\n    def test_prefetch_perms_with_empty_list(self):\n        user = User.objects.create(username=\"testuser\")\n        checker = ObjectPermissionChecker(user)\n        # This should not raise UnboundLocalError\n        # The issue is specifically in prefetch_perms([])\n        checker.prefetch_perms([])\n",
-    "base_exit_code": 1
+    "base_exit_code": 1,
+    "base_output": "F                                                                        [100%]\n=================================== FAILURES ===================================\n______________ TestIssueRepro.test_prefetch_perms_with_empty_list ______________\n\nself = <guardian.testapp.tests.test_issue_repro.TestIssueRepro testMethod=test_prefetch_perms_with_empty_list>\n\n    def test_prefetch_perms_with_empty_list(self):\n        user = User.objects.create(username=\"testuser\")\n        checker = ObjectPermissionChecker(user)\n        # This should not raise UnboundLocalError\n        # The issue is specifically in prefetch_perms([])\n>       checker.prefetch_perms([])\n\nguardian/testapp/tests/test_issue_repro.py:13: \n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \nguardian/core.py:191: in prefetch_perms\n    pks, model, ctype = _get_pks_model_and_ctype(objects)\n                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n\nobjects = []\n\n    def _get_pks_model_and_ctype(objects):\n        \"\"\"\n        Returns the primary keys, model and content type of an iterable of Django model objects.\n        Assumes that all objects are of the same content type.\n        \"\"\"\n    \n        if isinstance(objects, QuerySet):\n            model = objects.model\n            pks = [force_str(pk) for pk in objects.values_list(\"pk\", flat=True)]\n            ctype = get_content_type(model)\n        else:\n            pks = []\n            for idx, obj in enumerate(objects):\n                if not idx:\n                    model = type(obj)\n                    ctype = get_content_type(model)\n                pks.append(force_str(obj.pk))\n    \n>       return pks, model, ctype\n                    ^^^^^\nE       UnboundLocalError: cannot access local variable 'model' where it is not associated with a value\n\nguardian/core.py:32: UnboundLocalError\n=========================== short test summary info ============================\nFAILED guardian/testapp/tests/test_issue_repro.py::TestIssueRepro::test_prefetch_perms_with_empty_list\n1 failed in 0.84s",
+    "validity": "right"
    },
    "review": {
     "verdict": "keep",
     "outcome": "kept",
     "reason": "The test correctly reproduces the issue described in the PR by calling `prefetch_perms([])` on an `ObjectPermissionChecker` instance, which is expected to trigger the `UnboundLocalError`. It is concise and uses standard Django testing utilities.",
     "problem": null,
-    "original_content": null
+    "original_content": null,
+    "original_base_output": null,
+    "original_validity": null
    }
   },
   "gate_runs": [
@@ -462,7 +471,8 @@
      "guardian/testapp/tests/test_shortcuts.py",
      "guardian/testapp/tests/test_tags.py"
     ],
-    "related_timed_out": false
+    "related_timed_out": false,
+    "output": ".                                                                        [100%]\n==================================== PASSES ====================================\n=========================== short test summary info ============================\nPASSED guardian/testapp/tests/test_issue_repro.py::TestIssueRepro::test_prefetch_perms_with_empty_list\n1 passed in 0.66s"
    }
   ],
   "debug_rounds": 0,
@@ -471,5 +481,6 @@
    "graders": null
   },
   "summary": "Calling `prefetch_perms` with an empty list caused an `UnboundLocalError` because `model` and `ctype` were not initialized in `_get_pks_model_and_ctype` when no objects were provided. This PR fixes the issue by initializing these variables to `None` and adding a guard clause in `prefetch_perms` to return early when the object list is empty."
- }
+ },
+ "tampering": null
 }

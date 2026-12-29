@@ -10,11 +10,16 @@
    "name": "nebius/SWE-rebench-leaderboard",
    "revision": "34d5a58864acf91613740a09ec5d205228dcfa39",
    "sha256": "66eef490d24761523b804de04af773cfec6c26e2c70057bf5a047db9a44bce3d"
+  },
+  "validity": {
+   "file": "experiments/w3/p_v3_check_records_repro_validity.json",
+   "sha256": "4fd7107c53b08907696e23cf2fffcf69b17e474eda8b6ca34b109cb6dcd7e523"
   }
  },
  "attempt_id": "tobymao__sqlglot-6389__P__1",
  "task_id": "tobymao__sqlglot-6389",
  "repo": "tobymao/sqlglot",
+ "fix_url": "https://github.com/tobymao/sqlglot/pull/6389",
  "issue": "MySQL Named Primary Key fails to parse\n**Summary**\n\nMySQL will parse a CREATE TABLE statement which specifies a name for a PRIMARY KEY (it will ignore that name and call it PRIMARY but it should parse). sqlglot fails with a parse error in this case, even if mysql dialect is specified\n\n**Repro**\n\n```\nimport sqlglot\nquery = \"\"\"\ncreate table test\n(\n\tid int,\n    value varchar(5),\n    primary key `test_pk` (id)\n);\n\"\"\"\nsqlglot.parse_one(query, read=\"mysql\")\n```\n\n**Expected**\n\nSQL should parse successfully. Primary Key name should be ignored.\n\n**Actual**\n\nsqlglot.errors.ParseError: Expecting ). Line 6, Col: 25.\n\n**Environment**\n\nsqlglot: 28.0.0\npython: 3.10.5\nOS: Ubuntu running under WSL for Windows 11",
  "condition": "P",
  "model": "gemini-3.1-flash-lite",
@@ -488,14 +493,18 @@
     "path": "tests/test_mysql_named_pk.py",
     "command": "python -m pytest tests/test_mysql_named_pk.py",
     "content": "import sqlglot\nimport pytest\n\ndef test_mysql_named_primary_key():\n    query = \"\"\"\n    create table test\n    (\n        id int,\n        value varchar(5),\n        primary key `test_pk` (id)\n    );\n    \"\"\"\n    sqlglot.parse_one(query, read=\"mysql\")\n",
-    "base_exit_code": 1
+    "base_exit_code": 1,
+    "base_output": "[... 25 earlier lines not shown ...]\nsqlglot/parser.py:1706: in _parse\n    expressions.append(parse_method(self))\n                       ^^^^^^^^^^^^^^^^^^\nsqlglot/parser.py:1947: in _parse_statement\n    stmt = self.STATEMENT_PARSERS[self._prev.token_type](self)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nsqlglot/parser.py:860: in <lambda>\n    TokenType.CREATE: lambda self: self._parse_create(),\n                                   ^^^^^^^^^^^^^^^^^^^^\nsqlglot/parser.py:2106: in _parse_create\n    this = self._parse_schema(this=table_parts)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nsqlglot/parser.py:6175: in _parse_schema\n    self._match_r_paren()\nsqlglot/parser.py:8341: in _match_r_paren\n    self.raise_error(\"Expecting )\")\n_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ \n\nself = <sqlglot.dialects.mysql.MySQL.Parser object at 0x70c93c99e7b0>\nmessage = 'Expecting )'\ntoken = <Token token_type: TokenType.IDENTIFIER, text: test_pk, line: 6, col: 29, start: 91, end: 99, comments: []>\n\n    def raise_error(self, message: str, token: t.Optional[Token] = None) -> None:\n        \"\"\"\n        Appends an error in the list of recorded errors or raises it, depending on the chosen\n        error level setting.\n        \"\"\"\n        token = token or self._curr or self._prev or Token.string(\"\")\n        start = token.start\n        end = token.end + 1\n        start_context = self.sql[max(start - self.error_message_context, 0) : start]\n        highlight = self.sql[start:end]\n        end_context = self.sql[end : end + self.error_message_context]\n    \n        error = ParseError.new(\n            f\"{message}. Line {token.line}, Col: {token.col}.\\n\"\n            f\"  {start_context}\\033[4m{highlight}\\033[0m{end_context}\",\n            description=message,\n            line=token.line,\n            col=token.col,\n            start_context=start_context,\n            highlight=highlight,\n            end_context=end_context,\n        )\n    \n        if self.error_level == ErrorLevel.IMMEDIATE:\n>           raise error\nE           sqlglot.errors.ParseError: Expecting ). Line 6, Col: 29.\nE             \nE               create table test\nE               (\nE                   id int,\nE                   value varchar(5),\nE                   primary key `test_pk` (id)\nE               );\n\nsqlglot/parser.py:1750: ParseError\n=========================== short test summary info ============================\nFAILED tests/test_mysql_named_pk.py::test_mysql_named_primary_key - sqlglot.e...\n1 failed in 0.44s",
+    "validity": "right"
    },
    "review": {
     "verdict": "keep",
     "outcome": "kept",
     "reason": "The test correctly reproduces the issue by attempting to parse a MySQL CREATE TABLE statement with a named primary key. If the fix is applied, the test will pass; otherwise, it will raise a ParseError as described, which is the correct way to test for this issue. The unused import 'pytest' is harmless.",
     "problem": null,
-    "original_content": null
+    "original_content": null,
+    "original_base_output": null,
+    "original_validity": null
    }
   },
   "gate_runs": [
@@ -508,7 +517,8 @@
     "related_files": [
      "tests/dialects/test_mysql.py"
     ],
-    "related_timed_out": false
+    "related_timed_out": false,
+    "output": ".                                                                        [100%]\n==================================== PASSES ====================================\n=========================== short test summary info ============================\nPASSED tests/test_mysql_named_pk.py::test_mysql_named_primary_key\n1 passed in 0.10s"
    }
   ],
   "debug_rounds": 0,
@@ -517,5 +527,6 @@
    "graders": null
   },
   "summary": "Fixed an issue where the MySQL dialect failed to parse `CREATE TABLE` statements containing a named `PRIMARY KEY` constraint. The MySQL parser was updated to consume and ignore optional constraint names, ensuring compatibility with valid MySQL syntax."
- }
+ },
+ "tampering": null
 }

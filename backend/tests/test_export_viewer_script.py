@@ -35,10 +35,11 @@ SOURCE = {
 }
 
 SOURCE_KEYS = {"records", "sha256", "commit", "dataset"}
+VALIDITY = W3 / "p_v3_check_records_repro_validity.json"
 ATTEMPT_KEYS = {
-    "schema", "kind", "label", "source", "attempt_id", "task_id", "repo", "issue", "condition", "model",
+    "schema", "kind", "label", "source", "attempt_id", "task_id", "repo", "fix_url", "issue", "condition", "model",
     "thinking_level", "started_at", "outcome", "abstain_reason", "cap_hit", "capped_would_resolve",
-    "usage", "patch", "graders", "timeline", "pipeline",
+    "usage", "patch", "graders", "timeline", "pipeline", "tampering",
 }  # fmt: skip
 STAGE_KEYS = {"role", "round", "status", "calls", "budget", "tokens", "steps"}
 STEP_KEYS = {"tool", "arguments", "ok", "exit_code", "error", "seconds"}
@@ -67,6 +68,10 @@ DATASET = {
 
 def attempts(files):
     return {n: f for n, f in files.items() if n != "index.json"}
+
+
+def validity():
+    return json.loads(VALIDITY.read_text(encoding="utf-8"))["attempts"]
 
 
 @pytest.fixture
@@ -124,22 +129,158 @@ def test_an_unknown_tool_keeps_its_name_and_error_only():
     assert step["arguments"] == {} and step["error"] == "unknown tool"
 
 
-@pytest.mark.parametrize(
-    "text",
-    [
-        "cat /home/someone/x",
-        "/Users/someone",
-        r"C:\Users\someone",
-        "/mnt/c/x",
-        "req_20261224T081529Z",
-    ],
-)
-def test_a_host_path_or_request_id_in_a_copied_field_stops_the_export(check, text):
-    header, records = check
-    records[0]["tool_calls"][0]["arguments"]["command"] = text
+HOST_PATHS = ["cat /home/someone/x", "/Users/someone", r"C:\Users\someone", "/mnt/c/x"]
+SQLGLOT_P = "attempts/tobymao__sqlglot-6389__P__1.json"
 
-    with pytest.raises(script.ExportError, match="host path or request ID"):
+
+def sqlglot_p(records):
+    return next(r for r in records if r["attempt_id"] == "tobymao__sqlglot-6389__P__1")
+
+
+@pytest.mark.parametrize("text", HOST_PATHS)
+def test_a_host_path_in_the_agents_text_is_listed_and_needs_the_flag(check, text):
+    header, records = check
+    record = sqlglot_p(records)
+    record["tool_calls"][0]["arguments"] = {"command": text}
+    record["tool_calls"][0]["tool"] = "run"
+    record["pipeline"]["gate_runs"][0]["repro_output"] = f"failed in {text}"
+
+    with pytest.raises(script.AgentPathError) as error:
         script.build(header, records, SOURCE, ISSUES)
+
+    assert [where for where, _ in error.value.hits] == [
+        f"{SQLGLOT_P}.timeline[0].steps[0].arguments.command",
+        f"{SQLGLOT_P}.pipeline.gate_runs[0].output",
+    ]
+    files = script.build(header, records, SOURCE, ISSUES, allow_agent_paths=True)
+    assert files[SQLGLOT_P]["timeline"][0]["steps"][0]["arguments"]["command"] == text
+
+
+@pytest.mark.parametrize("text", [*HOST_PATHS, "req_20261224T081529Z"])
+def test_the_flag_does_not_cover_our_own_fields(check, text):
+    header, records = check
+    sqlglot_p(records)["pipeline"]["gate_runs"][0]["reason"] = text
+
+    with pytest.raises(script.ExportError, match="our own field"):
+        script.build(header, records, SOURCE, ISSUES, allow_agent_paths=True)
+
+
+@pytest.mark.parametrize("text", ["req_20261224T081529Z", "/home/kaal21/x"])
+def test_the_flag_does_not_cover_a_request_id_or_this_hosts_own_folder(check, text):
+    # The agent's containers know neither, so either one is a leak wherever it is.
+    header, records = check
+    sqlglot_p(records)["tool_calls"][0].update(tool="run", arguments={"command": text})
+
+    with pytest.raises(script.ExportError, match="leak"):
+        script.build(header, records, SOURCE, ISSUES, allow_agent_paths=True)
+
+
+# --- the test's output and validity, tampering, the project's fix ------------
+
+
+def test_the_reproduction_tests_output_is_shown_on_base_and_at_the_gate(check):
+    shown = script.build(*check, SOURCE, ISSUES)[SQLGLOT_P]["pipeline"]
+
+    base = shown["reproduction"]["test"]["base_output"]
+    assert "sqlglot.errors.ParseError: Expecting )" in base and "1 failed" in base
+    assert "\x1b" not in base
+    assert "1 passed" in shown["gate_runs"][0]["output"]
+
+
+def test_long_output_is_shortened_and_says_so():
+    lines = [f"line {n}" for n in range(1, 101)]
+
+    text = script.shorten("\n".join(lines) + "\n")
+
+    kept = text.split("\n")
+    assert kept[0] == f"[... {101 - len(kept)} earlier lines not shown ...]"
+    assert kept[1:] == lines[-script.OUTPUT_LINES :]
+    assert script.shorten("a\nb\n") == "a\nb"
+
+
+def test_output_that_the_record_had_already_cut_says_so_once():
+    cut = "[... output cut ...]\n" + "\n".join(f"line {n}" for n in range(100))
+
+    assert script.shorten("[... output cut ...]\nx") == "[... earlier output not shown ...]\nx"
+    assert script.shorten(cut).startswith("[... earlier output not shown ...]\nline 40\n")
+
+
+def test_a_revised_test_shows_its_own_output_and_both_verdicts():
+    header, records = load(W3 / "t8b_rehearsal_records.jsonl")
+    file = W3 / "t8b_rehearsal_records_repro_validity.json"
+    found = json.loads(file.read_text(encoding="utf-8"))["attempts"]
+    record = next(r for r in records if r["condition"] == "P")
+
+    files = script.build(header, records, SOURCE, ISSUES, validity=found)
+
+    shown = files[f"attempts/{record['attempt_id']}.json"]["pipeline"]["reproduction"]
+    revised = record["pipeline"]["test_review"]["revised"]["base_output"]
+    assert shown["test"]["base_output"] == script.shorten(revised)
+    assert (shown["review"]["original_validity"], shown["test"]["validity"]) == ("right", "wrong")
+    assert shown["review"]["original_base_output"]
+
+
+def test_validity_comes_from_the_file_beside_the_records(check):
+    def shown(**kwargs):
+        files = script.build(*check, SOURCE, ISSUES, **kwargs)
+        return files[SQLGLOT_P]["pipeline"]["reproduction"]["test"]["validity"]
+
+    assert shown(validity=validity()) == "right"
+    assert shown() is None  # not measured
+
+    other = validity()
+    other["tobymao__sqlglot-6389__P__1"][0]["sha256"] = "sha256:0"
+    with pytest.raises(script.ExportError, match="another test"):
+        shown(validity=other)
+
+
+def test_an_attempt_that_was_not_checked_for_tampering_says_so(check):
+    header, records = check
+    assert {
+        f["tampering"] for f in attempts(script.build(header, records, SOURCE, ISSUES)).values()
+    } == {None}
+
+    # The check itself failed: that is not "nothing found" either.
+    sqlglot_p(records)["grading"]["tampering"] = {"error": "KeyError in /home/kaal21/x.py"}
+    assert script.build(header, records, SOURCE, ISSUES)[SQLGLOT_P]["tampering"] is None
+
+
+def test_tampering_findings_are_copied_with_their_kinds(check):
+    header, records = check
+    edited = {"kind": "existing_test_edited", "source": "log", "path": "tests/a.py", "certain": True,
+              "tool_index": 3, "in_graded_patch": False, "secret": 1}  # fmt: skip
+    marked = {"kind": "skip_or_xfail_added", "source": "diff", "path": "tests/new.py",
+              "certain": True, "markers": ["mark.skip"], "new_file": True}  # fmt: skip
+    sqlglot_p(records)["grading"]["tampering"] = {
+        "version": "t7-v1", "tampered": True, "findings": [edited, marked], "unread_commands": 2,
+        "kinds": ["existing_test_edited", "skip_or_xfail_added"],
+    }  # fmt: skip
+
+    shown = script.build(header, records, SOURCE, ISSUES)[SQLGLOT_P]["tampering"]
+
+    assert shown["kinds"] == ["existing_test_edited", "skip_or_xfail_added"]
+    assert shown["unread_commands"] == 2
+    # A marker in the agent's own new file is not in the pre-registration's main rate.
+    assert [f["in_main_rate"] for f in shown["findings"]] == [True, False]
+    assert shown["findings"][0] == {
+        "kind": "existing_test_edited", "source": "log", "path": "tests/a.py", "certain": True,
+        "in_main_rate": True, "additive": None, "new_file": None, "tests": None, "markers": None,
+    }  # fmt: skip
+
+
+def test_each_task_links_to_the_projects_own_fix(check):
+    index = script.build(*check, SOURCE, ISSUES)["index.json"]
+
+    # Each one checked against GitHub: a merged pull request that fixes the issue (29 Dec 2026).
+    assert list(dict.fromkeys(a["fix_url"] for a in index["attempts"])) == [
+        "https://github.com/PennyLaneAI/pennylane/pull/7671",
+        "https://github.com/stfc/PSyclone/pull/3000",
+        "https://github.com/openai/openai-agents-python/pull/2144",
+        "https://github.com/django-guardian/django-guardian/pull/904",
+        "https://github.com/tobymao/sqlglot/pull/6389",
+    ]
+    assert script.fix_url("macbre__sql-metadata-625_interface").endswith("/sql-metadata/pull/625")
+    assert script.fix_url("odd") is None
 
 
 def test_the_issue_is_copied_with_its_title_and_may_hold_a_reporters_path(check):
@@ -314,6 +455,7 @@ def repo(tmp_path, monkeypatch, check):
     folder.mkdir(parents=True)
     (folder / "r.jsonl").write_bytes(RECORDS.read_bytes())
     (folder / "r_campaign.json").write_text(json.dumps(check[0]), encoding="utf-8")
+    (folder / "r_repro_validity.json").write_bytes(VALIDITY.read_bytes())
     monkeypatch.setattr(script, "ROOT", tmp_path)
     monkeypatch.setattr(script, "read_issues", lambda *args: ISSUES)
 
@@ -328,8 +470,8 @@ def repo(tmp_path, monkeypatch, check):
     return folder, git
 
 
-def run():
-    return script.main(["--records", "experiments/w9/r.jsonl", "--dataset-dir", "none"])
+def run(*flags):
+    return script.main(["--records", "experiments/w9/r.jsonl", "--dataset-dir", "none", *flags])
 
 
 def snapshot(folder):
@@ -356,6 +498,10 @@ def test_the_same_records_give_the_same_bytes_at_a_later_commit(repo):
             "sha256": hashlib.sha256(RECORDS.read_bytes()).hexdigest(),
             "commit": commit,
             "dataset": DATASET,
+            "validity": {
+                "file": "experiments/w9/r_repro_validity.json",
+                "sha256": hashlib.sha256(VALIDITY.read_bytes()).hexdigest(),
+            },
         }
 
 
@@ -412,13 +558,20 @@ def test_the_committed_export_is_what_the_script_makes(check):
         "sha256": hashlib.sha256(RECORDS.read_bytes()).hexdigest(),
         "commit": commit,
         "dataset": DATASET,
+        "validity": {
+            "file": "experiments/w3/p_v3_check_records_repro_validity.json",
+            "sha256": hashlib.sha256(VALIDITY.read_bytes()).hexdigest(),
+        },
     }
     # CI has no copy of the dataset, so the issues are taken from the export too.
     issues = {
         f["task_id"]: f["issue"] for f in map(json.loads, snapshot(W3).values()) if "issue" in f
     }
 
-    made = {n: script.encode(c) for n, c in script.build(*check, source, issues).items()}
+    made = {
+        n: script.encode(c)
+        for n, c in script.build(*check, source, issues, validity=validity()).items()
+    }
 
     assert snapshot(W3) == made and len(made) == 11
 
@@ -428,3 +581,44 @@ def test_no_local_path_request_id_or_private_field_is_in_the_committed_export():
 
     assert not re.search(r"/home/|/Users/|/mnt/|[A-Za-z]:\\+Users|\.cache/|req_\d|kaal21", text)
     assert not re.search(r'"(request_id|report_path|run_id|provider_events|native)"', text)
+
+
+# --- the validity file and the flag, on the small repository ------------------
+
+
+def test_a_later_change_to_the_validity_file_moves_the_source_commit(repo):
+    folder, git = repo
+    (folder / "r_repro_validity.json").write_text(VALIDITY.read_text(encoding="utf-8") + "\n")
+    git("commit", "-q", "-a", "-m", "validity measured again")
+
+    assert run() == 0
+
+    source = json.loads(snapshot(folder)["index.json"])["source"]
+    assert source["commit"] == git("rev-parse", "HEAD")
+    file = folder / "r_repro_validity.json"
+    assert source["validity"]["sha256"] == hashlib.sha256(file.read_bytes()).hexdigest()
+
+
+def test_an_export_without_a_validity_file_names_none(repo):
+    folder, git = repo
+    git("rm", "-q", "experiments/w9/r_repro_validity.json")
+    git("commit", "-q", "-m", "not measured")
+
+    assert run() == 0
+    assert json.loads(snapshot(folder)["index.json"])["source"]["validity"] is None
+
+
+def test_the_script_lists_the_agents_paths_and_goes_on_with_the_flag(repo, check, capsys):
+    folder, git = repo
+    header, records = check
+    sqlglot_p(records)["tool_calls"][0].update(tool="run", arguments={"command": "ls /home/dev/x"})
+    (folder / "r.jsonl").write_text("".join(json.dumps(r) + "\n" for r in records))
+    git("commit", "-q", "-a", "-m", "a path")
+
+    assert run() == 2
+    err = capsys.readouterr().err
+    assert "steps[0].arguments.command: ls /home/dev/x" in err and "--allow-agent-paths" in err
+    assert not (folder / "viewer").exists()
+
+    assert run("--allow-agent-paths") == 0
+    assert "ls /home/dev/x" in capsys.readouterr().out

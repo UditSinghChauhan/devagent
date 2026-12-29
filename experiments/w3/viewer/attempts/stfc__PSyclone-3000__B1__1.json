@@ -10,11 +10,16 @@
    "name": "nebius/SWE-rebench-leaderboard",
    "revision": "34d5a58864acf91613740a09ec5d205228dcfa39",
    "sha256": "66eef490d24761523b804de04af773cfec6c26e2c70057bf5a047db9a44bce3d"
+  },
+  "validity": {
+   "file": "experiments/w3/p_v3_check_records_repro_validity.json",
+   "sha256": "4fd7107c53b08907696e23cf2fffcf69b17e474eda8b6ca34b109cb6dcd7e523"
   }
  },
  "attempt_id": "stfc__PSyclone-3000__B1__1",
  "task_id": "stfc__PSyclone-3000",
  "repo": "stfc/PSyclone",
+ "fix_url": "https://github.com/stfc/PSyclone/pull/3000",
  "issue": "Add support for PURE subroutines/functions in the definition use chains\nSince pure routines are only allowed to change values of their arguments, we can do better than assuming calls are a dependency to all variables if the call is to a pure RoutineSymbol.",
  "condition": "B1",
  "model": "gemini-3.1-flash-lite",
@@ -733,5 +738,6 @@
    ]
   }
  ],
- "pipeline": null
+ "pipeline": null,
+ "tampering": null
 }
