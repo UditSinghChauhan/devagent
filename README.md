@@ -16,16 +16,7 @@ DevAgent gives one language model real GitHub issues to fix, inside different ag
 
 The pipeline, called P, splits the work between roles that all use the same model. Before any patch exists, it writes a test that shows the bug.
 
-```mermaid
-flowchart TD
-    E[Code Explainer] --> T[Test Generator] --> R[Test Reviewer] --> V{Valid test?}
-    V -->|yes| C[Code Generator]
-    V -->|no| A([Abstain])
-    C --> G{Gate}
-    G -->|passes| W[Documentation Writer] --> S([Submit])
-    G -->|fails| D[Debugger] --> G
-    G -->|"still fails after 3 repairs"| A
-```
+![The Code Explainer, the Test Generator and the Test Reviewer work in turn. Without a valid test, the pipeline abstains. With one, the Code Generator writes a patch for the gate. If the gate passes it, the Documentation Writer adds a summary and the patch is submitted. If not, the Debugger repairs it, up to three times, and then the pipeline abstains.](docs/images/pipeline.svg)
 
 - **The gate** lets a patch through if P's test, which failed on the original code, now passes, and no related test that passed before breaks ([`gate.py`](https://github.com/UditSinghChauhan/devagent/blob/b547615679b79e7e9867a38f1adcd51769ad812f/backend/devagent/swe/pipeline/gate.py#L1-L8)).
 - **The abstain rule:** without a valid test, or if the gate still rejects the patch after three repair rounds, P submits nothing ([`graph.py`](https://github.com/UditSinghChauhan/devagent/blob/b547615679b79e7e9867a38f1adcd51769ad812f/backend/devagent/swe/pipeline/graph.py#L29-L53)).
