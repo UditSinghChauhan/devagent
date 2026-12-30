@@ -5,6 +5,7 @@ import { index } from "../src/fixtures";
 const ATTEMPTS = index().attempts.map((a) => a.attempt_id);
 const SQLGLOT = "tobymao__sqlglot-6389__P__1";
 const PHONE = { width: 390, height: 844 };
+const SMALL = { width: 320, height: 640 };
 const DESKTOP = { width: 1280, height: 800 };
 const MONACO = /monaco|editor\.worker/i;
 
@@ -58,6 +59,8 @@ for (const [name, size] of [["phone", PHONE], ["desktop", DESKTOP]] as const) {
     expect(await axe(page)).toEqual([]);
     expect(seen).toEqual({ errors: [], monaco: [] });
     await page.screenshot({ path: `screenshots/${name}-overview.png` });
+    await page.setViewportSize(SMALL);
+    expect(await sideways(page), "320 px").toBe(0);
   });
 }
 
@@ -70,6 +73,9 @@ for (const id of ATTEMPTS) {
     expect(await sideways(page)).toBe(0);
     expect(await collisions(page)).toEqual([]);
     expect(await axe(page)).toEqual([]);
+    await page.setViewportSize(SMALL);
+    expect(await sideways(page), "320 px").toBe(0);
+    expect(await collisions(page), "320 px").toEqual([]);
     expect(await page.locator(".plain .added").count()).toBeGreaterThan(0);
     expect(seen).toEqual({ errors: [], monaco: [] });
   });
