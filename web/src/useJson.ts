@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { DataSet, SetName } from "./types";
+import type { DataSet, Index, SetName, Tables, WithoutExposed } from "./types";
 
 export type Loaded<T> = { state: "loading" } | { state: "failed" } | { state: "ready"; data: T };
 
@@ -31,11 +31,12 @@ export function useSets(): Loaded<DataSet[]> {
   useEffect(() => {
     const stop = new AbortController();
     const load = async (name: SetName): Promise<DataSet> => {
-      const [index, tables] = await Promise.all([
-        get<DataSet["index"]>(`data/${name}/index.json`, stop.signal),
-        name === "evaluation" ? get<DataSet["tables"]>(`data/${name}/tables.json`, stop.signal) : null,
+      const file = <T,>(path: string) => get<T>(`data/${name}/${path}`, stop.signal);
+      if (name !== "evaluation") return { name, index: await file<Index>("index.json"), result: null };
+      const [index, tables, check] = await Promise.all([
+        file<Index>("index.json"), file<Tables>("tables.json"), file<WithoutExposed>("without_exposed.json"),
       ]);
-      return { name, index, tables };
+      return { name, index, result: { tables, check } };
     };
     get<SetName[]>("data/sets.json", stop.signal)
       .then((names) => Promise.all(names.map(load)))

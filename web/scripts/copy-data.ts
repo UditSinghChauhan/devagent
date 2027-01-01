@@ -3,16 +3,18 @@
 //
 //   node scripts/copy-data.ts              the committed exports
 //   node scripts/copy-data.ts --invented   an invented evaluation beside the development replays
+import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { inventedAttempts, inventedIndex, inventedTables } from "../src/invented.ts";
-import type { Index, SetName, Tables } from "../src/types.ts";
+import { inventedAttempts, inventedCheck, inventedIndex, inventedTables } from "../src/invented.ts";
+import type { Index, SetName, Tables, WithoutExposed } from "../src/types.ts";
 
 const json = <T>(path: string): T => JSON.parse(readFileSync(path, "utf-8"));
+const CHECK_SCHEMA = "devagent.swe.tables_without_exposed/v1";
 const write = (path: string, data: unknown) => writeFileSync(path, JSON.stringify(data));
 
-/** Throws rather than publish a set that is mislabelled, or an evaluation without its tables. */
+/** Throws rather than publish a set that is mislabelled, or an evaluation without its tables and the check beside them. */
 export function copyData(experiments: string, to: string, invented = false): SetName[] {
   const sets: SetName[] = [];
   const seen = new Set<string>();
@@ -35,16 +37,26 @@ export function copyData(experiments: string, to: string, invented = false): Set
     mkdirSync(join(to, "evaluation/attempts"), { recursive: true });
     write(join(to, "evaluation/index.json"), inventedIndex());
     write(join(to, "evaluation/tables.json"), inventedTables());
+    write(join(to, "evaluation/without_exposed.json"), inventedCheck(true));
     for (const a of inventedAttempts()) write(join(to, `evaluation/attempts/${a.attempt_id}.json`), a);
     add("evaluation");
   } else if (existsSync(join(evaluation, "index.json"))) {
-    const tables = join(experiments, "w4/eval_tables.json");
-    if (!existsSync(tables)) throw new Error("the evaluation has no eval_tables.json: make the tables first");
+    const [tables, markdown, without] = ["eval_tables.json", "eval_tables.md", "eval_tables_without_exposed.json"].map((name) => {
+      const path = join(experiments, "w4", name);
+      if (!existsSync(path)) throw new Error(`the evaluation has no ${name}: make the tables first`);
+      return path;
+    }) as [string, string, string];
     cpSync(evaluation, join(to, "evaluation"), { recursive: true });
     cpSync(tables, join(to, "evaluation/tables.json"));
+    cpSync(without, join(to, "evaluation/without_exposed.json"));
     const { campaign, manifest } = json<Tables>(tables);
     if (campaign !== add("evaluation").campaign || manifest?.status !== "frozen") {
       throw new Error("eval_tables.json is not the evaluation's");
+    }
+    const check = json<WithoutExposed>(without);
+    const made = createHash("sha256").update(readFileSync(markdown)).digest("hex");
+    if (check.schema !== CHECK_SCHEMA || check.main_tables.sha256 !== made) {
+      throw new Error("eval_tables_without_exposed.json was not made beside these tables: make it again");
     }
   }
 

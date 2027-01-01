@@ -216,7 +216,7 @@ it("has no start button if the pipeline fixed nothing", async () => {
   const { Overview } = await import("./Overview");
   const none = index();
   none.attempts = none.attempts.filter((a) => a.condition !== "P" || a.outcome !== "resolved");
-  render(<Overview set={{ name: "development", index: none, tables: null }} />);
+  render(<Overview set={{ name: "development", index: none, result: null }} />);
 
   expect(document.querySelector(".start")).toBeNull();
 });

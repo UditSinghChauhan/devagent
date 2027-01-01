@@ -76,11 +76,23 @@ export interface Tables {
   };
 }
 
-/** One export as loaded. Only the evaluation has tables. */
+/** What the site reads of eval_tables_without_exposed.json, by scripts/evaluate_without_exposed.py. */
+export interface WithoutExposed {
+  schema: string;
+  /** The file this check was made beside: the Markdown tables. */
+  main_tables: { file: string; sha256: string };
+  /** The issues on which a scored attempt was exposed. Empty if there was none. */
+  left_out: string[];
+  tasks_left: number;
+  /** null if no issue is left. */
+  tables: Tables | null;
+}
+
+/** One export as loaded. Only the evaluation has a result. */
 export interface DataSet {
   name: SetName;
   index: Index;
-  tables: Tables | null;
+  result: { tables: Tables; check: WithoutExposed } | null;
 }
 
 export interface Tokens {

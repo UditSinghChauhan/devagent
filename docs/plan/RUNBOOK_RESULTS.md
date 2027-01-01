@@ -1,4 +1,4 @@
-# Runbook: from `state=done` to the final tables
+# Runbook: from `state=done` to the final tables and the site
 
 For whoever finishes the main run, `w4-eval-a`. Do the steps in order. The rules are in the
 [pre-registration](PREREGISTRATION.md) and the [history audit plan](HISTORY_AUDIT.md).
@@ -33,6 +33,8 @@ REC=experiments/w4/eval_records.jsonl
 | 7. Audit, log part | minutes | 2 s for 3 attempts |
 | 8. Tables | 1 min | 9 s for 3 attempts |
 | 9. Viewer export | 1 min | 4 s for 3 attempts |
+| 10. Browser test of all attempts | 10 min | 4 min for 90 invented attempts |
+| 11. Udit reads six attempts | 30 min | estimate |
 
 The 104 minutes are what validation needed to download all 30 images. Steps 5 and 6 each download
 them, because together they take 184 GB and C: has 111 GB free.
@@ -215,7 +217,46 @@ all are innocent, and say so in the pull request.
 **Stop and ask if** it names one of our own fields, a request ID or this PC's folder.
 
 Then commit `experiments/w4/viewer`, push `feat/w5-results` and open a draft pull request. Add the
-halts and the blocked starts to `docs/DECISIONS.md` in it. Merging and deploying are Udit's.
+halts and the blocked starts to `docs/DECISIONS.md` in it. Merging is Udit's.
+
+## 10. Open every attempt in a browser
+
+**Needs:** steps 8 and 9 committed, and Node 22.18 or newer. Do it before the pull request is merged.
+
+```bash
+cd $CLONE/web && npm ci && npm run build
+E2E_SITE=attempts npm run e2e
+```
+
+It opens all 90 attempts at phone and desktop width. For each it checks the label, the outcome, the
+number of calls, every file of the patch, the layout and the accessibility. CI does the same.
+
+**Check:** `npm run build` prints `copied: evaluation, development`. The test says `90 passed`, or one
+less for each attempt declared incomplete. **Every name starts with `dist:`.** If they start with
+`dist-invented:`, the real evaluation isn't in the build, and the test proves nothing about it.
+
+**Stop and ask if** the build refuses, or an attempt fails.
+
+## 11. Udit reads at least six attempts
+
+**Needs:** step 10. Run `npm run preview` in `web/` and open the address it prints.
+
+Two from each harness, B0, B1 and P: one that fixed its issue and one that didn't, if there are both.
+A test can't tell whether a page is true and easy to follow, so look for that:
+
+- Does the outcome in the title match the graders' section, and the row for that issue?
+- Do the steps and the patch fit together?
+- For P: does the page say rightly what the test and the gate did?
+- Is there anything that shouldn't be public?
+
+Also read the result and the sentence on the audit against `eval_tables.md` and
+`eval_tables_without_exposed.md`.
+
+**Check:** Udit names the six attempts in the pull request, by harness and row number, not by task.
+
+**Stop if** anything is wrong. Fix the site or the export, never the records, and repeat step 10.
+
+**Then** Udit merges, and runs `pages.yml` by hand to deploy.
 
 ## The rehearsal
 
@@ -234,9 +275,9 @@ T8b was also relabelled there as a frozen evaluation, to test that path.
 | 8. Tables | Passed: the same bytes as the committed T8b tables. Refused with an attempt missing. The check without exposed tasks, added later the same day, passed too: nothing was exposed |
 | 9. Export | Passed for the relabelled copy. For T8b itself it refuses, because `experiments/w3/viewer/` holds another export |
 
+Step 10 was added later and ran on the 90 invented attempts.
+
 **Needs a code change, for Udit to decide**
 
-1. **The site shows only the week 3 export.** `pages.yml` doesn't set `VIEWER_EXPORT`, so the
-   evaluation's export wouldn't be deployed. Needed before publishing, not for the tables.
-2. **Optional: test validity saves nothing until the end.** A failed download late in step 5 loses
+- **Optional: test validity saves nothing until the end.** A failed download late in step 5 loses
    up to 3 hours. Saving after each task would fix that, but it changes a frozen script.

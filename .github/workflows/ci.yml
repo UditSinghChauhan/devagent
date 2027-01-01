@@ -42,7 +42,7 @@ jobs:
   web:
     name: replay viewer (types, tests, build, browser)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     defaults:
       run:
         working-directory: web
@@ -78,6 +78,7 @@ jobs:
           npx playwright install --with-deps chromium
           npm run e2e
           E2E_SITE=evaluation npm run e2e
+          E2E_SITE=attempts npm run e2e
 
       - uses: actions/upload-artifact@v7
         if: always()

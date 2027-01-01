@@ -1,7 +1,7 @@
 // An invented evaluation, to build and test the site before the real one exists. Nothing in it comes
 // from a run. Its tables are not the sum of its attempts, on purpose: a test can then tell that the
 // site shows the tables' numbers and adds up nothing itself.
-import type { Attempt, Condition, Graders, Index, ListedAttempt, Outcome, Source, Stage, Step, Tables } from "./types";
+import type { Attempt, Condition, Graders, Index, ListedAttempt, Outcome, Source, Stage, Step, Tables, WithoutExposed } from "./types";
 
 export const INVENTED_LABEL = "Invented data, not a result";
 export const INVENTED_TASKS = 30;
@@ -146,6 +146,22 @@ export function inventedTables(): Tables {
     primary: {
       tasks: INVENTED_TASKS, conditions: { B1: b1, P: p }, only_b1_wrong: 4, only_p_wrong: 4,
       only_b1_resolved: 1, only_p_resolved: 1, p: 1, conclusion: "An invented conclusion.",
+    },
+  };
+}
+
+/** The check without exposed issues, in both of its forms. */
+export function inventedCheck(exposed: boolean): WithoutExposed {
+  const all = inventedTables();
+  const left_out = exposed ? ["example__invented-3", "example__invented-7"] : [];
+  const tasks_left = INVENTED_TASKS - left_out.length;
+  const row = { wrong: 12, resolved: 3, submitted: 15, coverage: 15 / tasks_left };
+  return {
+    schema: "invented", main_tables: { file: "invented.md", sha256: "0".repeat(64) }, left_out, tasks_left,
+    tables: !exposed ? all : {
+      ...all, tasks: tasks_left, complete: tasks_left,
+      outcomes: { B0: { scored: tasks_left, ...row }, B1: { scored: tasks_left, ...row }, P: { scored: tasks_left, ...row } },
+      primary: { ...all.primary, tasks: tasks_left, conditions: { B1: row, P: row }, only_b1_wrong: 3, only_p_wrong: 3 },
     },
   };
 }
