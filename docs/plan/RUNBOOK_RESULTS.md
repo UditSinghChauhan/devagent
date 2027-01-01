@@ -161,9 +161,11 @@ git add experiments/w4/history_audit.* && git commit -m "test(swe): audit the ma
 **Check:** the row "Attempts, superseded ones too" adds up to
 `wc -l < experiments/w4/eval_records.jsonl`. Read every case, without looking up its verdict.
 
-**Stop and ask if "of these, scored" isn't 0 in every column.** Every table must then also be shown
-without those tasks, and no script can do that yet (see below). Ask before step 8, so that this is
-settled before any result is known.
+**If "of these, scored" isn't 0 in every column,** tell Udit which cases were found, before step 8.
+Step 8 then also makes every table without those tasks. The list comes from the audit's rules, so
+nobody adds or removes a task by hand.
+
+**Stop and ask if** a case looks wrong. That must be settled before any result is known.
 
 ## 8. The tables
 
@@ -172,17 +174,26 @@ settled before any result is known.
 ```bash
 cd $CLONE && .venv/bin/python scripts/evaluate_campaign.py --records $REC \
   --out experiments/w4/eval_tables.md
-git add experiments/w4/eval_tables.* && git commit -m "test(swe): the main run's pre-registered tables"
+.venv/bin/python scripts/evaluate_without_exposed.py --records $REC \
+  --tables experiments/w4/eval_tables.md --audit experiments/w4/history_audit.json \
+  --out experiments/w4/eval_tables_without_exposed.md
+git add experiments/w4/eval_tables*
+git commit -m "test(swe): the main run's pre-registered tables, and the check without exposed tasks"
 ```
+
+**The first command makes the result. The second makes an added check,** in a file of its own. Run it
+even if nothing is exposed: the file then says so and repeats no table. It never changes the first
+file.
 
 **Check:** the title is "Evaluation results", with 30 tasks and the manifest `sha256:2409adb1…`.
 "Code changed during the run" doesn't appear. "Test validity" has counts, not "Not measured yet".
-A second run with `--out /tmp/again.md` gives the same bytes.
+The second command makes the tables again and compares them, so it also shows that they can be
+reproduced. It prints how many tasks were left out. That number must match the audit's list.
 
 Then copy the numbers into [V1_REPORT.md](V1_REPORT.md). Take the conclusion's wording from
 section 6 of the pre-registration, unchanged.
 
-**Stop and ask if** it refuses, if it reports a grader disagreement or a code change, or if a number
+**Stop and ask if** either command refuses, if the tables report a grader disagreement or a code change, or if a number
 looks wrong. **Never change the analysis after seeing a result** without Udit's decision and a note
 in the report.
 
@@ -220,14 +231,12 @@ T8b was also relabelled there as a frozen evaluation, to test that path.
 | 5. Test validity | **Not rehearsed:** it needs Docker. It last ran on T8b on 25 Dec |
 | 6. Image part | The command itself **was not rehearsed.** Its audit function ran on one development image, without a download. The command refuses T8b, as it should |
 | 7. Log part | Passed with that image's result. Refused without it, and with an attempt missing |
-| 8. Tables | Passed: the same bytes as the committed T8b tables. Refused with an attempt missing |
+| 8. Tables | Passed: the same bytes as the committed T8b tables. Refused with an attempt missing. The check without exposed tasks, added later the same day, passed too: nothing was exposed |
 | 9. Export | Passed for the relabelled copy. For T8b itself it refuses, because `experiments/w3/viewer/` holds another export |
 
 **Needs a code change, for Udit to decide**
 
-1. **Tables without the exposed tasks.** The audit plan promises them if a scored attempt is exposed,
-   but `evaluate_campaign.py` can't leave tasks out. Best written and reviewed before step 8.
-2. **The site shows only the week 3 export.** `pages.yml` doesn't set `VIEWER_EXPORT`, so the
+1. **The site shows only the week 3 export.** `pages.yml` doesn't set `VIEWER_EXPORT`, so the
    evaluation's export wouldn't be deployed. Needed before publishing, not for the tables.
-3. **Optional: test validity saves nothing until the end.** A failed download late in step 5 loses
+2. **Optional: test validity saves nothing until the end.** A failed download late in step 5 loses
    up to 3 hours. Saving after each task would fix that, but it changes a frozen script.
