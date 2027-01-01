@@ -1,10 +1,11 @@
 // @vitest-environment node
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { index } from "../src/fixtures";
-import { inventedIndex, inventedTables } from "../src/invented";
+import { inventedCheck, inventedIndex, inventedTables } from "../src/invented";
 import { copyData } from "./copy-data";
 
 let root: string, to: string;
@@ -22,9 +23,15 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-const evaluation = (changes = {}, tables = {}) => {
+const sha = (text: string) => createHash("sha256").update(text).digest("hex");
+const evaluation = (changes = {}, tables = {}, check = {}) => {
   put("w4/viewer/index.json", { ...inventedIndex(), ...changes });
   put("w4/eval_tables.json", { ...inventedTables(), manifest: { status: "frozen" }, ...tables });
+  writeFileSync(join(root, "w4/eval_tables.md"), "# Evaluation results\n");
+  put("w4/eval_tables_without_exposed.json", {
+    ...inventedCheck(false), schema: "devagent.swe.tables_without_exposed/v1",
+    main_tables: { file: "eval_tables.md", sha256: sha("# Evaluation results\n") }, ...check,
+  });
 };
 
 it("serves the development replays alone until there is an evaluation", () => {
@@ -38,6 +45,7 @@ it("puts the evaluation first once it exists, with its tables", () => {
   expect(copyData(root, to)).toEqual(["evaluation", "development"]);
   expect(made("sets.json")).toEqual(["evaluation", "development"]);
   expect(made("evaluation/tables.json").manifest.status).toBe("frozen");
+  expect(made("evaluation/without_exposed.json").left_out).toEqual([]);
 });
 
 it("leaves nothing of an earlier copy, so invented data can't stay behind", () => {
@@ -47,9 +55,19 @@ it("leaves nothing of an earlier copy, so invented data can't stay behind", () =
   expect(existsSync(join(to, "evaluation"))).toBe(false);
 });
 
-it("refuses an evaluation without its tables", () => {
-  put("w4/viewer/index.json", inventedIndex());
-  expect(() => copyData(root, to)).toThrow("no eval_tables.json");
+it.each(["eval_tables.json", "eval_tables.md", "eval_tables_without_exposed.json"])("refuses an evaluation without %s", (name) => {
+  evaluation();
+  rmSync(join(root, "w4", name));
+  expect(() => copyData(root, to)).toThrow(`no ${name}`);
+  expect(existsSync(join(to, "sets.json"))).toBe(false);
+});
+
+it.each([
+  ["was made beside other tables", { main_tables: { file: "eval_tables.md", sha256: sha("other") } }],
+  ["is another kind of file", { schema: "x" }],
+])("refuses a check that %s", (_, check) => {
+  evaluation({}, {}, check);
+  expect(() => copyData(root, to)).toThrow("not made beside these tables");
 });
 
 it.each([

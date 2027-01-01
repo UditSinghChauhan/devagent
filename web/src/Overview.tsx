@@ -7,7 +7,7 @@ import { HARNESS, OUTCOME, plural } from "./words";
 
 const link = (a: ListedAttempt) => `#/attempt/${a.attempt_id}`;
 
-export function Overview({ set: { index, tables } }: { set: DataSet }) {
+export function Overview({ set: { index, result } }: { set: DataSet }) {
   const [only, setOnly] = useState<Outcome | null>(null);
   const present = (Object.keys(OUTCOME) as Outcome[]).filter((o) =>
     index.attempts.some((a) => a.outcome === o),
@@ -35,7 +35,7 @@ export function Overview({ set: { index, tables } }: { set: DataSet }) {
         )}
       </section>
 
-      {tables && <Result tables={tables} />}
+      {result && <Result {...result} />}
 
       <section>
         <h2>The harnesses</h2>
@@ -54,8 +54,8 @@ export function Overview({ set: { index, tables } }: { set: DataSet }) {
 
       <section>
         <h2>Attempts</h2>
-        {tables && <p>Each row is one issue. Choose an outcome to see every issue on which at least one harness had it.</p>}
-        <div className="filters" role="group" aria-label={tables ? "Show issues by outcome" : "Show attempts by outcome"}>
+        {result && <p>Each row is one issue. Choose an outcome to see every issue on which at least one harness had it.</p>}
+        <div className="filters" role="group" aria-label={result ? "Show issues by outcome" : "Show attempts by outcome"}>
           <button type="button" aria-pressed={only === null} onClick={() => setOnly(null)}>
             All
           </button>
@@ -65,7 +65,7 @@ export function Overview({ set: { index, tables } }: { set: DataSet }) {
             </button>
           ))}
         </div>
-        {tables ? <TaskTable index={index} only={only} /> : <ul className="attempts">
+        {result ? <TaskTable index={index} only={only} /> : <ul className="attempts">
           {shown.map((a) => (
             <li key={a.attempt_id}>
               <a href={link(a)}>

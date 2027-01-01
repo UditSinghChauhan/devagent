@@ -34,11 +34,12 @@ ignores that copy and must keep doing so,** because evaluation tasks may only be
 
 | Set | From | When |
 |---|---|---|
-| `evaluation` | `experiments/w4/viewer/`, and `experiments/w4/eval_tables.json` for the result | as soon as both are committed. It is then the page that opens first |
+| `evaluation` | `experiments/w4/viewer/`, and for the result `eval_tables.json` and `eval_tables_without_exposed.json` beside it | as soon as all are committed. It is then the page that opens first |
 | `development` | `experiments/w3/viewer/` | always, under its label |
 
-The build stops if the evaluation has no tables, if the tables are of another campaign or a rehearsal,
-or if a set is mislabelled. Nothing else has to change to publish the evaluation.
+The build stops if one of these files is missing, if the tables are of another campaign or a rehearsal,
+if the check without exposed issues was made beside other tables, or if a set is mislabelled. Nothing else
+has to change to publish the evaluation.
 
 **To see it before then,** `npm run build:invented` makes `dist-invented/`, with an invented evaluation
 that is labelled as such (`web/src/invented.ts`). It is never deployed.
@@ -86,8 +87,11 @@ Outcomes follow the [pre-registration](PREREGISTRATION.md), section 5.
    patches, the fixed issues and the patches submitted, always together and with the number of issues.
    B0 is marked as a reference. **Every number is read from `eval_tables.json`. The browser works out
    none.** A link leads to the report.
-2. The three harnesses.
-3. One row per issue, with the attempts of B0, B1 and P side by side. A filter keeps whole rows.
+2. Under it, what the [git history audit](HISTORY_AUDIT.md) found. If no scored attempt was exposed, one
+   sentence. Otherwise the number of issues left out, and the same three columns without them.
+3. The three harnesses.
+4. One row per issue, with the attempts of B0, B1 and P side by side. Their names stay in view while
+   the rows scroll. A filter keeps whole rows.
 
 **Overview of the development replays**
 
@@ -141,6 +145,7 @@ as plain text.
 ## Tests
 
 `npm test` runs the unit tests. After `npm run build:invented`, `E2E_SITE=evaluation npm run e2e` tests the
-site with an evaluation in it. `npm run build && npm run e2e` opens the overview and every attempt in a
+site with an evaluation in it, and `E2E_SITE=attempts npm run e2e` opens every attempt of the evaluation: the
+real ones if `dist/` has them, otherwise the invented ones. `npm run build && npm run e2e` opens the overview and every attempt in a
 browser at 390 px and 1280 px, and at 320 px for the layout: no sideways scroll, no colliding labels, no accessibility fault found by
-axe, and Monaco only where it belongs. CI runs both, and keeps the screenshots.
+axe, and Monaco only where it belongs. CI runs all three, and keeps the screenshots.

@@ -1,12 +1,12 @@
 // The site with an invented evaluation: the build in dist-invented/.
 import { expect, test } from "@playwright/test";
+import { inventedCheck, inventedIndex } from "../src/invented";
 import { axe, DESKTOP, open, PHONE, sideways, SMALL } from "./page";
 
 const OLD_LINKS = {
   "tobymao__sqlglot-6389__P__1": "Submitted a wrong patch",
   "django-guardian__django-guardian-904__P__1": "Fixed the issue",
 };
-const ATTEMPTS = ["B0", "B1", "P"].flatMap((c) => [1, 2, 3, 4, 5].map((n) => `example__invented-${n}__${c}__1`));
 
 for (const [name, size] of [["phone", PHONE], ["desktop", DESKTOP]] as const) {
   test(`evaluation, ${name}`, async ({ page }) => {
@@ -50,13 +50,48 @@ for (const [id, heading] of Object.entries(OLD_LINKS)) {
   });
 }
 
-for (const id of ATTEMPTS) {
-  test(`${id}, phone`, async ({ page }) => {
-    const { errors } = await open(page, `#/attempt/${id}`, PHONE);
+for (const [name, size] of [["phone", PHONE], ["desktop", DESKTOP]] as const) {
+  test(`the check without exposed issues, both cases, ${name}`, async ({ page }) => {
+    await open(page, "", size);
+    const check = page.locator("#check");
+    await expect(check.locator("table")).toHaveCount(1);
+    await check.evaluate((n) => n.scrollIntoView());
+    await page.screenshot({ path: `screenshots/${name}-exposed.png` });
+
+    await page.route("**/without_exposed.json", (r) => r.fulfill({ json: inventedCheck(false) }));
+    await page.reload();
+    await expect(check).toContainText("No scored attempt");
+    await expect(check.locator("table")).toHaveCount(0);
     expect(await sideways(page)).toBe(0);
     expect(await axe(page)).toEqual([]);
-    if (id.includes("-1__B0")) await expect(page.locator(".plain .added")).toHaveCount(1); // the diff is read
-    if (id.includes("-1__B0")) await page.screenshot({ path: "screenshots/phone-b0.png", fullPage: true });
-    expect(errors).toEqual([]);
+    await check.evaluate((n) => n.scrollIntoView({ block: "end" }));
+    await page.screenshot({ path: `screenshots/${name}-not-exposed.png` });
   });
 }
+
+for (const label of ["Invented data, not a result", "Evaluation run"]) {
+  test(`the harness names stay in view over the rows, under the label "${label}"`, async ({ page }) => {
+    const real = { ...inventedIndex(), label, invented: undefined };
+    if (label === "Evaluation run") await page.route("**/evaluation/index.json", (r) => r.fulfill({ json: real }));
+    await open(page, "", DESKTOP);
+    for (const row of [5, 15, 28]) {
+      await page.locator(".tasks tbody tr").nth(row).evaluate((n) => n.scrollIntoView({ block: "center" }));
+      for (const name of ["B0, the reference", "B1, one agent", "P, the pipeline"]) {
+        // What is really on top at the middle of the column name.
+        const seen = await page.locator(".tasks thead th", { hasText: name }).evaluate((n) => {
+          const box = n.getBoundingClientRect();
+          return { y: box.y, top: document.elementFromPoint(box.x + 20, box.y + box.height / 2)?.textContent };
+        });
+        expect(seen.top).toBe(name);
+        expect(seen.y).toBeLessThan(50);
+      }
+    }
+    if (label === "Evaluation run") await page.screenshot({ path: "screenshots/desktop-rows.png" });
+  });
+}
+
+test("B0's page, phone", async ({ page }) => {
+  await open(page, "#/attempt/example__invented-1__B0__1", PHONE);
+  await expect(page.locator(".plain .added")).toHaveCount(1); // the diff was read, not shown as raw text
+  await page.screenshot({ path: "screenshots/phone-b0.png", fullPage: true });
+});
