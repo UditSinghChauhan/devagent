@@ -17,9 +17,14 @@ export interface Source {
   validity: { file: string; sha256: string } | null;
 }
 
+/** The sets of attempts the site can hold, each in its folder of data/. */
+export type SetName = "evaluation" | "development";
+
 interface Shared {
   kind: "development" | "evaluation";
   label: string;
+  /** Only in src/invented.ts. */
+  invented?: true;
   source: Source;
 }
 
@@ -43,6 +48,39 @@ export interface Index extends Shared {
   attempts: ListedAttempt[];
   not_shown: { superseded: number; unfinished: number };
   declared_incomplete: { task_id: string; condition: Condition; reason: string }[];
+}
+
+interface Counts {
+  wrong: number;
+  resolved: number;
+  submitted: number;
+  coverage: number;
+}
+
+/** What the site reads of eval_tables.json, which scripts/evaluate_campaign.py writes. */
+export interface Tables {
+  campaign: string;
+  manifest: { status: string } | null;
+  tasks: number;
+  complete: number;
+  outcomes: Record<Condition, Counts & { scored: number }>;
+  primary: {
+    tasks: number;
+    conditions: Record<"B1" | "P", Counts>;
+    only_b1_wrong: number;
+    only_p_wrong: number;
+    only_b1_resolved: number;
+    only_p_resolved: number;
+    p: number | null;
+    conclusion: string;
+  };
+}
+
+/** One export as loaded. Only the evaluation has tables. */
+export interface DataSet {
+  name: SetName;
+  index: Index;
+  tables: Tables | null;
 }
 
 export interface Tokens {

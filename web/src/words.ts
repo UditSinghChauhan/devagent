@@ -124,7 +124,11 @@ const VERB: Record<string, [done: string, tried: string]> = {
   view_symbol: ["Read", "read"],
 };
 
+/** How mini-swe-agent, B0, submits: it prints this line, and the attempt ends. */
+const SUBMITS = /^\s*echo\s+["']?COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT\b/;
+
 export function verb(step: Step): string {
+  if (step.tool === "bash" && SUBMITS.test(String(step.arguments.command))) return "Submitted with";
   const [done, tried] = VERB[step.tool] ?? [`Used ${step.tool}`, `use ${step.tool}`];
   return problem(step) ? `Tried to ${tried}` : done;
 }
