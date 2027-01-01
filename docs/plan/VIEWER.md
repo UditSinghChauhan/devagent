@@ -16,7 +16,7 @@ cd web && npm ci && npm run dev
 ```
 
 The first command writes `experiments/<week>/viewer/`: one `index.json`, and one `attempts/<attempt_id>.json` per
-final attempt, loaded when it is opened. The build copies the folder to `web/public/data/`. **Git
+final attempt, loaded when it is opened. The build copies each folder to `web/public/data/`. **Git
 ignores that copy and must keep doing so,** because evaluation tasks may only be named under `experiments/w4/`.
 
 - Fields are copied by an allowlist. A host path in one of our own fields stops the export. So does a
@@ -29,6 +29,19 @@ ignores that copy and must keep doing so,** because evaluation tasks may only be
   records. It is public text, so it is the one field that may hold a path.
 - **Evaluation records are refused** until every attempt is scored or declared incomplete. A campaign
   with re-runs after a fault is refused too, until the export applies the re-run plan.
+
+**The site serves two sets,** each in its folder of `data/`:
+
+| Set | From | When |
+|---|---|---|
+| `evaluation` | `experiments/w4/viewer/`, and `experiments/w4/eval_tables.json` for the result | as soon as both are committed. It is then the page that opens first |
+| `development` | `experiments/w3/viewer/` | always, under its label |
+
+The build stops if the evaluation has no tables, if the tables are of another campaign or a rehearsal,
+or if a set is mislabelled. Nothing else has to change to publish the evaluation.
+
+**To see it before then,** `npm run build:invented` makes `dist-invented/`, with an invented evaluation
+that is labelled as such (`web/src/invented.ts`). It is never deployed.
 
 **Every file has** `schema`, `kind` (`development` or `evaluation`), `label`, and `source` (`records`,
 `sha256`, `commit`, `dataset`, and `validity`: that file and its hash, or `null`).
@@ -61,7 +74,22 @@ Outcomes follow the [pre-registration](PREREGISTRATION.md), section 5.
 
 ## Pages
 
-**Overview**
+| Address | |
+|---|---|
+| `#/` | the evaluation, or the development replays until there is one |
+| `#/evaluation`, `#/development` | one set |
+| `#/attempt/<attempt_id>` | one attempt, of either set. These addresses never change |
+
+**Overview of the evaluation**
+
+1. The question, then the result: the pre-registered conclusion, and for each harness the wrong
+   patches, the fixed issues and the patches submitted, always together and with the number of issues.
+   B0 is marked as a reference. **Every number is read from `eval_tables.json`. The browser works out
+   none.** A link leads to the report.
+2. The three harnesses.
+3. One row per issue, with the attempts of B0, B1 and P side by side. A filter keeps whole rows.
+
+**Overview of the development replays**
 
 1. The question: with the same model, does a harness with a verification gate submit fewer wrong
    patches than a plain agent?
@@ -74,7 +102,8 @@ Outcomes follow the [pre-registration](PREREGISTRATION.md), section 5.
 1. **The outcome** in plain words, such as "Submitted a wrong patch" or "Abstained: no valid test",
    then the issue, and the whole attempt as one line: a tick per model call and a barrier for the gate.
 2. **The timeline** by role, with every command and edit. A step that the tool layer refused reads
-   "Tried to run", with the reason. B0 and B1 have one stage.
+   "Tried to run", with the reason. B0 and B1 have one stage. B0's records have no exit codes, and the
+   page says so. The command that ends B0's attempt reads "Submitted with".
 3. **P's reproduction test,** the review of it, and each gate run. The test's exit code on the base
    commit and at the gate shows the flip from failing to passing. What it
    printed can be opened, and the page says whether the test was right.
@@ -111,6 +140,7 @@ as plain text.
 
 ## Tests
 
-`npm test` runs the unit tests. `npm run build && npm run e2e` opens the overview and every attempt in a
+`npm test` runs the unit tests. After `npm run build:invented`, `E2E_SITE=evaluation npm run e2e` tests the
+site with an evaluation in it. `npm run build && npm run e2e` opens the overview and every attempt in a
 browser at 390 px and 1280 px, and at 320 px for the layout: no sideways scroll, no colliding labels, no accessibility fault found by
 axe, and Monaco only where it belongs. CI runs both, and keeps the screenshots.

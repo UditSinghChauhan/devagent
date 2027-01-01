@@ -35,7 +35,8 @@ beforeEach(() => {
   vi.stubGlobal("fetch", async (path: string) => {
     fetched(path);
     try {
-      return { ok: true, json: async () => read(path.replace("data/", "")) };
+      if (path === "data/sets.json") return { ok: true, json: async () => ["development"] };
+      return { ok: true, json: async () => read(path.replace("data/development/", "")) };
     } catch {
       return { ok: false, status: 404 };
     }
@@ -63,7 +64,7 @@ it("lists every attempt under the development label, without a rate or a total",
   expect(screen.getByText("This set of attempts has none by B0.")).toBeTruthy();
   expect(container.textContent).not.toMatch(/%|\b\d+ (of|out of) \d+\b/);
   // One small index first; attempts only when they are opened.
-  expect(fetched.mock.calls.flat()).toEqual(["data/index.json"]);
+  expect(fetched.mock.calls.flat()).toEqual(["data/sets.json", "data/development/index.json"]);
 });
 
 it("filters by outcome", async () => {
@@ -134,7 +135,7 @@ it.each(["nothing", "../index", "__proto__"])("doesn't fetch an address that isn
   await open(id);
 
   expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("There is no attempt at this address.");
-  expect(fetched.mock.calls.flat()).toEqual(["data/index.json"]);
+  expect(fetched.mock.calls.flat()).toEqual(["data/sets.json", "data/development/index.json"]);
 });
 
 it("says so when the data can't be loaded", async () => {
@@ -215,7 +216,7 @@ it("has no start button if the pipeline fixed nothing", async () => {
   const { Overview } = await import("./Overview");
   const none = index();
   none.attempts = none.attempts.filter((a) => a.condition !== "P" || a.outcome !== "resolved");
-  render(<Overview index={none} />);
+  render(<Overview set={{ name: "development", index: none, tables: null }} />);
 
   expect(document.querySelector(".start")).toBeNull();
 });

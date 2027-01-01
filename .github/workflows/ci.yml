@@ -70,10 +70,14 @@ jobs:
           path: web/dist
           retention-days: 14
 
+      - name: Build with an invented evaluation, for the browser tests only
+        run: npm run build:invented
+
       - name: Browser tests (every attempt at phone and desktop width, with axe)
         run: |
           npx playwright install --with-deps chromium
           npm run e2e
+          E2E_SITE=evaluation npm run e2e
 
       - uses: actions/upload-artifact@v7
         if: always()

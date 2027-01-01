@@ -1,5 +1,5 @@
 import { DiffView } from "./DiffView";
-import { Mark } from "./Overview";
+import { Mark } from "./Mark";
 import { Track } from "./Track";
 import type { Attempt, Graders, ListedAttempt, Pipeline, Stage, Step, Tampering } from "./types";
 import {
@@ -232,7 +232,9 @@ export function AttemptPage({ attempt: a, listed }: { attempt: Attempt; listed: 
       <section>
         <h2>What it did</h2>
         <p className="quiet">
-          What the commands printed isn't included, except for the reproduction test.
+          {a.condition === "B0"
+            ? "What the commands printed isn't included, and B0's records don't say which of them failed."
+            : "What the commands printed isn't included, except for the reproduction test."}
         </p>
         {a.timeline.map((s, n) => (
           <StageBlock key={n} stage={s} n={n} />

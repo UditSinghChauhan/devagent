@@ -1,14 +1,13 @@
 import { useState } from "react";
-import type { Index, ListedAttempt, Outcome } from "./types";
+import { Mark } from "./Mark";
+import { Result } from "./Result";
+import { TaskTable } from "./TaskTable";
+import type { DataSet, ListedAttempt, Outcome } from "./types";
 import { HARNESS, OUTCOME, plural } from "./words";
-
-export const Mark = ({ outcome, children }: { outcome: Outcome; children: React.ReactNode }) => (
-  <span className={`mark ${outcome}`}>{children}</span>
-);
 
 const link = (a: ListedAttempt) => `#/attempt/${a.attempt_id}`;
 
-export function Overview({ index }: { index: Index }) {
+export function Overview({ set: { index, tables } }: { set: DataSet }) {
   const [only, setOnly] = useState<Outcome | null>(null);
   const present = (Object.keys(OUTCOME) as Outcome[]).filter((o) =>
     index.attempts.some((a) => a.outcome === o),
@@ -36,6 +35,8 @@ export function Overview({ index }: { index: Index }) {
         )}
       </section>
 
+      {tables && <Result tables={tables} />}
+
       <section>
         <h2>The harnesses</h2>
         <dl className="harnesses">
@@ -53,7 +54,8 @@ export function Overview({ index }: { index: Index }) {
 
       <section>
         <h2>Attempts</h2>
-        <div className="filters" role="group" aria-label="Show attempts by outcome">
+        {tables && <p>Each row is one issue. Choose an outcome to see every issue on which at least one harness had it.</p>}
+        <div className="filters" role="group" aria-label={tables ? "Show issues by outcome" : "Show attempts by outcome"}>
           <button type="button" aria-pressed={only === null} onClick={() => setOnly(null)}>
             All
           </button>
@@ -63,7 +65,7 @@ export function Overview({ index }: { index: Index }) {
             </button>
           ))}
         </div>
-        <ul className="attempts">
+        {tables ? <TaskTable index={index} only={only} /> : <ul className="attempts">
           {shown.map((a) => (
             <li key={a.attempt_id}>
               <a href={link(a)}>
@@ -75,7 +77,7 @@ export function Overview({ index }: { index: Index }) {
               </a>
             </li>
           ))}
-        </ul>
+        </ul>}
         {superseded + unfinished > 0 && (
           <p className="quiet">
             Not shown: {[

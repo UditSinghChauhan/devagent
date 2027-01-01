@@ -7,5 +7,5 @@ export default defineConfig({
   plugins: [react()],
   // Monaco is one large chunk, loaded only when a diff is shown.
   build: { chunkSizeWarningLimit: 4000 },
-  test: { environment: "jsdom", include: ["src/**/*.test.{ts,tsx}"] },
+  test: { environment: "jsdom", include: ["{src,scripts}/**/*.test.{ts,tsx}"] },
 });

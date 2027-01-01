@@ -4,14 +4,15 @@
   "version": "0.0.0",
   "type": "module",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.18"
   },
   "scripts": {
-    "data": "node scripts/copy-data.mjs",
+    "data": "node scripts/copy-data.ts",
     "predev": "npm run data",
     "dev": "vite",
     "prebuild": "npm run data",
     "build": "tsc --noEmit && vite build",
+    "build:invented": "node scripts/copy-data.ts --invented && vite build --outDir dist-invented && npm run data",
     "test": "vitest run",
     "e2e": "playwright test",
     "preview": "vite preview"
