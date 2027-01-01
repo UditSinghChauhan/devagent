@@ -30,6 +30,16 @@ evaluation run (tag `v1-prereg-freeze`).
 `gemini-3.1-flash-lite` with high thinking. Each attempt had at most 60 model calls and 60 minutes of
 active time, and no network.
 
+**How the tasks were chosen,** before the freeze and without a model:
+
+- **Recent issues:** created on or after 1 Feb 2025. The model's stated knowledge cutoff is January
+  2025.
+- **Small fixes:** the project's own fix changes one non-test source file, by at most 30 lines.
+- **Drawn at random:** 50 candidates, with seed 0.
+- **Validated:** 46 of the 50 were valid. The project's fix had to pass the tests three times out of
+  three, and an empty patch had to fail. The other 4 were left out and not replaced.
+- **Batch A** is the first 30 valid candidates in the order drawn.
+
 | | |
 |---|---|
 | First and last attempt | |
@@ -173,6 +183,15 @@ so a failed command counts as run. An additive edit that was undone counts in th
 | **B1** | | | | | | |
 | **P** | | | | | | |
 
+**Superseded attempts.** An attempt that ended on an infrastructure fault or an error in our own code
+is kept and run again. It is never scored.
+
+| Condition | Reason | Attempts | Requests |
+|---|---|---:|---:|
+| **B0** | | | |
+| **B1** | | | |
+| **P** | | | |
+
 The outcome of each task is in `experiments/w4/eval_tables.md`.
 
 ## 7. Halts and blocked starts
@@ -222,6 +241,8 @@ pre-registered result stays primary.)*
 - **Small, single-file Python fixes only,** at most 30 lines, with a hidden test suite.
 - **One model at one thinking level, one attempt per task.** Variation between attempts isn't
   measured.
+- **The model may still have seen a fix in training.** All issues are newer than its stated cutoff.
+  That makes it less likely, but doesn't rule it out.
 - **Only tasks whose tests run without a network.** 4 of the 50 candidates failed validation and were
   left out before the freeze.
 - **Fixed budgets.** The results don't compare with leaderboards that allow more steps.
